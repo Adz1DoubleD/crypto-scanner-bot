@@ -70,7 +70,7 @@ __all__ = [
 
 
 def scanner_modes() -> dict[str, str]:
-    """Each monitor's mode for this run, as {"pairs": "watch", "strategy": "off"}.
+    """Each monitor's mode for this run, as {"new_tokens": "watch", "strategy": "off"}.
 
     Values are "off", "watch" or "live", after any cap set at start-up.
     """
@@ -128,7 +128,7 @@ async def start_scanner_bot(
     await init_scanner_db()
 
     mode = (
-        f"New Tokens {MODE_NAMES[current_mode('pairs')]}, "
+        f"New Tokens {MODE_NAMES[current_mode('new_tokens')]}, "
         f"Strategy {MODE_NAMES[current_mode('strategy')]}"
         + (", for this run" if forced_mode() is not None else "")
     )

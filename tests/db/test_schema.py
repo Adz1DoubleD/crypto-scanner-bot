@@ -50,7 +50,7 @@ async def test_a_new_database_gets_its_tables_and_safe_defaults(
     make_cursor, patch_session, capsys
 ):
     cur = patch_session(db.schema, fake_db(make_cursor))
-    OPTIONS["pairs_mode"] = 2
+    OPTIONS["new_tokens_mode"] = 2
 
     await db.init_scanner_db()
 
@@ -60,7 +60,7 @@ async def test_a_new_database_gets_its_tables_and_safe_defaults(
         f"{len(OPTION_DEFAULTS)} settings"
     ]
     assert OPTIONS == OPTION_DEFAULTS
-    assert (OPTIONS["pairs_mode"], OPTIONS["strategy_mode"]) == (1, 0)
+    assert (OPTIONS["new_tokens_mode"], OPTIONS["strategy_mode"]) == (1, 0)
 
 
 @pytest.mark.asyncio

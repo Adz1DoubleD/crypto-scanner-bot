@@ -24,7 +24,7 @@ GROUPS = {
     "monitors": (
         "🛰️ Monitors & Alerts",
         [
-            "pairs_mode",
+            "new_tokens_mode",
             "strategy_mode",
             "buy_alerts_enabled",
             "profit_alerts_enabled",
@@ -67,7 +67,7 @@ GROUPS = {
     "schedule": (
         "⏰ Schedule & Upkeep",
         [
-            "pairs_monitor_interval",
+            "new_tokens_monitor_interval",
             "sell_monitor_interval",
             "strategy_monitor_interval",
             "health_check_interval",
@@ -77,7 +77,7 @@ GROUPS = {
 }
 
 LABELS = {
-    "pairs_mode": ("🆕 New Tokens Monitor", ""),
+    "new_tokens_mode": ("🆕 New Tokens Monitor", ""),
     "strategy_mode": ("🧭 Strategy Monitor", ""),
     "buy_alerts_enabled": ("🛒 Buy Alerts", ""),
     "profit_alerts_enabled": ("💰 Profit Sell Alerts", ""),
@@ -104,7 +104,7 @@ LABELS = {
     "rug_liq_threshold": ("Rug Liquidity Drop", "%"),
     "dead_token_threshold": ("Dead Token Move", "%"),
     "dead_token_hours": ("Dead Token After", "h"),
-    "pairs_monitor_interval": ("New Tokens Monitor", "min"),
+    "new_tokens_monitor_interval": ("New Tokens Monitor", "min"),
     "sell_monitor_interval": ("Sell Monitor", "min"),
     "strategy_monitor_interval": ("Strategy Monitor", "min"),
     "health_check_interval": ("Health Check", "min"),
@@ -134,7 +134,7 @@ LIMITS = {
     "rug_liq_threshold": (1, 100),
     "dead_token_threshold": (0.1, 10),
     "dead_token_hours": (1, 168),
-    "pairs_monitor_interval": (1, 10080),
+    "new_tokens_monitor_interval": (1, 10080),
     "sell_monitor_interval": (1, 10080),
     "strategy_monitor_interval": (1, 10080),
     "health_check_interval": (1, 10080),
@@ -379,7 +379,7 @@ def _settings_menu() -> tuple[str, InlineKeyboardMarkup]:
     forced = forced_mode()
     text = (
         "⚙️ *Scanner Settings*\n\n"
-        f"🆕 New Tokens: {MODE_NAMES[current_mode('pairs')]}\n"
+        f"🆕 New Tokens: {MODE_NAMES[current_mode('new_tokens')]}\n"
         f"🧭 Strategy: {MODE_NAMES[current_mode('strategy')]}"
         + (
             f"\n_Capped at {MODE_NAMES[forced]} for this run, by the "

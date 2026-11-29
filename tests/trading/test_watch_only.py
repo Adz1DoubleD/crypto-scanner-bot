@@ -17,7 +17,7 @@ PAIR = {
 
 @pytest.fixture
 def watch_only():
-    OPTIONS.update(pairs_mode=1, strategy_mode=1)
+    OPTIONS.update(new_tokens_mode=1, strategy_mode=1)
 
 
 @pytest.mark.asyncio
@@ -205,7 +205,7 @@ async def test_with_trading_on_watched_tokens_can_be_bought(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("name", ["execute_buy", "execute_sell"])
 async def test_test_mode_refuses_every_trade(monkeypatch, name):
-    OPTIONS.update(pairs_mode=2, strategy_mode=2)
+    OPTIONS.update(new_tokens_mode=2, strategy_mode=2)
     monkeypatch.setattr(SETTINGS, "test_mode", True)
     monkeypatch.setattr(SETTINGS, "private_key", "0x" + "11" * 32)
     opened = AsyncMock()
@@ -238,7 +238,7 @@ async def test_a_sell_without_a_key_is_refused(monkeypatch):
 async def test_selling_runs_unless_both_monitors_are_off(
     monkeypatch, pairs, strategy, refused
 ):
-    OPTIONS.update(pairs_mode=pairs, strategy_mode=strategy)
+    OPTIONS.update(new_tokens_mode=pairs, strategy_mode=strategy)
     opened = AsyncMock(side_effect=RuntimeError("reached the chain"))
     monkeypatch.setattr(trade, "open_w3", opened)
 
@@ -255,10 +255,10 @@ async def test_selling_runs_unless_both_monitors_are_off(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "monitor,error", [("pairs", None), ("strategy", "Watch mode: no buys")]
+    "monitor,error", [("new_tokens", None), ("strategy", "Watch mode: no buys")]
 )
 async def test_each_monitor_buys_only_in_its_own_live_mode(monkeypatch, monitor, error):
-    OPTIONS.update(pairs_mode=2, strategy_mode=1)
+    OPTIONS.update(new_tokens_mode=2, strategy_mode=1)
     monkeypatch.setattr(SETTINGS, "private_key", "0x" + "11" * 32)
     opened = AsyncMock(side_effect=RuntimeError("reached the chain"))
     monkeypatch.setattr(trade, "open_w3", opened)

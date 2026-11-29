@@ -93,6 +93,11 @@ async def init_scanner_db() -> None:
                 )
             """)
 
+        await cur.execute(
+            "UPDATE IGNORE scanner_settings "
+            "SET name = REPLACE(name, 'pairs_', 'new_tokens_') "
+            "WHERE name IN ('pairs_mode', 'pairs_monitor_interval')"
+        )
         await cur.execute("SELECT name, value FROM scanner_settings")
         rows = list(await cur.fetchall() or [])
 

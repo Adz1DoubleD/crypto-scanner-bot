@@ -246,18 +246,18 @@ JOBS: dict[str, dict[str, Any]] = {
     "New Tokens Watcher": {
         "kind": "loop",
         "callback": watch_new_pairs,
-        "monitor": "pairs",
+        "monitor": "new_tokens",
     },
     "Token Details Watcher": {
         "kind": "loop",
         "callback": watch_pair_metadata,
-        "monitor": "pairs",
+        "monitor": "new_tokens",
     },
     "New Tokens Monitor": {
         "kind": "repeating",
         "callback": _send_buys,
-        "monitor": "pairs",
-        "interval": "pairs_monitor_interval",
+        "monitor": "new_tokens",
+        "interval": "new_tokens_monitor_interval",
         "first": 240,
     },
     "Sell Monitor": {

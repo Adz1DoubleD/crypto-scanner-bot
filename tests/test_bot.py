@@ -142,7 +142,7 @@ async def test_editing_a_number(saved):
         ("slippage", "lots", "Slippage must be between 0 and 50%"),
         ("slippage", "51", "Slippage must be between 0 and 50%"),
         (
-            "pairs_monitor_interval",
+            "new_tokens_monitor_interval",
             "0",
             "New Tokens Monitor must be between 1 and 10080 min",
         ),
@@ -177,7 +177,7 @@ def test_every_number_setting_has_limits():
     numbers = (
         set(settings_screen.LABELS)
         - settings_screen.TOGGLES
-        - {"pairs_mode", "strategy_mode"}
+        - {"new_tokens_mode", "strategy_mode"}
     )
     assert numbers == set(settings_screen.LIMITS)
 
@@ -242,7 +242,7 @@ def test_the_bot_listens_for_its_buttons_close_and_blank():
 STATS = {
     "total": 3,
     "monitors": {
-        "pairs": {
+        "new_tokens": {
             "found": 3,
             "rejected": 1,
             "watched": 2,
@@ -272,14 +272,14 @@ STATS = {
         },
     },
 }
-STATS["combined"] = dict(STATS["monitors"]["pairs"])
+STATS["combined"] = dict(STATS["monitors"]["new_tokens"])
 
 
 @pytest.mark.asyncio
 async def test_dashboard_shows_each_monitor_with_its_mode(monkeypatch):
     import crypto_scanner.blocks.dashboard as dashboard
 
-    OPTIONS.update(pairs_mode=1, strategy_mode=0)
+    OPTIONS.update(new_tokens_mode=1, strategy_mode=0)
     monkeypatch.setattr(
         dashboard,
         "pairs_get_stats",
@@ -313,7 +313,7 @@ async def test_dashboard_links_to_settings_and_back(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "what,clear_fn", [("archive", "clear_archive"), ("pairs", "pairs_reset_db")]
+    "what,clear_fn", [("archive", "clear_archive"), ("tokens", "pairs_reset_db")]
 )
 async def test_clearing_asks_first_then_clears(monkeypatch, what, clear_fn):
     import crypto_scanner.blocks.dashboard as dashboard
@@ -370,7 +370,7 @@ def start_env(monkeypatch, jq):
 
 @pytest.mark.asyncio
 async def test_inside_a_host_without_a_token_it_uses_the_hosts_bot(start_env):
-    OPTIONS.update(pairs_mode=0, strategy_mode=1)
+    OPTIONS.update(new_tokens_mode=0, strategy_mode=1)
     host_jobs_before = start_env.jq.add_existing("Agenda Message")
 
     app = await crypto_scanner.start_scanner_bot(share_with=start_env.host)
@@ -443,7 +443,7 @@ async def test_the_health_button_shows_the_scanners_own_health(
 async def test_start_opens_the_dashboard(monkeypatch):
     import crypto_scanner.blocks.dashboard as dashboard
 
-    OPTIONS.update(pairs_mode=2, strategy_mode=1)
+    OPTIONS.update(new_tokens_mode=2, strategy_mode=1)
     monkeypatch.setattr(
         dashboard,
         "pairs_get_stats",
@@ -495,9 +495,9 @@ async def test_balances_lead_back_to_the_dashboard(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("monitor", ["pairs", "strategy"])
+@pytest.mark.parametrize("monitor", ["new_tokens", "strategy"])
 async def test_each_monitor_offers_all_three_modes(monitor):
-    OPTIONS.update(pairs_mode=1, strategy_mode=1)
+    OPTIONS.update(new_tokens_mode=1, strategy_mode=1)
     update, context = press(f"scanner:settings:m:{monitor}")
 
     await crypto_scanner.handle_button(update, context)
@@ -510,7 +510,7 @@ async def test_each_monitor_offers_all_three_modes(monitor):
 
 @pytest.mark.asyncio
 async def test_the_monitors_screen_shows_a_mode_per_monitor():
-    OPTIONS.update(pairs_mode=2, strategy_mode=0)
+    OPTIONS.update(new_tokens_mode=2, strategy_mode=0)
     update, context = press("scanner:settings:g:monitors")
 
     await crypto_scanner.handle_button(update, context)
@@ -519,14 +519,14 @@ async def test_the_monitors_screen_shows_a_mode_per_monitor():
         "reply_markup"
     ].inline_keyboard
     assert [(r[0].text, r[0].callback_data) for r in rows[:2]] == [
-        ("🆕 New Tokens Monitor: 💰 Live", "scanner:settings:m:pairs"),
+        ("🆕 New Tokens Monitor: 💰 Live", "scanner:settings:m:new_tokens"),
         ("🧭 Strategy Monitor: ⏸️ Off", "scanner:settings:m:strategy"),
     ]
 
 
 @pytest.mark.asyncio
 async def test_going_live_asks_first_and_needs_a_key(monkeypatch, saved):
-    OPTIONS.update(pairs_mode=1, strategy_mode=1)
+    OPTIONS.update(new_tokens_mode=1, strategy_mode=1)
     update, context = press("scanner:settings:set:strategy:2")
 
     await crypto_scanner.handle_button(update, context)
@@ -538,10 +538,10 @@ async def test_going_live_asks_first_and_needs_a_key(monkeypatch, saved):
     update, context = press("scanner:settings:on:strategy")
     await crypto_scanner.handle_button(update, context)
     assert saved == [("strategy_mode", 2)]
-    assert OPTIONS["pairs_mode"] == 1
+    assert OPTIONS["new_tokens_mode"] == 1
 
     monkeypatch.setattr(SETTINGS, "private_key", None)
-    for data in ("scanner:settings:set:pairs:2", "scanner:settings:on:pairs"):
+    for data in ("scanner:settings:set:new_tokens:2", "scanner:settings:on:new_tokens"):
         update, context = press(data)
         await crypto_scanner.handle_button(update, context)
         assert update.callback_query.answer.await_args.kwargs["show_alert"] is True
@@ -561,17 +561,17 @@ async def test_going_live_asks_first_and_needs_a_key(monkeypatch, saved):
 async def test_changing_a_mode_reminds_you_about_open_positions(
     monkeypatch, saved, other, target, held, expected
 ):
-    OPTIONS.update(pairs_mode=2, strategy_mode=other)
+    OPTIONS.update(new_tokens_mode=2, strategy_mode=other)
     monkeypatch.setattr(
         settings_screen,
         "pairs_get_by_status",
         AsyncMock(return_value=[{"id": i} for i in range(held)]),
     )
-    update, context = press(f"scanner:settings:set:pairs:{target}")
+    update, context = press(f"scanner:settings:set:new_tokens:{target}")
 
     await crypto_scanner.handle_button(update, context)
 
-    assert saved == [("pairs_mode", target)]
+    assert saved == [("new_tokens_mode", target)]
     text = update.callback_query.edit_message_text.await_args.args[0]
     if expected:
         assert expected in text and f"You hold {held} open position" in text
@@ -582,7 +582,7 @@ async def test_changing_a_mode_reminds_you_about_open_positions(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("option", [{"mode": "off"}, {"test_mode": True}])
 async def test_a_run_forced_off_starts_no_jobs(start_env, capsys, option):
-    OPTIONS.update(pairs_mode=2, strategy_mode=2)
+    OPTIONS.update(new_tokens_mode=2, strategy_mode=2)
 
     await crypto_scanner.start_scanner_bot(share_with=start_env.host, **option)
 
@@ -596,7 +596,7 @@ async def test_a_run_forced_off_starts_no_jobs(start_env, capsys, option):
 
 @pytest.mark.asyncio
 async def test_startup_says_which_bot_and_mode(start_env, capsys):
-    OPTIONS.update(pairs_mode=0, strategy_mode=1)
+    OPTIONS.update(new_tokens_mode=0, strategy_mode=1)
 
     await crypto_scanner.start_scanner_bot(share_with=start_env.host)
 
@@ -610,9 +610,14 @@ async def test_startup_says_which_bot_and_mode(start_env, capsys):
 async def test_dashboard_adds_a_total_when_both_monitors_show(monkeypatch):
     import crypto_scanner.blocks.dashboard as dashboard
 
-    OPTIONS.update(pairs_mode=2, strategy_mode=1)
-    one = {**STATS["monitors"]["pairs"], "bought": 2, "closed": 2, "avg_pnl": 10.0}
-    two = {**STATS["monitors"]["pairs"], "bought": 2, "closed": 1, "avg_pnl": -20.0}
+    OPTIONS.update(new_tokens_mode=2, strategy_mode=1)
+    one = {**STATS["monitors"]["new_tokens"], "bought": 2, "closed": 2, "avg_pnl": 10.0}
+    two = {
+        **STATS["monitors"]["new_tokens"],
+        "bought": 2,
+        "closed": 1,
+        "avg_pnl": -20.0,
+    }
     monkeypatch.setattr(
         dashboard,
         "pairs_get_stats",
@@ -620,7 +625,7 @@ async def test_dashboard_adds_a_total_when_both_monitors_show(monkeypatch):
             return_value=(
                 {
                     "total": 3,
-                    "monitors": {"pairs": one, "strategy": two},
+                    "monitors": {"new_tokens": one, "strategy": two},
                     "combined": {**one, "found": 6, "bought": 4, "closed": 3},
                 },
                 None,
@@ -649,9 +654,9 @@ async def test_dashboard_adds_a_total_when_both_monitors_show(monkeypatch):
 async def test_dashboard_shows_how_watch_picks_would_have_done(monkeypatch):
     import crypto_scanner.blocks.dashboard as dashboard
 
-    OPTIONS.update(pairs_mode=1, strategy_mode=0)
+    OPTIONS.update(new_tokens_mode=1, strategy_mode=0)
     pairs = {
-        **STATS["monitors"]["pairs"],
+        **STATS["monitors"]["new_tokens"],
         "would_closed": 4,
         "would_avg": 12.5,
         "would_wins": 3,
@@ -661,7 +666,7 @@ async def test_dashboard_shows_how_watch_picks_would_have_done(monkeypatch):
         "pairs_get_stats",
         AsyncMock(
             return_value=(
-                {"total": 3, "monitors": {**STATS["monitors"], "pairs": pairs}},
+                {"total": 3, "monitors": {**STATS["monitors"], "new_tokens": pairs}},
                 None,
                 None,
                 None,

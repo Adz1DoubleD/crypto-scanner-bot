@@ -119,7 +119,7 @@ async def scanner_health() -> dict:
             f"(minimum {minimum:g})"
         )
 
-    if current_mode("pairs") != MODE_OFF:
+    if current_mode("new_tokens") != MODE_OFF:
         try:
             stats, _, _, last_scan = await pairs_get_stats(days=1)
         except Exception as e:
@@ -128,9 +128,9 @@ async def scanner_health() -> dict:
             waiting = stats.get("awaiting", 0)
             if waiting > PAIRS_BACKLOG_LIMIT:
                 batch = int(OPTIONS.get("auto_audit_max") or 20)
-                minutes = float(OPTIONS.get("pairs_monitor_interval") or 5)
+                minutes = float(OPTIONS.get("new_tokens_monitor_interval") or 5)
                 hours = waiting / batch * minutes / 60
-                new = stats.get("monitors", {}).get("pairs", {}).get("found", 0)
+                new = stats.get("monitors", {}).get("new_tokens", {}).get("found", 0)
                 alerts.append(
                     f"📦 *NEW TOKENS BACKLOG*: `{waiting}` waiting to be checked, "
                     f"{new} found in the last 24h. Checking {batch} every "
@@ -173,7 +173,7 @@ async def scanner_health() -> dict:
     forced = forced_mode()
     monitors = (
         [
-            f"New Tokens: {MODE_NAMES[current_mode('pairs')]}",
+            f"New Tokens: {MODE_NAMES[current_mode('new_tokens')]}",
             f"Strategy: {MODE_NAMES[current_mode('strategy')]}"
             + (
                 f" · last run {STRATEGY_RUN['at'].astimezone(ZoneInfo(SETTINGS.timezone)):%H:%M}, "

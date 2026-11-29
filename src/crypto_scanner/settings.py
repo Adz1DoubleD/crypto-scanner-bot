@@ -55,10 +55,10 @@ SETTINGS = Settings(
 MODE_OFF, MODE_WATCH, MODE_LIVE = 0, 1, 2
 MODE_NAMES = {MODE_OFF: "⏸️ Off", MODE_WATCH: "👀 Watch", MODE_LIVE: "💰 Live"}
 
-MONITORS = ("pairs", "strategy")
+MONITORS = ("new_tokens", "strategy")
 
 OPTION_DEFAULTS = {
-    "pairs_mode": MODE_WATCH,
+    "new_tokens_mode": MODE_WATCH,
     "strategy_mode": MODE_OFF,
     "buy_alerts_enabled": 1,
     "profit_alerts_enabled": 1,
@@ -67,7 +67,7 @@ OPTION_DEFAULTS = {
     "max_positions": 3,
     "slippage": 5.0,
     "min_eth_balance": 0.01,
-    "pairs_monitor_interval": 5,
+    "new_tokens_monitor_interval": 5,
     "audit_cooldown": 120,
     "min_liquidity_eth": 2.0,
     "min_ratio_percent": 15.0,

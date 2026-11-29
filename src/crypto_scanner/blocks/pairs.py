@@ -74,7 +74,7 @@ async def block_detail(
         f"🚦 *Status:* `{status}` {retry_str}\n"
         f"🌐 *Network:* {network}\n"
         f"🎯 *Token:* `{target}`\n"
-        f"💧 *Pair:* `{pair_addr}`\n"
+        f"💧 *Pool:* `{pair_addr}`\n"
         f"🕒 *Found:* {date_str}\n"
         f"⏳ *Age:* {age_str}\n"
         f"📈 *Audit:*{'✅ Done' if pair_data['audit_done'] else remaining_str}\n"
@@ -100,7 +100,7 @@ async def block_detail(
         [
             InlineKeyboardButton(
                 "🗑️ Remove Token",
-                callback_data=f"scanner:remove_confirm:{table}:{row_id}",
+                callback_data=f"scanner:remove_confirm:tokens:{row_id}",
             )
         ]
     )

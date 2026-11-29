@@ -157,11 +157,11 @@ async def audit_pair(
                 continue
 
             passed += 1
-            if current_mode("pairs") != MODE_LIVE:
+            if current_mode("new_tokens") != MODE_LIVE:
                 if force_buy:
                     results.append(
                         f"👀 {symbol} — the New Tokens Monitor is on "
-                        f"{MODE_NAMES[current_mode('pairs')]}. Switch it to "
+                        f"{MODE_NAMES[current_mode('new_tokens')]}. Switch it to "
                         "💰 Live in ⚙️ Settings to buy."
                     )
                     continue
@@ -183,7 +183,11 @@ async def audit_pair(
                 continue
             buy_amount = OPTIONS.get("buy_amount_eth", 0.0001)
             tx_hash, buy_error = await execute_buy(
-                conf, token_addr, buy_amount, entry["pair_address"], monitor="pairs"
+                conf,
+                token_addr,
+                buy_amount,
+                entry["pair_address"],
+                monitor="new_tokens",
             )
             if not tx_hash:
                 entry["buy_error"] = buy_error

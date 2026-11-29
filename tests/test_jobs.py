@@ -170,7 +170,7 @@ async def test_with_buy_alerts_off_would_buys_and_failures_still_arrive(monkeypa
 
 @pytest.mark.asyncio
 async def test_low_eth_switches_live_monitors_to_watch_and_alerts(monkeypatch, jq):
-    OPTIONS.update(pairs_mode=2, strategy_mode=0)
+    OPTIONS.update(new_tokens_mode=2, strategy_mode=0)
     monkeypatch.setattr(
         jobs,
         "scanner_health",
@@ -189,7 +189,7 @@ async def test_low_eth_switches_live_monitors_to_watch_and_alerts(monkeypatch, j
 
     await jobs._send_health(c)
 
-    assert saved == [("pairs_mode", 1)]
+    assert saved == [("new_tokens_mode", 1)]
     assert len(jq.get_jobs_by_name("New Tokens Monitor")) == 1
     assert jq.get_jobs_by_name("Strategy Monitor") == []
     assert len(jq.get_jobs_by_name("Sell Monitor")) == 1
@@ -264,7 +264,7 @@ async def test_healthy_runs_send_nothing(monkeypatch):
 
 
 def test_start_schedules_only_what_is_switched_on(jq):
-    OPTIONS.update(pairs_mode=0, strategy_mode=1, strategy_monitor_interval=30)
+    OPTIONS.update(new_tokens_mode=0, strategy_mode=1, strategy_monitor_interval=30)
     app = SimpleNamespace(job_queue=jq, bot_data={})
 
     jobs.start_jobs(app)
@@ -279,7 +279,7 @@ def test_changing_an_interval_reschedules_its_job(jq):
     app = SimpleNamespace(job_queue=jq, bot_data={})
     old = jq.add_existing("New Tokens Monitor")
 
-    assert jobs.apply_interval(app, "pairs_monitor_interval", 10) == (
+    assert jobs.apply_interval(app, "new_tokens_monitor_interval", 10) == (
         "New Tokens Monitor",
         True,
     )
@@ -288,7 +288,7 @@ def test_changing_an_interval_reschedules_its_job(jq):
 
 
 def test_job_status_when_switched_off(jq):
-    OPTIONS["pairs_mode"] = 0
+    OPTIONS["new_tokens_mode"] = 0
     app = SimpleNamespace(job_queue=jq)
 
     assert jobs.job_status(app, "New Tokens Monitor") == ("⏸️ Off", "--")
@@ -368,14 +368,14 @@ async def test_a_long_problem_gets_one_reminder(monkeypatch):
 
 
 def test_both_off_schedules_nothing(jq):
-    OPTIONS.update(pairs_mode=0, strategy_mode=0)
+    OPTIONS.update(new_tokens_mode=0, strategy_mode=0)
     app = SimpleNamespace(job_queue=jq, bot_data={})
     jobs.start_jobs(app)
     assert jq.calls == []
 
 
 def test_changing_a_mode_only_touches_the_jobs_it_affects(jq):
-    OPTIONS.update(pairs_mode=0, strategy_mode=1)
+    OPTIONS.update(new_tokens_mode=0, strategy_mode=1)
     app = SimpleNamespace(job_queue=jq, bot_data={})
     sell = jq.add_existing("Sell Monitor")
     strategy = jq.add_existing("Strategy Monitor")
