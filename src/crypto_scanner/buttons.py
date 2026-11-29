@@ -41,9 +41,10 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
 
     if data.startswith("scanner:export:"):
-        table = data.split(":")[2]
-        if table not in ("pairs", "positions"):
+        name = data.split(":")[2]
+        if name not in ("tokens", "positions"):
             return
+        table = "pairs" if name == "tokens" else name
         rows = await pairs_get_by_status(None, table) or []
         buf = io.StringIO()
         if rows:
@@ -51,7 +52,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             writer.writeheader()
             writer.writerows(rows)
         stamp = datetime.now().strftime("%Y-%m-%d")
-        name = "tokens" if table == "pairs" else table
         await context.bot.send_document(
             chat_id=query.message.chat_id,
             document=io.BytesIO(buf.getvalue().encode("utf-8-sig")),

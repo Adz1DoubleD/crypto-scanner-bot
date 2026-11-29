@@ -151,7 +151,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await positions.button_sell(update, context)
 
     elif action == "remove_confirm":
-        table = parts[2]
+        table = "pairs" if parts[2] == "tokens" else parts[2]
         row_id = parts[3]
         record = await pairs_get_by_id(row_id, table)
         symbol = escape_markdown((record or {}).get("symbol") or "Unknown")
@@ -174,7 +174,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                         ),
                         InlineKeyboardButton(
                             "✅ Yes, Confirm",
-                            callback_data=f"scanner:remove:{table}:{row_id}",
+                            callback_data=f"scanner:remove:{parts[2]}:{row_id}",
                         ),
                     ]
                 ]
@@ -182,7 +182,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         )
 
     elif action == "remove":
-        table = parts[2]
+        table = "pairs" if parts[2] == "tokens" else parts[2]
         row_id = parts[3]
         record = await pairs_get_by_id(row_id, table)
         symbol = escape_markdown((record or {}).get("symbol") or "Unknown")
@@ -198,7 +198,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             disable_web_page_preview=True,
         )
 
-    elif action == "wipe" and parts[2:3] in (["archive"], ["pairs"]):
+    elif action == "wipe" and parts[2:3] in (["archive"], ["tokens"]):
         what = parts[2]
         await query.edit_message_text(
             "⚠️ *Clear the archive?*\n\nRemoves rejected tokens and positions "
@@ -221,7 +221,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             ),
         )
 
-    elif action == "wiped" and parts[2:3] in (["archive"], ["pairs"]):
+    elif action == "wiped" and parts[2:3] in (["archive"], ["tokens"]):
         if parts[2] == "archive":
             await clear_archive()
         else:
@@ -255,7 +255,7 @@ async def _block(
             return {"text": ""}
         return {
             "text": "🤖 *Crypto Scanner*\n\n"
-            f"🆕 New Tokens: {MODE_NAMES[current_mode('pairs')]}\n"
+            f"🆕 New Tokens: {MODE_NAMES[current_mode('new_tokens')]}\n"
             f"🧭 Strategy: {MODE_NAMES[current_mode('strategy')]}\n\n"
             "📡 No new tokens found yet.",
             "reply_markup": InlineKeyboardMarkup(
@@ -295,7 +295,7 @@ async def _block(
     shown = [
         (f"{heading} · {MODE_NAMES[current_mode(monitor)]}", stats["monitors"][monitor])
         for monitor, heading in (
-            ("pairs", "🆕 *New Tokens*"),
+            ("new_tokens", "🆕 *New Tokens*"),
             ("strategy", "🧭 *Strategy*"),
         )
         if current_mode(monitor) != MODE_OFF
@@ -491,7 +491,7 @@ async def _block_archive(context: ContextTypes.DEFAULT_TYPE) -> dict[str, Any]:
     keyboard.append(
         [
             InlineKeyboardButton(
-                "📤 Export Tokens", callback_data="scanner:export:pairs"
+                "📤 Export Tokens", callback_data="scanner:export:tokens"
             ),
             InlineKeyboardButton(
                 "📤 Export Positions", callback_data="scanner:export:positions"
@@ -503,7 +503,9 @@ async def _block_archive(context: ContextTypes.DEFAULT_TYPE) -> dict[str, Any]:
             InlineKeyboardButton(
                 "🗑️ Clear Archive", callback_data="scanner:wipe:archive"
             ),
-            InlineKeyboardButton("🎯 Clear Tokens", callback_data="scanner:wipe:pairs"),
+            InlineKeyboardButton(
+                "🎯 Clear Tokens", callback_data="scanner:wipe:tokens"
+            ),
         ]
     )
     keyboard.append(

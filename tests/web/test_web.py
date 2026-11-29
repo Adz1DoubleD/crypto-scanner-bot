@@ -95,7 +95,7 @@ def site(monkeypatch):
     monkeypatch.setattr(SETTINGS, "wallet_address", "0xWallet")
     stats = {
         "active_positions": 1,
-        "monitors": {"pairs": dict(MONITOR), "strategy": dict(MONITOR)},
+        "monitors": {"new_tokens": dict(MONITOR), "strategy": dict(MONITOR)},
         "combined": {**MONITOR, "eth_pnl": 0.002, "eth_counted": 4},
     }
     monkeypatch.setattr(

@@ -254,7 +254,7 @@ async def pairs_get_stats(
                 "would_avg": 0.0,
                 "would_wins": 0,
             }
-            for monitor in ("pairs", "strategy")
+            for monitor in ("new_tokens", "strategy")
         },
     }
 
@@ -274,7 +274,7 @@ async def pairs_get_stats(
         await cur.execute(
             f"""
             SELECT
-                IF(source = 'strat', 'strategy', 'pairs') AS monitor,
+                IF(source = 'strat', 'strategy', 'new_tokens') AS monitor,
                 COUNT(*) AS found,
                 SUM(status IN ({rejection_placeholders})) AS rejected,
                 SUM(status = 'watched') AS watched
@@ -296,7 +296,7 @@ async def pairs_get_stats(
         await cur.execute(
             f"""
             SELECT
-                IF(p.source = 'strat', 'strategy', 'pairs') AS monitor,
+                IF(p.source = 'strat', 'strategy', 'new_tokens') AS monitor,
                 SUM(
                     x.status IN ('monitoring', 'completed')
                     AND {window.format(col="x.tracked_at")}
@@ -335,7 +335,7 @@ async def pairs_get_stats(
         pos_res = await cur.fetchone()
         stats_dict["active_positions"] = int(pos_res["active"] or 0) if pos_res else 0
 
-        a, b = stats_dict["monitors"]["pairs"], stats_dict["monitors"]["strategy"]
+        a, b = stats_dict["monitors"]["new_tokens"], stats_dict["monitors"]["strategy"]
         combined = {k: a[k] + b[k] for k in a}
         for avg, count in (("avg_pnl", "closed"), ("would_avg", "would_closed")):
             combined[avg] = (

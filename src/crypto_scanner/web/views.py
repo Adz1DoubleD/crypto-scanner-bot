@@ -45,7 +45,7 @@ async def overview(request: web.Request) -> web.Response:
         key=lambda p: p["last_updated"],
     )
     monitors = {
-        "pairs": ("🆕 New Tokens", stats["monitors"]["pairs"]),
+        "new_tokens": ("🆕 New Tokens", stats["monitors"]["new_tokens"]),
         "strategy": ("🧭 Strategy", stats["monitors"]["strategy"]),
     }
     columns = list(monitors.values())

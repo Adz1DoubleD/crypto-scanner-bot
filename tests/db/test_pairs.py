@@ -448,12 +448,12 @@ async def test_stats_add_both_monitors_together(make_cursor, patch_session):
             fetchall=[
                 [],
                 [
-                    {"monitor": "pairs", "found": 4, "rejected": 1, "watched": 0},
+                    {"monitor": "new_tokens", "found": 4, "rejected": 1, "watched": 0},
                     {"monitor": "strategy", "found": 2, "rejected": 2, "watched": 1},
                 ],
                 [
                     {
-                        "monitor": "pairs",
+                        "monitor": "new_tokens",
                         "closed": 3,
                         "avg_pnl": 10,
                         "wins": 2,
