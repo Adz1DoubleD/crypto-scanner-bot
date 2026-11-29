@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.3](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.9.2...v1.9.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* treat daily, quota and payment limits like monthly ones ([#94](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/94)) ([d4006a3](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/d4006a3dcce052108c5e861750f12bc4a007271f))
+
 ## [1.9.2](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.9.1...v1.9.2) (2026-11-29)
 
 
