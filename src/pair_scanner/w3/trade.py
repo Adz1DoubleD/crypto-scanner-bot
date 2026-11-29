@@ -195,7 +195,6 @@ async def execute_sell(
         balance //= 2
 
     try:
-        gas_price = await w3.eth.gas_price
         gas_mult = conf.get("gas_multiplier", 1.25)
         gas_limit_token = conf.get("gas_limit_token", 300000)
         deadline = int(time.time()) + 120
@@ -247,6 +246,7 @@ async def execute_sell(
 
         if quote:
             return eth_out, None
+        gas_price = await w3.eth.gas_price
         if skip_dust and eth_out < gas_price * DUST_GAS_UNITS:
             return None, "dust"
         min_eth = int(eth_out * (1 - (total_slippage / 100)))

@@ -461,6 +461,7 @@ BASE_CONF = {"chain_id": 8453}
 @pytest.fixture
 def mon(monkeypatch):
     freeze_datetime(monkeypatch, utc(2026, 10, 18, 9), module=auto)
+    monkeypatch.setattr(auto, "_PAPER_CHECKED", {})
     monkeypatch.setattr(
         auto,
         "OPTIONS",
@@ -1375,6 +1376,25 @@ async def test_a_watch_pick_is_followed_but_never_sold(mon):
     assert args.kwargs["eth_received"] == pytest.approx(0.002)
     assert result["paper"] == ["$TKN · take-profit · +100.00%"]
     assert result["positions"][0] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_watch_pick_is_checked_every_few_minutes(mon, monkeypatch):
+    quoting(mon, 0.001)
+    mon.positions.return_value = []
+    mon.paper = [make_position(status="paper", eth_spent=0.001, decimals=18)]
+    mon.metrics.return_value = {"price_eth": 1.0, "liq_eth": 10.0}
+    clock = [1000.0]
+    monkeypatch.setattr(auto.time, "monotonic", lambda: clock[0])
+
+    await auto.run_sell_monitor(make_ctx())
+    clock[0] += 60
+    await auto.run_sell_monitor(make_ctx())
+    assert mon.metrics.await_count == 1
+
+    clock[0] += auto.PAPER_CHECK_SECONDS
+    await auto.run_sell_monitor(make_ctx())
+    assert mon.metrics.await_count == 2
 
 
 @pytest.mark.asyncio

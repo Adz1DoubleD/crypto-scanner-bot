@@ -1,6 +1,7 @@
 """The Pairs monitor and the position monitor that sells on your rules."""
 
 import asyncio
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -33,6 +34,10 @@ from ..w3.trade import execute_sell
 from ..w3.v4 import audit_v4
 
 _NO_ENTRY_WARNED: set[int] = set()
+
+
+PAPER_CHECK_SECONDS = 270
+_PAPER_CHECKED: dict[int, float] = {}
 
 
 async def run_pairs_monitor(
@@ -93,6 +98,11 @@ async def run_sell_monitor(
         tracked_at = pos.get("tracked_at")
         has_tx = bool(pos.get("buy_tx"))
         is_paper = pos.get("status") == "paper"
+        if is_paper:
+            last = _PAPER_CHECKED.get(pid)
+            if last is not None and time.monotonic() - last < PAPER_CHECK_SECONDS:
+                continue
+            _PAPER_CHECKED[pid] = time.monotonic()
 
         try:
             network_conf = NETWORKS.get(pos.get("network") or "Base")
