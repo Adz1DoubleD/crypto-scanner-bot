@@ -234,7 +234,7 @@ async def test_pairs_filters_and_reasons(client, monkeypatch):
     )
     headers = await signed_in(client)
     text = await (
-        await client.get("/scanner/pairs?status=rejected&source=v4", headers=headers)
+        await client.get("/scanner/tokens?status=rejected&source=v4", headers=headers)
     ).text()
     assert found.await_args.args[1] == "v4"
     assert "spam" in found.await_args.args[0]

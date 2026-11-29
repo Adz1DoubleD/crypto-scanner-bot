@@ -12,7 +12,7 @@ NAV = (
     ("", "📊 Overview"),
     ("positions", "📁 Positions"),
     ("watch", "👀 Watch Picks"),
-    ("pairs", "🎯 Tokens"),
+    ("tokens", "🎯 Tokens"),
     ("health", "🩺 Health"),
     ("balances", "₿ Balances"),
 )

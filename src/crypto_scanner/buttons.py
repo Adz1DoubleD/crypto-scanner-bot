@@ -51,11 +51,12 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             writer.writeheader()
             writer.writerows(rows)
         stamp = datetime.now().strftime("%Y-%m-%d")
+        name = "tokens" if table == "pairs" else table
         await context.bot.send_document(
             chat_id=query.message.chat_id,
             document=io.BytesIO(buf.getvalue().encode("utf-8-sig")),
-            filename=f"{table}_{stamp}.csv",
-            caption=f"📤 {table.capitalize()}: {len(rows)} rows",
+            filename=f"{name}_{stamp}.csv",
+            caption=f"📤 {name.capitalize()}: {len(rows)} rows",
         )
         return
 
