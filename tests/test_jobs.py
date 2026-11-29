@@ -17,6 +17,7 @@ def ctx(name, jq=None):
 
 @pytest.mark.asyncio
 async def test_buy_alert_lists_buys_watched_and_failures(monkeypatch):
+    OPTIONS["watch_alerts_enabled"] = 1
     monkeypatch.setattr(
         jobs,
         "run_pairs_monitor",
@@ -49,6 +50,7 @@ async def test_buy_alert_lists_buys_watched_and_failures(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_watch_only_alerts_have_no_positions_line(monkeypatch):
+    OPTIONS["watch_alerts_enabled"] = 1
     monkeypatch.setattr(
         jobs,
         "run_trending_monitor",
@@ -140,7 +142,7 @@ async def test_profit_and_loss_alerts_switch_off_separately(
 
 @pytest.mark.asyncio
 async def test_with_buy_alerts_off_would_buys_and_failures_still_arrive(monkeypatch):
-    OPTIONS["buy_alerts_enabled"] = 0
+    OPTIONS.update(buy_alerts_enabled=0, watch_alerts_enabled=1)
     monkeypatch.setattr(
         jobs,
         "run_pairs_monitor",
@@ -392,7 +394,9 @@ def test_changing_a_mode_only_touches_the_jobs_it_affects(jq):
 
 @pytest.mark.asyncio
 async def test_watch_results_are_sent_even_with_sell_alerts_off(monkeypatch):
-    OPTIONS.update(profit_alerts_enabled=0, loss_alerts_enabled=0)
+    OPTIONS.update(
+        profit_alerts_enabled=0, loss_alerts_enabled=0, watch_alerts_enabled=1
+    )
     monkeypatch.setattr(
         jobs,
         "run_sell_monitor",
@@ -413,3 +417,25 @@ async def test_watch_results_are_sent_even_with_sell_alerts_off(monkeypatch):
     assert c.bot.send_message.await_args.kwargs["text"] == (
         "👀 *Would have sold* (watch-only)\n └ $W · would sell half · +31.00%"
     )
+
+
+@pytest.mark.asyncio
+async def test_watch_alerts_are_off_unless_switched_on(monkeypatch):
+    monkeypatch.setattr(
+        jobs,
+        "run_pairs_monitor",
+        AsyncMock(return_value={"buys": ["$AAA"], "watched": ["$BBB"]}),
+    )
+    monkeypatch.setattr(
+        jobs,
+        "run_sell_monitor",
+        AsyncMock(return_value={"sells": [], "losses": [], "paper": ["$W"]}),
+    )
+    buy, sell = ctx("New Monitor"), ctx("Sell Monitor")
+
+    await jobs._send_buys(buy)
+    await jobs._send_sells(sell)
+
+    text = buy.bot.send_message.await_args.kwargs["text"]
+    assert "$AAA" in text and "would buy" not in text
+    sell.bot.send_message.assert_not_awaited()

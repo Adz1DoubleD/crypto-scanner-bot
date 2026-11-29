@@ -46,7 +46,9 @@ async def _send_buys(context: ContextTypes.DEFAULT_TYPE) -> None:
 
     result = result or {}
     buys, failed = result.get("buys", []), result.get("failed", [])
-    watched = result.get("watched", [])
+    watched = (
+        result.get("watched", []) if int(OPTIONS.get("watch_alerts_enabled", 0)) else []
+    )
     if not int(OPTIONS.get("buy_alerts_enabled", 1)):
         buys = []
         result["charts"] = []
@@ -110,7 +112,9 @@ async def _send_sells(context: ContextTypes.DEFAULT_TYPE) -> None:
     losses = (
         result.get("losses", []) if int(OPTIONS.get("loss_alerts_enabled", 1)) else []
     )
-    paper = result.get("paper", [])
+    paper = (
+        result.get("paper", []) if int(OPTIONS.get("watch_alerts_enabled", 0)) else []
+    )
     if not (sells or losses or paper):
         return
 
