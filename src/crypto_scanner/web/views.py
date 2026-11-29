@@ -381,7 +381,7 @@ async def pairs(request: web.Request) -> web.Response:
 
     def link(s: str, src: str) -> str:
         query = "&".join(f"{k}={v}" for k, v in (("status", s), ("source", src)) if v)
-        return f"{home}pairs" + (f"?{query}" if query else "")
+        return f"{home}tokens" + (f"?{query}" if query else "")
 
     tabs = (
         "<div class='tabs'>"
@@ -410,7 +410,7 @@ async def pairs(request: web.Request) -> web.Response:
             "<div class='card wide'><table><tr><th>#</th><th>Token</th>"
             "<th>Found by</th><th>Status</th><th>Found</th></tr>"
             + "".join(
-                f"<tr><td>{p['id']}</td><td><a href='{home}pairs/{p['id']}'>"
+                f"<tr><td>{p['id']}</td><td><a href='{home}tokens/{p['id']}'>"
                 f"${html.escape(p['symbol'] or '?')}</a></td>"
                 f"<td>{SOURCES.get(p['source'], '')}</td>"
                 f"<td>{html.escape(STATUS_LABELS.get(p['status'], p['status']))}</td>"
@@ -454,14 +454,14 @@ async def pair(request: web.Request) -> web.Response:
         ("Checked", "Yes" if p["audit_done"] else "Not yet"),
     ]
     nav = "".join(
-        f"<a class='button quiet' href='{home}pairs/{i}'>{label}</a>"
+        f"<a class='button quiet' href='{home}tokens/{i}'>{label}</a>"
         for i, label in ((prev_id, "◀ Prev"), (next_id, "Next ▶"))
         if i
     )
     return respond(
         request,
         f"${p['symbol'] or '?'}",
-        f"<p class='muted'><a href='{home}pairs'>🎯 Tokens</a></p>"
+        f"<p class='muted'><a href='{home}tokens'>🎯 Tokens</a></p>"
         f"<h1>${html.escape(p['symbol'] or '?')} #{row_id}</h1><div class='card'><table>"
         + "".join(
             f"<tr><td>{label}</td><td>{html.escape(value)}</td></tr>"

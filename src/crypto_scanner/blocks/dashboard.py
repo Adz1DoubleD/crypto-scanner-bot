@@ -491,7 +491,7 @@ async def _block_archive(context: ContextTypes.DEFAULT_TYPE) -> dict[str, Any]:
     keyboard.append(
         [
             InlineKeyboardButton(
-                "📤 Export Pairs", callback_data="scanner:export:pairs"
+                "📤 Export Tokens", callback_data="scanner:export:pairs"
             ),
             InlineKeyboardButton(
                 "📤 Export Positions", callback_data="scanner:export:positions"
@@ -503,7 +503,7 @@ async def _block_archive(context: ContextTypes.DEFAULT_TYPE) -> dict[str, Any]:
             InlineKeyboardButton(
                 "🗑️ Clear Archive", callback_data="scanner:wipe:archive"
             ),
-            InlineKeyboardButton("🎯 Clear Pairs", callback_data="scanner:wipe:pairs"),
+            InlineKeyboardButton("🎯 Clear Tokens", callback_data="scanner:wipe:pairs"),
         ]
     )
     keyboard.append(
