@@ -446,7 +446,10 @@ async def test_stats_add_both_monitors_together(make_cursor, patch_session):
         tokens,
         make_cursor(
             fetchall=[
-                [],
+                [
+                    {"status": "awaiting", "count": 353, "due": 4},
+                    {"status": "spam", "count": 10, "due": 0},
+                ],
                 [
                     {"monitor": "new", "found": 4, "rejected": 1, "watched": 0},
                     {"monitor": "trending", "found": 2, "rejected": 2, "watched": 1},
@@ -474,6 +477,7 @@ async def test_stats_add_both_monitors_together(make_cursor, patch_session):
 
     stats, *_ = await tokens.tokens_get_stats(days=7)
 
+    assert (stats["awaiting"], stats["due"], stats["total"]) == (353, 4, 363)
     combined = stats["combined"]
     assert combined["found"] == 6
     assert combined["closed"] == 4
