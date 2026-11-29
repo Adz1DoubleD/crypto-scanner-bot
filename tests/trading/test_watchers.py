@@ -5,8 +5,8 @@ import pytest
 from hexbytes import HexBytes
 from web3.exceptions import BadFunctionCallOutput
 
-import pair_scanner.trading.watchers as auto
-from pair_scanner.networks import (
+import crypto_token_scanner.trading.watchers as auto
+from crypto_token_scanner.networks import (
     AERO_POOL_CREATED_TOPIC,
     PAIR_CREATED_TOPIC,
     POOL_CREATED_TOPIC,

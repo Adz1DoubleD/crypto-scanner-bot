@@ -35,11 +35,11 @@ REPORTED: dict[str, dict[str, Any]] = {}
 
 
 async def _send_buys(context: ContextTypes.DEFAULT_TYPE) -> None:
-    if context.job.name == "Pairs Monitor":
+    if context.job.name == "New Tokens Monitor":
         result = await run_pairs_monitor(context)
         if isinstance(result, str):
             return
-        source = "Pairs"
+        source = "New Tokens"
     else:
         result = await run_strategy_monitor(context)
         source = "Strategy"
@@ -161,7 +161,7 @@ async def _send_health(context: ContextTypes.DEFAULT_TYPE) -> None:
             after = await db_total_mb()
             cleaned.append(
                 f"🧹 *Database auto-cleaned* — {before:.2f} → {after:.2f} MB, "
-                f"{removed} rejected pairs and old trades removed "
+                f"{removed} rejected tokens and old trades removed "
                 f"(limit {limit:g} MB)"
             )
     except Exception as e:
@@ -243,17 +243,17 @@ async def _send_health(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 JOBS: dict[str, dict[str, Any]] = {
-    "New Pairs Watcher": {
+    "New Tokens Watcher": {
         "kind": "loop",
         "callback": watch_new_pairs,
         "monitor": "pairs",
     },
-    "Pair Metadata Watcher": {
+    "Token Details Watcher": {
         "kind": "loop",
         "callback": watch_pair_metadata,
         "monitor": "pairs",
     },
-    "Pairs Monitor": {
+    "New Tokens Monitor": {
         "kind": "repeating",
         "callback": _send_buys,
         "monitor": "pairs",

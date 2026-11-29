@@ -3,8 +3,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import pair_scanner.jobs as jobs
-from pair_scanner.settings import OPTIONS
+import crypto_token_scanner.jobs as jobs
+from crypto_token_scanner.settings import OPTIONS
 
 
 def ctx(name, jq=None):
@@ -30,16 +30,16 @@ async def test_buy_alert_lists_buys_watched_and_failures(monkeypatch):
             }
         ),
     )
-    c = ctx("Pairs Monitor")
+    c = ctx("New Tokens Monitor")
 
     await jobs._send_buys(c)
 
     sent = c.bot.send_message.await_args.kwargs
     assert sent["chat_id"] == "-100"
     assert sent["text"] == (
-        "🛒 *Pairs Buy*\n └ $AAA · 2.00 ETH liquidity\n\n"
-        "👀 *Pairs: would buy* (watch-only)\n └ $BBB · 3.00 ETH liquidity\n\n"
-        "⚠️ *Pairs Buy Failed*\n └ ❌ CCC — reverted\n\n"
+        "🛒 *New Tokens Buy*\n └ $AAA · 2.00 ETH liquidity\n\n"
+        "👀 *New Tokens: would buy* (watch-only)\n └ $BBB · 3.00 ETH liquidity\n\n"
+        "⚠️ *New Tokens Buy Failed*\n └ ❌ CCC — reverted\n\n"
         "💼 Positions: 2/3"
     )
     buttons = [b for row in sent["reply_markup"].inline_keyboard for b in row]
@@ -66,13 +66,13 @@ async def test_watch_only_alerts_have_no_positions_line(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "result,alerts_on",
-    [("📭 No pairs ready to audit", 1), ({}, 1), ({"buys": ["$A"]}, 0)],
+    [("📭 No new tokens ready to audit", 1), ({}, 1), ({"buys": ["$A"]}, 0)],
     ids=["nothing-to-audit", "empty", "alerts-off"],
 )
 async def test_quiet_runs_send_nothing(monkeypatch, result, alerts_on):
     OPTIONS["buy_alerts_enabled"] = alerts_on
     monkeypatch.setattr(jobs, "run_pairs_monitor", AsyncMock(return_value=result))
-    c = ctx("Pairs Monitor")
+    c = ctx("New Tokens Monitor")
 
     await jobs._send_buys(c)
 
@@ -154,14 +154,14 @@ async def test_with_buy_alerts_off_would_buys_and_failures_still_arrive(monkeypa
             }
         ),
     )
-    c = ctx("Pairs Monitor")
+    c = ctx("New Tokens Monitor")
 
     await jobs._send_buys(c)
 
     sent = c.bot.send_message.await_args.kwargs
     assert sent["text"] == (
-        "👀 *Pairs: would buy* (watch-only)\n └ $BBB\n\n"
-        "⚠️ *Pairs Buy Failed*\n └ ❌ CCC — reverted"
+        "👀 *New Tokens: would buy* (watch-only)\n └ $BBB\n\n"
+        "⚠️ *New Tokens Buy Failed*\n └ ❌ CCC — reverted"
     )
     assert [
         b.callback_data for row in sent["reply_markup"].inline_keyboard for b in row
@@ -183,14 +183,14 @@ async def test_low_eth_switches_live_monitors_to_watch_and_alerts(monkeypatch, j
         OPTIONS[name] = value
 
     monkeypatch.setattr(jobs, "option_set", option_set)
-    for name in ("Pairs Monitor", "Strategy Monitor", "Sell Monitor"):
+    for name in ("New Tokens Monitor", "Strategy Monitor", "Sell Monitor"):
         jq.add_existing(name)
     c = ctx("Scanner Health", jq)
 
     await jobs._send_health(c)
 
     assert saved == [("pairs_mode", 1)]
-    assert len(jq.get_jobs_by_name("Pairs Monitor")) == 1
+    assert len(jq.get_jobs_by_name("New Tokens Monitor")) == 1
     assert jq.get_jobs_by_name("Strategy Monitor") == []
     assert len(jq.get_jobs_by_name("Sell Monitor")) == 1
     text = c.bot.send_message.await_args.kwargs["text"]
@@ -225,7 +225,7 @@ async def test_the_health_job_cleans_the_database_near_its_limit(
     sent = c.bot.send_message.await_args
     assert (
         sent is not None
-        and "🧹 *Database auto-cleaned* — 4.50 → 1.20 MB, 861 rejected pairs and old "
+        and "🧹 *Database auto-cleaned* — 4.50 → 1.20 MB, 861 rejected tokens and old "
         "trades removed (limit 4 MB)"
         in sent.kwargs["text"]
     ) is cleaned
@@ -277,28 +277,28 @@ def test_start_schedules_only_what_is_switched_on(jq):
 
 def test_changing_an_interval_reschedules_its_job(jq):
     app = SimpleNamespace(job_queue=jq, bot_data={})
-    old = jq.add_existing("Pairs Monitor")
+    old = jq.add_existing("New Tokens Monitor")
 
     assert jobs.apply_interval(app, "pairs_monitor_interval", 10) == (
-        "Pairs Monitor",
+        "New Tokens Monitor",
         True,
     )
     assert old.removed
-    assert jq.get("Pairs Monitor").interval == 600
+    assert jq.get("New Tokens Monitor").interval == 600
 
 
 def test_job_status_when_switched_off(jq):
     OPTIONS["pairs_mode"] = 0
     app = SimpleNamespace(job_queue=jq)
 
-    assert jobs.job_status(app, "Pairs Monitor") == ("⏸️ Off", "--")
+    assert jobs.job_status(app, "New Tokens Monitor") == ("⏸️ Off", "--")
     assert jobs.job_status(None, "Scanner Health") == ("Not Scheduled", "--")
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("url", [None, "https://dash.example/db"])
 async def test_a_database_alert_links_to_the_dashboard_when_set(monkeypatch, url):
-    from pair_scanner.settings import SETTINGS
+    from crypto_token_scanner.settings import SETTINGS
 
     monkeypatch.setattr(SETTINGS, "db_dashboard_url", url)
     monkeypatch.setattr(

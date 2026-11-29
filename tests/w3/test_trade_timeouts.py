@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from web3.exceptions import TimeExhausted
 
-import pair_scanner.w3.trade as trade
+import crypto_token_scanner.w3.trade as trade
 
 CONF = {
     "chain_id": 8453,

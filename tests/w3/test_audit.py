@@ -6,16 +6,16 @@ from eth_utils import keccak, to_hex
 from hexbytes import HexBytes
 from web3 import Web3
 
-import pair_scanner.w3 as w3_core
-import pair_scanner.w3.audit as w3_audit
+import crypto_token_scanner.w3 as w3_core
+import crypto_token_scanner.w3.audit as w3_audit
 from conftest import WETH, addr_word, base_urls, try_urls
-from pair_scanner.networks import (
+from crypto_token_scanner.networks import (
     AERO_POOL_CREATED_TOPIC,
     NETWORKS,
     PAIR_CREATED_TOPIC,
     POOL_CREATED_TOPIC,
 )
-from pair_scanner.w3.audit import parse_pair_created
+from crypto_token_scanner.w3.audit import parse_pair_created
 
 
 def gecko_pool(addr, base, quote, name):

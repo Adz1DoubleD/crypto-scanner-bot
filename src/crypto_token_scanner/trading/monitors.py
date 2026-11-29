@@ -1,4 +1,4 @@
-"""The Pairs monitor and the position monitor that sells on your rules."""
+"""The New Tokens monitor and the position monitor that sells on your rules."""
 
 import asyncio
 import time
@@ -50,7 +50,7 @@ async def run_pairs_monitor(
     if slots <= 0:
         result = f"⏸️ Max positions reached ({active_count}/{max_positions})"
     elif not (ready_to_audit := await pairs_get_for_audit()):
-        result = "📭 No pairs ready to audit"
+        result = "📭 No new tokens ready to audit"
     else:
         result = await audit_pair(context, ready_to_audit, max_buys=slots)
         if isinstance(result, dict):

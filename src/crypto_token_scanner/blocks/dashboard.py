@@ -159,7 +159,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         action_label = (
             "close this position"
             if table == "positions"
-            else "mark this pair as completed"
+            else "mark this token as completed"
         )
 
         await query.edit_message_text(
@@ -201,10 +201,10 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     elif action == "wipe" and parts[2:3] in (["archive"], ["pairs"]):
         what = parts[2]
         await query.edit_message_text(
-            "⚠️ *Clear the archive?*\n\nRemoves rejected pairs and positions "
+            "⚠️ *Clear the archive?*\n\nRemoves rejected tokens and positions "
             "closed more than 7 days ago."
             if what == "archive"
-            else "⚠️ *Clear all pairs?*\n\nRemoves every pair and position, "
+            else "⚠️ *Clear all tokens?*\n\nRemoves every token and position, "
             "including open ones. Tokens in the wallet are not sold.",
             parse_mode="Markdown",
             reply_markup=InlineKeyboardMarkup(
@@ -255,9 +255,9 @@ async def _block(
             return {"text": ""}
         return {
             "text": "🤖 *Token Scanner*\n\n"
-            f"🤖 Pairs: {MODE_NAMES[current_mode('pairs')]}\n"
+            f"🆕 New Tokens: {MODE_NAMES[current_mode('pairs')]}\n"
             f"🧭 Strategy: {MODE_NAMES[current_mode('strategy')]}\n\n"
-            "📡 No pairs found yet.",
+            "📡 No new tokens found yet.",
             "reply_markup": InlineKeyboardMarkup(
                 [
                     [
@@ -292,7 +292,10 @@ async def _block(
     stat_text = "" if brief else f"*🤖 Token Scanner - {STATS_PERIODS[days]} Stats*\n\n"
     shown = [
         (f"{heading} · {MODE_NAMES[current_mode(monitor)]}", stats["monitors"][monitor])
-        for monitor, heading in (("pairs", "🤖 *Pairs*"), ("strategy", "🧭 *Strategy*"))
+        for monitor, heading in (
+            ("pairs", "🆕 *New Tokens*"),
+            ("strategy", "🧭 *Strategy*"),
+        )
         if current_mode(monitor) != MODE_OFF
         or any(stats["monitors"][monitor][k] for k in ("found", "bought", "closed"))
     ]
@@ -341,7 +344,9 @@ async def _block(
     if brief:
         return {"text": stat_text}
 
-    next_pairs, next_pairs_delta = jobs.job_status(jobs.application, "Pairs Monitor")
+    next_pairs, next_pairs_delta = jobs.job_status(
+        jobs.application, "New Tokens Monitor"
+    )
     next_strategy, next_strategy_delta = jobs.job_status(
         jobs.application, "Strategy Monitor"
     )
@@ -352,7 +357,7 @@ async def _block(
         f"Last Scan: {last_scan_ts}",
     ]
     schedule = [
-        f"Pairs Monitor: {next_pairs} ({next_pairs_delta})",
+        f"New Tokens Monitor: {next_pairs} ({next_pairs_delta})",
         f"Strategy Monitor: {next_strategy} ({next_strategy_delta})",
     ]
     if mon_count > 0:

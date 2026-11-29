@@ -24,7 +24,7 @@ from .charts import bars, chart
 from .core import HOME, respond
 from .pages import markdown
 
-SOURCES = {"pairs": "🤖 Pairs", "strat": "🧭 Strategy", "v4": "🦄 Pairs v4"}
+SOURCES = {"pairs": "🆕 New Tokens", "strat": "🧭 Strategy", "v4": "🦄 New Tokens v4"}
 PAIR_FILTERS = {
     "": ("All", ()),
     "waiting": ("Waiting", ("pending", "awaiting")),
@@ -45,7 +45,7 @@ async def overview(request: web.Request) -> web.Response:
         key=lambda p: p["last_updated"],
     )
     monitors = {
-        "pairs": ("🤖 Pairs", stats["monitors"]["pairs"]),
+        "pairs": ("🆕 New Tokens", stats["monitors"]["pairs"]),
         "strategy": ("🧭 Strategy", stats["monitors"]["strategy"]),
     }
     columns = list(monitors.values())
@@ -198,7 +198,7 @@ async def overview(request: web.Request) -> web.Response:
         ),
     ] + [
         (f"Next {name}", "{} ({})".format(*jobs.job_status(jobs.application, name)))
-        for name in ("Pairs Monitor", "Strategy Monitor", "Sell Monitor")
+        for name in ("New Tokens Monitor", "Strategy Monitor", "Sell Monitor")
         if name != "Sell Monitor" or stats.get("active_positions")
     ]
     tabs = "".join(
@@ -211,7 +211,7 @@ async def overview(request: web.Request) -> web.Response:
     )
     return respond(
         request,
-        "Pair Scanner",
+        "Token Scanner",
         f"<h1>Overview</h1><div class='grid'>{modes}</div><h2>Stats</h2>"
         f"<div class='tabs'>{tabs}</div>{table}<h2>Charts</h2>{charts}"
         "<h2>Activity</h2><div class='card'><table>"
@@ -397,14 +397,14 @@ async def pairs(request: web.Request) -> web.Response:
         + "</div>"
     )
     chart_card = (
-        "<div class='card'><h3>Why pairs were rejected</h3>"
+        "<div class='card'><h3>Why tokens were rejected</h3>"
         + bars([(PAIR_LABELS.get(s, s), c) for s, c in reasons.items() if c])
-        + "<p class='muted'>Every rejected pair still in the database.</p></div>"
+        + "<p class='muted'>Every rejected token still in the database.</p></div>"
         if any(reasons.values())
         else ""
     )
     if not found:
-        table = "<div class='card muted'>No pairs here.</div>"
+        table = "<div class='card muted'>No tokens here.</div>"
     else:
         table = (
             "<div class='card wide'><table><tr><th>#</th><th>Token</th>"
@@ -424,7 +424,7 @@ async def pairs(request: web.Request) -> web.Response:
                 else ""
             )
         )
-    return respond(request, "Pairs", f"<h1>🎯 Pairs</h1>{tabs}{chart_card}{table}")
+    return respond(request, "Tokens", f"<h1>🎯 Tokens</h1>{tabs}{chart_card}{table}")
 
 
 async def pair(request: web.Request) -> web.Response:
@@ -436,7 +436,7 @@ async def pair(request: web.Request) -> web.Response:
         return respond(
             request,
             "Not found",
-            "<h1>Not found</h1><div class='card'>That pair has been cleared.</div>",
+            "<h1>Not found</h1><div class='card'>That token has been cleared.</div>",
             404,
         )
     conf = NETWORKS.get(p["network"] or "Base", NETWORKS["Base"])
@@ -461,7 +461,7 @@ async def pair(request: web.Request) -> web.Response:
     return respond(
         request,
         f"${p['symbol'] or '?'}",
-        f"<p class='muted'><a href='{home}pairs'>🎯 Pairs</a></p>"
+        f"<p class='muted'><a href='{home}pairs'>🎯 Tokens</a></p>"
         f"<h1>${html.escape(p['symbol'] or '?')} #{row_id}</h1><div class='card'><table>"
         + "".join(
             f"<tr><td>{label}</td><td>{html.escape(value)}</td></tr>"

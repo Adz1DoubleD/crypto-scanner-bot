@@ -7,7 +7,7 @@ from hexbytes import HexBytes
 from web3 import Account, AsyncHTTPProvider, AsyncWeb3, Web3
 from web3.exceptions import BadFunctionCallOutput, ContractLogicError
 
-import pair_scanner.w3.trade as w3_trade
+import crypto_token_scanner.w3.trade as w3_trade
 from conftest import (
     AERO_FACTORY,
     TEST_KEY,
@@ -16,14 +16,14 @@ from conftest import (
     contract_at,
     try_urls,
 )
-from pair_scanner.networks import (
+from crypto_token_scanner.networks import (
     AERO_ROUTER_ABI,
     ERC20_ABI,
     MAX_UINT256,
     NETWORKS,
     ROUTER_ABI,
 )
-from pair_scanner.w3.trade import NonceManager
+from crypto_token_scanner.w3.trade import NonceManager
 
 AERO_ROUTES_TYPE = "(address,address,bool,address)[]"
 

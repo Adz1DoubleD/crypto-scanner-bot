@@ -160,7 +160,7 @@ async def audit_pair(
             if current_mode("pairs") != MODE_LIVE:
                 if force_buy:
                     results.append(
-                        f"👀 {symbol} — the Pairs Monitor is on "
+                        f"👀 {symbol} — the New Tokens Monitor is on "
                         f"{MODE_NAMES[current_mode('pairs')]}. Switch it to "
                         "💰 Live in ⚙️ Settings to buy."
                     )
@@ -216,7 +216,7 @@ async def audit_pair(
             results.append(failed[-1])
 
     scan = [
-        "🎯 *Pair Audit*\n",
+        "🎯 *Token Audit*\n",
         f"🔎 Audited: `{len(results)}`",
         f"🛡️ Passed: `{passed}`",
         f"🛒 Bought: `{bought}`",

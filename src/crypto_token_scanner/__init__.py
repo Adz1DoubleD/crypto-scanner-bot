@@ -1,4 +1,4 @@
-"""Pair scanner: start it on its own or inside a host bot, and the functions a host can use."""
+"""Token scanner: start it on its own or inside a host bot, and the functions a host can use."""
 
 import logging
 import os
@@ -41,7 +41,7 @@ from .w3 import close_w3
 from .web import add_web_routes
 
 try:
-    __version__ = version("pair-scanner-bot")
+    __version__ = version("crypto-token-scanner")
 except PackageNotFoundError:
     __version__ = "0.0.0"
 
@@ -114,7 +114,7 @@ async def start_scanner_bot(
         if not getattr(SETTINGS, name)
     ]
     if missing:
-        raise ValueError(f"Pair scanner needs these settings: {', '.join(missing)}")
+        raise ValueError(f"Token scanner needs these settings: {', '.join(missing)}")
     if not SETTINGS.alerts_chat_id:
         SETTINGS.alerts_chat_id = SETTINGS.owner_id
     refresh_networks()
@@ -128,7 +128,7 @@ async def start_scanner_bot(
     await init_scanner_db()
 
     mode = (
-        f"Pairs {MODE_NAMES[current_mode('pairs')]}, "
+        f"New Tokens {MODE_NAMES[current_mode('pairs')]}, "
         f"Strategy {MODE_NAMES[current_mode('strategy')]}"
         + (", for this run" if forced_mode() is not None else "")
     )
@@ -136,7 +136,7 @@ async def start_scanner_bot(
         jobs.application = share_with
         jobs.shares_host = True
         jobs.start_jobs(share_with)
-        print(f"🚀 Pair scanner running on the host's bot ({mode})")
+        print(f"🚀 Token scanner running on the host's bot ({mode})")
         return share_with
 
     application = Application.builder().token(SETTINGS.token).build()
@@ -161,7 +161,7 @@ async def start_scanner_bot(
     jobs.start_jobs(application)
     await application.updater.start_polling(allowed_updates=Update.ALL_TYPES)
     print(
-        f"🚀 Pair scanner running on its own bot @{application.bot.username} ({mode})"
+        f"🚀 Token scanner running on its own bot @{application.bot.username} ({mode})"
     )
     return application
 

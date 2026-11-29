@@ -12,7 +12,7 @@ NAV = (
     ("", "📊 Overview"),
     ("positions", "📁 Positions"),
     ("watch", "👀 Watch Picks"),
-    ("pairs", "🎯 Pairs"),
+    ("pairs", "🎯 Tokens"),
     ("health", "🩺 Health"),
     ("balances", "₿ Balances"),
 )
@@ -145,6 +145,6 @@ def page(title: str, body: str, home: str, path: str = "", token: str = "") -> s
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         f"<title>{html.escape(title)}</title>{ICON}<style>{STYLE}</style></head><body>"
-        f"<header><a href='{home}'>🤖 Pair Scanner</a>{logout}</header>{nav}"
+        f"<header><a href='{home}'>🤖 Token Scanner</a>{logout}</header>{nav}"
         f"<main>{body}</main></body></html>"
     )

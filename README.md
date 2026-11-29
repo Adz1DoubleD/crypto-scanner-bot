@@ -1,19 +1,19 @@
-# pair-scanner-bot
+# crypto-token-scanner
 
-A self-hosted Telegram bot that watches decentralised exchanges on Base for new token pairs, audits them, and can buy and sell them from **your own wallet**. It runs on its own, or inside another python-telegram-bot application.
+A self-hosted Telegram bot (shown as 🤖 Token Scanner) that watches decentralised exchanges on Base for new tokens, audits them, and can buy and sell them from **your own wallet**. It runs on its own, or inside another python-telegram-bot application.
 
 > **Use at your own risk.** This is not financial advice. Trading new tokens is extremely risky: most fail, many are scams, and you can lose everything you put in. The software comes with no warranty (see [LICENSE](LICENSE)). Only use a separate wallet holding money you can afford to lose. You're responsible for your own trades, and for any tax or legal rules where you live.
 >
 > Not affiliated with Uniswap, Aerodrome, GoPlus, honeypot.is, GeckoTerminal, DEX Screener or any RPC provider.
 
-**Status:** early work in progress.
+**Status:** early work in progress. Formerly published as `pair-scanner-bot`.
 
 ## What it does
 
-- **Finds new pairs.** It watches the Uniswap V2, Uniswap V3 and Aerodrome factories on Base for new pools paired with WETH.
+- **Finds new tokens.** It watches the Uniswap V2, Uniswap V3 and Aerodrome factories on Base for new pools paired with WETH.
 - **Audits them.** It checks liquidity, the liquidity-to-market-cap ratio, locked LP, whether one wallet holds too much of the supply, taxes, contract security (GoPlus), honeypot risk (honeypot.is), and whether a sale actually goes through (simulated against the chain). Owner controls such as minting or an upgradeable contract reject a new pair, but not an established pool found by the Strategy monitor, since most large tokens have them.
 - **Skips spam names.** A new token is rejected straight away if its ticker hides invisible characters (used to copy a real ticker), or if another token with the same ticker was found in the 24 hours before it. Scam launchers often relaunch the same names every hour or two.
-- **Watches Uniswap v4 too, without buying.** New v4 pools paired with ETH or WETH are checked and reported as "would buy", whatever mode the Pairs monitor is in. Only pools with no hook or a known launchpad hook (Clanker, Doppler) are looked at; any other hook is rejected, since a hook can block sales. Liquidity is checked by asking Uniswap's v4 Quoter what selling for `min_liquidity_eth` would take, and the token goes through GoPlus, the tax limit and the big-holder limit. Launchpad tokens are allowed owner controls, which their launchpad builds in. honeypot.is doesn't cover v4 yet, so instead the Quoter is asked to buy `buy_amount_eth` worth and sell it straight back: if the sale fails the token is a honeypot, and if more than a fifth is lost on the way it's rejected for high tax. Each pick then becomes a pretend position, priced from Uniswap's StateView, so the sell rules run on it and its result shows in "Would have made".
+- **Watches Uniswap v4 too, without buying.** New v4 pools paired with ETH or WETH are checked and reported as "would buy", whatever mode the New Tokens monitor is in. Only pools with no hook or a known launchpad hook (Clanker, Doppler) are looked at; any other hook is rejected, since a hook can block sales. Liquidity is checked by asking Uniswap's v4 Quoter what selling for `min_liquidity_eth` would take, and the token goes through GoPlus, the tax limit and the big-holder limit. Launchpad tokens are allowed owner controls, which their launchpad builds in. honeypot.is doesn't cover v4 yet, so instead the Quoter is asked to buy `buy_amount_eth` worth and sell it straight back: if the sale fails the token is a honeypot, and if more than a fifth is lost on the way it's rejected for high tax. Each pick then becomes a pretend position, priced from Uniswap's StateView, so the sell rules run on it and its result shows in "Would have made".
 - **Buys what passes,** when the monitor is on 💰 Live, up to your limits.
 - **Judges every position by what a sale would really return.** Each minute it asks the exchange what selling would bring back and compares that with what the buy actually cost, so a thin pool's price can't fake a gain. If no quote comes back it falls back to the pool price.
 - **Sells half** once a position is up by `half_sell_percent` (30% by default; 0 turns it off). The rest then sells at break-even instead of the stop-loss, so a rug after that costs far less.
@@ -21,11 +21,11 @@ A self-hosted Telegram bot that watches decentralised exchanges on Base for new 
 - **Strategy monitor (optional):** buys established pools with strong one-hour momentum. It skips pools younger than `strat_min_pool_age_hours` (24 by default) and checks the pool's real liquidity on-chain before buying.
 - **Alerts** for every buy, sell, would-buy and health problem. Sells come in two groups, 💰 Sell and 🚨 Lost. Buys, profit sells and loss sells each have their own switch in ⚙️ Settings → Monitors & Alerts. Would-buys, failed buys and health alerts are always sent.
 - **Screens:** the scanner dashboard (`/start` opens it), pairs, positions, wallet balances (on Base and Ethereum), health, settings and CSV exports of every pair and position for your own records.
-- **A website too (optional):** the same stats with charts of your running P&L, each sale's return and what Watch picks would have made, plus tables of positions, Watch picks and pairs, why pairs were rejected, health and balances. You log in with Telegram, and only the owner gets in. It only shows things for now: trading and settings stay in the bot. See [The website](#the-website).
+- **A website too (optional):** the same stats with charts of your running P&L, each sale's return and what Watch picks would have made, plus tables of positions, Watch picks and tokens, why tokens were rejected, health and balances. You log in with Telegram, and only the owner gets in. It only shows things for now: trading and settings stay in the bot. See [The website](#the-website).
 
 ## Safety
 
-- **A mode for each monitor, set in ⚙️ Settings → Monitors & Alerts.** The 🤖 Pairs Monitor and the 🧭 Strategy Monitor each pick one of three: ⏸️ **Off**: it doesn't run. 👀 **Watch**: it finds and checks tokens and tells you what it *would* buy, but never buys. Each pick is then followed as a pretend position with the same sell rules, so you get **👀 Would have sold** alerts and a **Would have made** figure on the dashboard, and can see whether Live would have paid before spending anything. 💰 **Live**: it buys. So one can buy while the other only watches. A new install starts with Pairs on Watch and Strategy Off. Switching to Live asks you to confirm, and needs `PRIVATE_KEY`.
+- **A mode for each monitor, set in ⚙️ Settings → Monitors & Alerts.** The 🆕 New Tokens Monitor and the 🧭 Strategy Monitor each pick one of three: ⏸️ **Off**: it doesn't run. 👀 **Watch**: it finds and checks tokens and tells you what it *would* buy, but never buys. Each pick is then followed as a pretend position with the same sell rules, so you get **👀 Would have sold** alerts and a **Would have made** figure on the dashboard, and can see whether Live would have paid before spending anything. 💰 **Live**: it buys. So one can buy while the other only watches. A new install starts with New Tokens on Watch and Strategy Off. Switching to Live asks you to confirm, and needs `PRIVATE_KEY`.
 - **Owner only.** The bot answers only `OWNER_ID`.
 - **Your key stays yours.** It's read from your environment, used to sign your own transactions, and never printed, stored or sent anywhere else.
 - **Cautious defaults:** 0.001 ETH per buy, at most 3 positions, 5% slippage, and the strategy off.
@@ -47,8 +47,8 @@ There's no telemetry: nothing is sent to the authors. The bot itself talks to:
 You need Python 3.12+, a MySQL database and a bot token from [@BotFather](https://t.me/BotFather).
 
 ```bash
-pip install pair-scanner-bot
-python -m pair_scanner
+pip install crypto-token-scanner
+python -m crypto_token_scanner
 ```
 
 Run it from a folder with a `.env` file holding the settings below. [.env.example](.env.example) is a starting point. To find your Telegram user ID for `OWNER_ID`, message [@userinfobot](https://t.me/userinfobot). Then send `/start` to your bot to open the dashboard.
@@ -79,7 +79,7 @@ Upgrading from 1.0 or 1.1: start 1.2 once first. It converts the old switches to
 ## Use it inside another bot
 
 ```python
-from pair_scanner import start_scanner_bot, stop_scanner_bot
+from crypto_token_scanner import start_scanner_bot, stop_scanner_bot
 
 await start_scanner_bot(
     share_with=application,
@@ -104,7 +104,7 @@ Inside a host, the bot token is optional. Without it, the scanner uses the host'
 
 The website needs a public address with HTTPS: Telegram's login only works on a real domain, never on `localhost` or a bare IP. Hosts like Heroku give you one.
 
-- **On its own:** set `PORT` and `python -m pair_scanner` serves the website on that port as well as running the bot. Heroku sets `PORT` for you. The site is at `/scanner`, and `/` goes there.
+- **On its own:** set `PORT` and `python -m crypto_token_scanner` serves the website on that port as well as running the bot. Heroku sets `PORT` for you. The site is at `/scanner`, and `/` goes there.
 - **Inside a host:** call `add_web_routes(app)` on the host's own `aiohttp` app. The site is at `/scanner` on the host's address; pass `prefix=` to move it.
 - **Behind a proxy:** the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its login cookie is only sent over HTTPS. Heroku and most proxies set it.
 

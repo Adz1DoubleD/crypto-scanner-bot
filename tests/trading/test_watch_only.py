@@ -2,10 +2,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-import pair_scanner.trading.strategy as strategy
-import pair_scanner.w3.audit as audit
-import pair_scanner.w3.trade as trade
-from pair_scanner.settings import OPTIONS, SETTINGS
+import crypto_token_scanner.trading.strategy as strategy
+import crypto_token_scanner.w3.audit as audit
+import crypto_token_scanner.w3.trade as trade
+from crypto_token_scanner.settings import OPTIONS, SETTINGS
 
 PAIR = {
     "target_address": "0x" + "aa" * 20,
@@ -87,7 +87,7 @@ async def test_a_manual_buy_says_trading_is_off(passing_audit, watch_only):
 
     buy.assert_not_awaited()
     marks.assert_not_awaited()
-    assert "the Pairs Monitor is on 👀 Watch" in result["text"]
+    assert "the New Tokens Monitor is on 👀 Watch" in result["text"]
 
 
 @pytest.mark.asyncio
@@ -337,7 +337,7 @@ async def test_an_unchecked_sale_is_retried_not_called_a_honeypot(
 
 
 def test_an_unchecked_sale_is_always_retried():
-    from pair_scanner.constants import PAIR_RETRY_ALWAYS
+    from crypto_token_scanner.constants import PAIR_RETRY_ALWAYS
 
     assert "sell-unchecked" in PAIR_RETRY_ALWAYS
 

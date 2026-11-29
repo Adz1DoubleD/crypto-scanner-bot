@@ -132,7 +132,7 @@ async def scanner_health() -> dict:
                 hours = waiting / batch * minutes / 60
                 new = stats.get("monitors", {}).get("pairs", {}).get("found", 0)
                 alerts.append(
-                    f"📦 *PAIRS BACKLOG*: `{waiting}` pairs waiting to be checked, "
+                    f"📦 *NEW TOKENS BACKLOG*: `{waiting}` waiting to be checked, "
                     f"{new} found in the last 24h. Checking {batch} every "
                     f"{minutes:g} min, "
                     + (f"about {hours:.0f}h to clear" if hours >= 1 else "under 1h")
@@ -145,12 +145,10 @@ async def scanner_health() -> dict:
                 found = found.replace(tzinfo=timezone.utc)
             age = datetime.now(timezone.utc) - max(found or STARTED_AT, STARTED_AT)
             if age >= interval and found is None:
-                alerts.append("📉 *LOW PAIRS PULSE*: no new pairs found")
+                alerts.append("📉 *NO NEW TOKENS*: none found")
             elif age >= interval:
                 hours, minutes = divmod(int(age.total_seconds() // 60), 60)
-                alerts.append(
-                    f"📉 *LOW PAIRS PULSE*: no new pairs for {hours}h {minutes}m"
-                )
+                alerts.append(f"📉 *NO NEW TOKENS*: none for {hours}h {minutes}m")
 
     if current_mode("strategy") != MODE_OFF:
         every = timedelta(minutes=float(OPTIONS.get("strategy_monitor_interval") or 60))
@@ -175,7 +173,7 @@ async def scanner_health() -> dict:
     forced = forced_mode()
     monitors = (
         [
-            f"Pairs: {MODE_NAMES[current_mode('pairs')]}",
+            f"New Tokens: {MODE_NAMES[current_mode('pairs')]}",
             f"Strategy: {MODE_NAMES[current_mode('strategy')]}"
             + (
                 f" · last run {STRATEGY_RUN['at'].astimezone(ZoneInfo(SETTINGS.timezone)):%H:%M}, "

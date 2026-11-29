@@ -3,8 +3,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import pair_scanner.health as health
-from pair_scanner.settings import OPTIONS
+import crypto_token_scanner.health as health
+from crypto_token_scanner.settings import OPTIONS
 
 
 @pytest.fixture
@@ -67,7 +67,7 @@ async def test_all_well(chain):
     assert report["low_eth"] is False
     assert report["eth"] == 0.5
     assert "Net0: 🟢 1/1 up" in report["text"]
-    assert "Pairs: 💰 Live" in report["text"]
+    assert "New Tokens: 💰 Live" in report["text"]
     assert "Strategy: 💰 Live" in report["text"]
 
 
@@ -107,10 +107,10 @@ async def test_rpc_outage_and_quiet_pairs_are_reported(chain):
 
     assert "🔥 *Net0 RPC*: all 2 nodes down" in report["alerts"]
     assert (
-        "📦 *PAIRS BACKLOG*: `50` pairs waiting to be checked, 0 found in the "
+        "📦 *NEW TOKENS BACKLOG*: `50` waiting to be checked, 0 found in the "
         "last 24h. Checking 20 every 5 min, under 1h"
     ) in report["alerts"]
-    assert any("no new pairs for 3h" in a for a in report["alerts"])
+    assert any("none for 3h" in a for a in report["alerts"])
 
 
 @pytest.mark.asyncio
@@ -119,7 +119,7 @@ async def test_watch_only_is_shown(chain):
     chain()
 
     text = (await health.scanner_health())["text"]
-    assert "Pairs: 👀 Watch" in text and "Strategy: ⏸️ Off" in text
+    assert "New Tokens: 👀 Watch" in text and "Strategy: ⏸️ Off" in text
 
 
 @pytest.mark.asyncio
@@ -160,7 +160,7 @@ async def test_a_fresh_start_gets_time_to_find_pairs(chain, database, monkeypatc
     chain(stats=({"awaiting": 0}, None, None, None))
     database()
     alerts = (await health.scanner_health())["alerts"]
-    assert alerts == ["📉 *LOW PAIRS PULSE*: no new pairs found"]
+    assert alerts == ["📉 *NO NEW TOKENS*: none found"]
 
 
 @pytest.mark.asyncio

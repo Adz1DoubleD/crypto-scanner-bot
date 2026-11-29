@@ -10,10 +10,10 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-import pair_scanner.web.views as views
-from pair_scanner import add_web_routes, jobs
-from pair_scanner.settings import SETTINGS
-from pair_scanner.web.charts import bars, chart
+import crypto_token_scanner.web.views as views
+from crypto_token_scanner import add_web_routes, jobs
+from crypto_token_scanner.settings import SETTINGS
+from crypto_token_scanner.web.charts import bars, chart
 
 TOKEN = "123456:test-token"
 OWNER = 9999
@@ -131,9 +131,9 @@ async def signed_in(client, user_id=OWNER):
         "/scanner/login", params=login_query(user_id), allow_redirects=False
     )
     assert r.status == 302
-    cookie = r.cookies["pair_scanner_session"]
+    cookie = r.cookies["token_scanner_session"]
     client.session.cookie_jar.clear()
-    return {"Cookie": f"pair_scanner_session={cookie.value}"}
+    return {"Cookie": f"token_scanner_session={cookie.value}"}
 
 
 async def test_pages_need_a_login(client):
@@ -239,7 +239,7 @@ async def test_pairs_filters_and_reasons(client, monkeypatch):
     assert found.await_args.args[1] == "v4"
     assert "spam" in found.await_args.args[0]
     assert "&lt;b&gt;X&lt;/b&gt;" in text
-    assert "Why pairs were rejected" in text
+    assert "Why tokens were rejected" in text
     assert "Spam Name: 4" in text
 
 
