@@ -1,7 +1,7 @@
 import pytest
 
-from pair_scanner import settings
-from pair_scanner.settings import OPTION_DEFAULTS, SETTINGS, option_value, setup
+from crypto_token_scanner import settings
+from crypto_token_scanner.settings import OPTION_DEFAULTS, SETTINGS, option_value, setup
 
 
 def test_printing_settings_never_shows_secrets(monkeypatch):

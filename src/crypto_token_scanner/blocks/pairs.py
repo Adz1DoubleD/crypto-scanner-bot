@@ -34,7 +34,7 @@ async def block_detail(
 
     if not pair_data:
         return {
-            "text": "❌ Pair not found (it may have been cleared).",
+            "text": "❌ Token not found (it may have been cleared).",
             "reply_markup": InlineKeyboardMarkup(
                 [[InlineKeyboardButton("🔙 Back", callback_data="scanner:dashboard")]]
             ),
@@ -70,7 +70,7 @@ async def block_detail(
     retry_str = f" ({retry_count} retries)" if retry_count > 0 else ""
 
     msg = (
-        f"💎 *Pair Details: #{row_id}* (${symbol})\n\n"
+        f"💎 *Token Details: #{row_id}* (${symbol})\n\n"
         f"🚦 *Status:* `{status}` {retry_str}\n"
         f"🌐 *Network:* {network}\n"
         f"🎯 *Token:* `{target}`\n"
@@ -99,7 +99,7 @@ async def block_detail(
     keyboard.append(
         [
             InlineKeyboardButton(
-                "🗑️ Remove Pair",
+                "🗑️ Remove Token",
                 callback_data=f"scanner:remove_confirm:{table}:{row_id}",
             )
         ]
@@ -159,7 +159,7 @@ async def block_list(
             [[InlineKeyboardButton("🔙 Back ", callback_data="scanner:dashboard")]]
         )
         return {
-            "text": f"No pairs found with status: {status_input.capitalize()}",
+            "text": f"No tokens found with status: {status_input.capitalize()}",
             "reply_markup": kb,
         }
 
@@ -180,7 +180,7 @@ async def block_list(
         )
 
     response_text = (
-        f"📋 *{status_input.upper()} Pairs* (Page {current_page + 1}/{total_pages})\n\n"
+        f"📋 *{status_input.upper()} Tokens* (Page {current_page + 1}/{total_pages})\n\n"
         + "\n".join(details)
     )
 
@@ -320,7 +320,7 @@ async def button_rejected(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     kb.append([InlineKeyboardButton("❌ Close", callback_data="cancel")])
 
     await query.edit_message_text(
-        text="❌ *Rejected Audit Breakdown*\n\nSelect a category to view pairs:",
+        text="❌ *Rejected Audit Breakdown*\n\nSelect a category to view tokens:",
         reply_markup=InlineKeyboardMarkup(kb),
         parse_mode="Markdown",
     )

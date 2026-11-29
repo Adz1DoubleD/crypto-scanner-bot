@@ -1,6 +1,6 @@
 import pytest
 
-import pair_scanner.db.pairs as pairs
+import crypto_token_scanner.db.pairs as pairs
 
 
 @pytest.mark.asyncio

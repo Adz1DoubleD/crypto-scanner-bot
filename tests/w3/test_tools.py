@@ -7,10 +7,10 @@ from unittest.mock import AsyncMock
 import pytest
 from web3 import Web3
 
-import pair_scanner.w3 as w3_core
-import pair_scanner.w3.tools as w3_tools
+import crypto_token_scanner.w3 as w3_core
+import crypto_token_scanner.w3.tools as w3_tools
 from conftest import SAMPLE_ADDR, try_urls
-from pair_scanner.networks import (
+from crypto_token_scanner.networks import (
     CHAINLINK_ABI,
     CHAINLINK_ETH_USD,
     NETWORKS,
@@ -263,7 +263,7 @@ async def test_a_node_at_its_usage_limit_is_skipped(monkeypatch, capsys):
 
 
 def test_escape_markdown_hides_rpc_keys():
-    from pair_scanner.helpers import escape_markdown
+    from crypto_token_scanner.helpers import escape_markdown
 
     text = escape_markdown(
         "429, url='https://base-mainnet.g.alchemy.com/v2/AbC-123_xyz' "

@@ -8,7 +8,7 @@ from aiohttp import web
 from .. import jobs
 from .pages import page
 
-SESSION_COOKIE = "pair_scanner_session"
+SESSION_COOKIE = "token_scanner_session"
 SESSION_DAYS = 30
 LOGIN_MAX_AGE = 86400
 HOME = web.AppKey("home", str)
@@ -24,7 +24,7 @@ def bot_token() -> str:
 
 def signature(text: str) -> str:
     """A signature only this server can make, for session cookies and form tokens."""
-    key = hashlib.sha256(f"pair-scanner-web:{bot_token()}".encode()).digest()
+    key = hashlib.sha256(f"token-scanner-web:{bot_token()}".encode()).digest()
     return hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
 
 

@@ -3,14 +3,14 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pair-scanner-bot"
+name = "crypto-token-scanner"
 version = "1.9.3"
-description = "Self-hosted Telegram bot that watches new token pairs, audits them and can trade them from your own wallet."
+description = "Self-hosted Telegram bot that watches new crypto tokens, audits them and can trade them from your own wallet."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 authors = [{ name = "Adz1DoubleD" }]
-keywords = ["telegram", "bot", "ethereum", "base", "uniswap", "scanner"]
+keywords = ["telegram", "bot", "crypto", "token", "ethereum", "base", "uniswap", "scanner"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Framework :: AsyncIO",
@@ -42,15 +42,15 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Adz1DoubleD/pair-scanner-bot"
-Issues = "https://github.com/Adz1DoubleD/pair-scanner-bot/issues"
+Homepage = "https://github.com/Adz1DoubleD/crypto-token-scanner"
+Issues = "https://github.com/Adz1DoubleD/crypto-token-scanner/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["pair_scanner*"]
+include = ["crypto_token_scanner*"]
 
 [tool.setuptools.package-data]
-pair_scanner = ["py.typed"]
+crypto_token_scanner = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

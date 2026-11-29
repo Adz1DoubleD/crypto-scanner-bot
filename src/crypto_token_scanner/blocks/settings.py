@@ -36,7 +36,7 @@ GROUPS = {
         ["buy_amount_eth", "max_positions", "slippage", "min_eth_balance"],
     ),
     "audit": (
-        "🛡️ Pair Audit",
+        "🛡️ Token Audit",
         [
             "min_liquidity_eth",
             "min_ratio_percent",
@@ -77,7 +77,7 @@ GROUPS = {
 }
 
 LABELS = {
-    "pairs_mode": ("🤖 Pairs Monitor", ""),
+    "pairs_mode": ("🆕 New Tokens Monitor", ""),
     "strategy_mode": ("🧭 Strategy Monitor", ""),
     "buy_alerts_enabled": ("🛒 Buy Alerts", ""),
     "profit_alerts_enabled": ("💰 Profit Sell Alerts", ""),
@@ -104,7 +104,7 @@ LABELS = {
     "rug_liq_threshold": ("Rug Liquidity Drop", "%"),
     "dead_token_threshold": ("Dead Token Move", "%"),
     "dead_token_hours": ("Dead Token After", "h"),
-    "pairs_monitor_interval": ("Pairs Monitor", "min"),
+    "pairs_monitor_interval": ("New Tokens Monitor", "min"),
     "sell_monitor_interval": ("Sell Monitor", "min"),
     "strategy_monitor_interval": ("Strategy Monitor", "min"),
     "health_check_interval": ("Health Check", "min"),
@@ -379,7 +379,7 @@ def _settings_menu() -> tuple[str, InlineKeyboardMarkup]:
     forced = forced_mode()
     text = (
         "⚙️ *Scanner Settings*\n\n"
-        f"🤖 Pairs: {MODE_NAMES[current_mode('pairs')]}\n"
+        f"🆕 New Tokens: {MODE_NAMES[current_mode('pairs')]}\n"
         f"🧭 Strategy: {MODE_NAMES[current_mode('strategy')]}"
         + (
             f"\n_Capped at {MODE_NAMES[forced]} for this run, by the "

@@ -6,8 +6,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-import pair_scanner.trading.monitors as auto
-import pair_scanner.trading.strategy as strategy
+import crypto_token_scanner.trading.monitors as auto
+import crypto_token_scanner.trading.strategy as strategy
 from conftest import freeze_datetime, make_ctx, utc
 
 
@@ -393,7 +393,7 @@ async def test_auditor_counts_monitoring_positions(auditor):
 async def test_auditor_nothing_ready(auditor):
     auditor.ready.return_value = []
 
-    assert await auto.run_pairs_monitor(make_ctx()) == "📭 No pairs ready to audit"
+    assert await auto.run_pairs_monitor(make_ctx()) == "📭 No new tokens ready to audit"
     auditor.audit.assert_not_awaited()
 
 
@@ -417,7 +417,10 @@ async def test_auditor_errors_propagate(auditor):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "count,ready,audited",
-    [(5, [], "⏸️ Max positions reached (5/5)"), (2, [], "📭 No pairs ready to audit")],
+    [
+        (5, [], "⏸️ Max positions reached (5/5)"),
+        (2, [], "📭 No new tokens ready to audit"),
+    ],
     ids=["positions-full", "nothing-else-ready"],
 )
 async def test_v4_pools_are_checked_even_when_nothing_else_is(
