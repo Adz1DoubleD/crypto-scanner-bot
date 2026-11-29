@@ -211,7 +211,7 @@ async def overview(request: web.Request) -> web.Response:
     )
     return respond(
         request,
-        "Token Scanner",
+        "Crypto Scanner",
         f"<h1>Overview</h1><div class='grid'>{modes}</div><h2>Stats</h2>"
         f"<div class='tabs'>{tabs}</div>{table}<h2>Charts</h2>{charts}"
         "<h2>Activity</h2><div class='card'><table>"

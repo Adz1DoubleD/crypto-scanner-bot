@@ -3,8 +3,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import crypto_token_scanner.health as health
-from crypto_token_scanner.settings import OPTIONS
+import crypto_scanner.health as health
+from crypto_scanner.settings import OPTIONS
 
 
 @pytest.fixture

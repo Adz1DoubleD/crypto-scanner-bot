@@ -8,7 +8,7 @@ from eth_utils import keccak, to_hex
 from web3 import Account, AsyncHTTPProvider, AsyncWeb3, Web3
 from web3.exceptions import BadFunctionCallOutput, ContractLogicError
 
-import crypto_token_scanner.w3 as w3_core
+import crypto_scanner.w3 as w3_core
 from conftest import (
     AERO_FACTORY,
     SAMPLE_ADDR,
@@ -18,7 +18,7 @@ from conftest import (
     contract_at,
     try_urls,
 )
-from crypto_token_scanner.networks import (
+from crypto_scanner.networks import (
     AERO_POOL_ABI,
     CHAINLINK_ABI,
     CHAINLINK_ETH_USD,

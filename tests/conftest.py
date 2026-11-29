@@ -7,10 +7,10 @@ import pytest
 from aiohttp import ClientSession, TCPConnector
 from web3 import AsyncHTTPProvider, AsyncWeb3, Web3
 
-import crypto_token_scanner.w3 as w3_service
-from crypto_token_scanner import jobs
-from crypto_token_scanner.networks import NETWORKS
-from crypto_token_scanner.settings import OPTION_DEFAULTS, OPTIONS, SETTINGS
+import crypto_scanner.w3 as w3_service
+from crypto_scanner import jobs
+from crypto_scanner.networks import NETWORKS
+from crypto_scanner.settings import OPTION_DEFAULTS, OPTIONS, SETTINGS
 
 
 def utc(year, month, day, hour=12):

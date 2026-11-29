@@ -132,7 +132,7 @@ async def login(request: web.Request) -> web.Response:
     )
     return respond(
         request,
-        "Token Scanner login",
+        "Crypto Scanner login",
         "<h1>Log in</h1><div class='card'><p>Log in with your Telegram account. "
         "Only the scanner's owner can see this dashboard.</p>"
         f"{note}"

@@ -254,7 +254,7 @@ async def _block(
         if brief:
             return {"text": ""}
         return {
-            "text": "🤖 *Token Scanner*\n\n"
+            "text": "🤖 *Crypto Scanner*\n\n"
             f"🆕 New Tokens: {MODE_NAMES[current_mode('pairs')]}\n"
             f"🧭 Strategy: {MODE_NAMES[current_mode('strategy')]}\n\n"
             "📡 No new tokens found yet.",
@@ -289,7 +289,9 @@ async def _block(
         format_timestamp(last_sell["found_at"]) if last_sell else (None, "Never")
     )
 
-    stat_text = "" if brief else f"*🤖 Token Scanner - {STATS_PERIODS[days]} Stats*\n\n"
+    stat_text = (
+        "" if brief else f"*🤖 Crypto Scanner - {STATS_PERIODS[days]} Stats*\n\n"
+    )
     shown = [
         (f"{heading} · {MODE_NAMES[current_mode(monitor)]}", stats["monitors"][monitor])
         for monitor, heading in (
@@ -303,7 +305,7 @@ async def _block(
         shown.append(("📊 *Total*", stats["combined"]))
 
     if brief and shown:
-        shown = [("🤖 *Token Scanner*", shown[-1][1])]
+        shown = [("🤖 *Crypto Scanner*", shown[-1][1])]
 
     eth_usd = (
         await fetch_eth_usd_price() if any(m["eth_counted"] for _, m in shown) else 0
@@ -439,7 +441,7 @@ async def _block_archive(context: ContextTypes.DEFAULT_TYPE) -> dict[str, Any]:
     rejected = sum(stats.get(s, 0) for s in PAIR_STATUS)
 
     text = (
-        "🤖 *Token Scanner - Archive*\n"
+        "🤖 *Crypto Scanner - Archive*\n"
         f" ├ Total: {stats.get('total', 0)}\n"
         f" ├ Pending: {stats.get('pending', 0)}\n"
         f" ├ Awaiting: {awaiting}\n"
