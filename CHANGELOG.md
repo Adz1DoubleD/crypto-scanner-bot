@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.8.0...v1.9.0) (2026-11-29)
+
+
+### Features
+
+* add a website for the scanner's owner ([#88](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/88)) ([2f5fe5a](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/2f5fe5a79d5367c28e3db5afd5f1edc0b9cbdd7e))
+
 ## [1.8.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.7.0...v1.8.0) (2026-11-28)
 
 
