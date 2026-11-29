@@ -38,6 +38,7 @@ from .settings import (
 )
 from .text_input import handle_text_input
 from .w3 import close_w3
+from .web import add_web_routes
 
 try:
     __version__ = version("pair-scanner-bot")
@@ -56,6 +57,7 @@ NOISE = (
 
 __all__ = [
     "__version__",
+    "add_web_routes",
     "balances_block",
     "handle_button",
     "handle_text_input",

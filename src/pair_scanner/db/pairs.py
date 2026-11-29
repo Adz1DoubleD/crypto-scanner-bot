@@ -335,6 +335,16 @@ async def pairs_get_stats(
         pos_res = await cur.fetchone()
         stats_dict["active_positions"] = int(pos_res["active"] or 0) if pos_res else 0
 
+        a, b = stats_dict["monitors"]["pairs"], stats_dict["monitors"]["strategy"]
+        combined = {k: a[k] + b[k] for k in a}
+        for avg, count in (("avg_pnl", "closed"), ("would_avg", "would_closed")):
+            combined[avg] = (
+                (a[avg] * a[count] + b[avg] * b[count]) / combined[count]
+                if combined[count]
+                else 0.0
+            )
+        stats_dict["combined"] = combined
+
         await cur.execute("""
             SELECT id, target_address, symbol, pnl_percent, tracked_at as found_at, status
             FROM positions
@@ -537,3 +547,50 @@ async def pairs_strat_add(
             """,
             (target_address, pair_address, network, 18, symbol, status),
         )
+
+
+async def positions_list(
+    statuses: tuple[str, ...], days: int = 0, limit: int = 500
+) -> list[dict[str, Any]]:
+    """Positions with these statuses, newest first, with the monitor that found
+    them as "source" ("pairs", "strat" or "v4").
+
+    days limits them to ones updated in the last few days; 0 means all.
+    """
+    window = "AND x.last_updated >= NOW() - INTERVAL %s DAY" if days else ""
+    async with db_session() as cur:
+        await cur.execute(
+            f"""
+            SELECT x.*, COALESCE(p.source, IF(x.pool_key IS NULL, 'pairs', 'v4'))
+                AS source
+            FROM positions x
+            LEFT JOIN pairs p ON p.target_address = x.target_address
+            WHERE x.status IN ({",".join(["%s"] * len(statuses))}) {window}
+            ORDER BY x.id DESC
+            LIMIT %s
+            """,
+            (*statuses, *((days,) if days else ()), limit),
+        )
+        return list(await cur.fetchall() or [])
+
+
+async def pairs_list(
+    statuses: tuple[str, ...] = (), source: str | None = None, limit: int = 200
+) -> list[dict[str, Any]]:
+    """The newest pairs, optionally only these statuses or one source."""
+    where: list[str] = []
+    args: list[Any] = []
+    if statuses:
+        where.append(f"status IN ({','.join(['%s'] * len(statuses))})")
+        args += statuses
+    if source:
+        where.append("source = %s")
+        args.append(source)
+    async with db_session() as cur:
+        await cur.execute(
+            "SELECT * FROM pairs"
+            + (" WHERE " + " AND ".join(where) if where else "")
+            + " ORDER BY id DESC LIMIT %s",
+            (*args, limit),
+        )
+        return list(await cur.fetchall() or [])

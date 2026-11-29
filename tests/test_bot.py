@@ -272,6 +272,7 @@ STATS = {
         },
     },
 }
+STATS["combined"] = dict(STATS["monitors"]["pairs"])
 
 
 @pytest.mark.asyncio
@@ -617,7 +618,11 @@ async def test_dashboard_adds_a_total_when_both_monitors_show(monkeypatch):
         "pairs_get_stats",
         AsyncMock(
             return_value=(
-                {"total": 3, "monitors": {"pairs": one, "strategy": two}},
+                {
+                    "total": 3,
+                    "monitors": {"pairs": one, "strategy": two},
+                    "combined": {**one, "found": 6, "bought": 4, "closed": 3},
+                },
                 None,
                 None,
                 None,
@@ -719,3 +724,30 @@ async def test_a_v4_pool_can_never_be_bought_or_previewed(v4_screen, data):
     await handler(update, context)
 
     audit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_dashboard_links_to_the_website_when_it_has_one(monkeypatch):
+    import pair_scanner.blocks.dashboard as dashboard
+
+    monkeypatch.setattr(
+        dashboard,
+        "pairs_get_stats",
+        AsyncMock(return_value=({"total": 1, **STATS}, None, None, None)),
+    )
+
+    def website_buttons():
+        return [
+            b
+            for row in block["reply_markup"].inline_keyboard
+            for b in row
+            if b.text == "🌐 Open Website"
+        ]
+
+    monkeypatch.setattr(SETTINGS, "website_url", None)
+    block = await dashboard.handle_block(None)
+    assert website_buttons() == []
+
+    monkeypatch.setattr(SETTINGS, "website_url", "https://example.com/scanner/")
+    block = await dashboard.handle_block(None)
+    assert website_buttons()[0].login_url.url == "https://example.com/scanner/login"

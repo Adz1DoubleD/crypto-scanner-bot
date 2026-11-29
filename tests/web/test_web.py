@@ -1,0 +1,293 @@
+import hashlib
+import hmac
+import re
+import time
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+import pair_scanner.web.views as views
+from pair_scanner import add_web_routes, jobs
+from pair_scanner.settings import SETTINGS
+from pair_scanner.web.charts import bars, chart
+
+TOKEN = "123456:test-token"
+OWNER = 9999
+STRANGER = 2222
+WHEN = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
+
+
+def login_query(user_id=OWNER, auth_date=None, token=TOKEN):
+    params = {
+        "id": str(user_id),
+        "first_name": "Sam",
+        "auth_date": str(int(auth_date or time.time())),
+    }
+    check = "\n".join(f"{k}={params[k]}" for k in sorted(params))
+    params["hash"] = hmac.new(
+        hashlib.sha256(token.encode()).digest(), check.encode(), hashlib.sha256
+    ).hexdigest()
+    return params
+
+
+def position(row_id, status, pnl, spent=None, back=None, source="pairs"):
+    return {
+        "id": row_id,
+        "symbol": f"T{row_id}",
+        "status": status,
+        "source": source,
+        "pnl_percent": pnl,
+        "peak_pnl_percent": max(pnl, 0),
+        "liq_drift_percent": 0,
+        "eth_spent": spent,
+        "eth_received": back,
+        "tracked_at": WHEN,
+        "last_updated": WHEN,
+        "network": "Base",
+        "pool_key": None,
+        "target_address": "0xToken",
+        "pair_address": "0xPool",
+        "entry_price_eth": 1,
+        "current_price_eth": 2,
+        "entry_liq_eth": 3,
+        "current_liq_eth": 4,
+        "entry_sec_status": "clear",
+        "current_sec_status": "clear",
+        "is_renounced": True,
+        "buy_tax": None,
+        "sell_tax": None,
+        "buy_tx": "0xBuy",
+        "sell_tx": None,
+    }
+
+
+MONITOR = {
+    "found": 10,
+    "rejected": 6,
+    "watched": 1,
+    "bought": 2,
+    "closed": 2,
+    "avg_pnl": 5.0,
+    "wins": 1,
+    "eth_pnl": 0.001,
+    "eth_counted": 2,
+    "would_closed": 1,
+    "would_avg": 12.0,
+    "would_wins": 1,
+}
+
+
+@pytest.fixture
+def site(monkeypatch):
+    monkeypatch.setattr(
+        jobs,
+        "application",
+        SimpleNamespace(
+            bot=SimpleNamespace(token=TOKEN, username="scan_bot"),
+            job_queue=SimpleNamespace(get_jobs_by_name=lambda name: []),
+        ),
+    )
+    monkeypatch.setattr(SETTINGS, "owner_id", str(OWNER))
+    monkeypatch.setattr(SETTINGS, "wallet_address", "0xWallet")
+    stats = {
+        "active_positions": 1,
+        "monitors": {"pairs": dict(MONITOR), "strategy": dict(MONITOR)},
+        "combined": {**MONITOR, "eth_pnl": 0.002, "eth_counted": 4},
+    }
+    monkeypatch.setattr(
+        views,
+        "pairs_get_stats",
+        AsyncMock(return_value=(stats, {"found_at": WHEN}, None, {"found_at": WHEN})),
+    )
+    monkeypatch.setattr(
+        views,
+        "positions_list",
+        AsyncMock(
+            return_value=[
+                position(1, "completed", 40.0, 0.001, 0.0014),
+                position(2, "completed", -30.0, 0.001, 0.0007),
+                position(3, "paper-closed", 12.0, source="v4"),
+            ]
+        ),
+    )
+    monkeypatch.setattr(views, "fetch_eth_usd_price", AsyncMock(return_value=3000.0))
+    monkeypatch.setattr(views, "get_neighbours", AsyncMock(return_value=(None, 2)))
+
+
+@pytest.fixture
+async def client(site):
+    app = web.Application()
+    add_web_routes(app)
+    async with TestClient(TestServer(app)) as c:
+        yield c
+
+
+async def signed_in(client, user_id=OWNER):
+    r = await client.get(
+        "/scanner/login", params=login_query(user_id), allow_redirects=False
+    )
+    assert r.status == 302
+    cookie = r.cookies["pair_scanner_session"]
+    client.session.cookie_jar.clear()
+    return {"Cookie": f"pair_scanner_session={cookie.value}"}
+
+
+async def test_pages_need_a_login(client):
+    r = await client.get("/scanner/positions")
+    text = await r.text()
+    assert "data-telegram-login='scan_bot'" in text
+    assert "📁 Positions" not in text
+
+
+async def test_a_bad_or_old_login_is_refused(client):
+    bad = login_query()
+    bad["hash"] = "0" * 64
+    for params in (bad, login_query(auth_date=time.time() - 90000)):
+        r = await client.get("/scanner/login", params=params, allow_redirects=False)
+        assert r.status == 200
+        assert "didn't work" in await r.text()
+
+
+async def test_only_the_owner_can_log_in(client):
+    r = await client.get(
+        "/scanner/login", params=login_query(STRANGER), allow_redirects=False
+    )
+    assert r.status == 403
+    assert "only for the scanner's owner" in await r.text()
+
+
+async def test_a_session_from_someone_else_is_not_trusted(client, monkeypatch):
+    headers = await signed_in(client)
+    monkeypatch.setattr(SETTINGS, "owner_id", str(STRANGER))
+    text = await (await client.get("/scanner/", headers=headers)).text()
+    assert "Log in" in text
+
+
+async def test_overview_shows_stats_and_charts(client):
+    headers = await signed_in(client)
+    r = await client.get("/scanner/?days=7", headers=headers)
+    text = await r.text()
+    assert r.status == 200
+    assert "📊 Total" in text
+    assert "+0.002000 ETH (+$6.00)" in text
+    assert "Running P&amp;L (ETH)" in text
+    assert "Watch picks: would have made (%)" in text
+    assert text.count("<svg class='chart'") == 3
+    assert "class=on>7 Days" in text
+    assert "Next Sell Monitor" in text
+
+
+async def test_positions_and_watch_picks(client):
+    headers = await signed_in(client)
+    text = await (await client.get("/scanner/positions", headers=headers)).text()
+    views.positions_list.assert_awaited_with(("monitoring",))
+    assert "ETH in / out" in text
+    text = await (
+        await client.get("/scanner/watch?show=closed", headers=headers)
+    ).text()
+    views.positions_list.assert_awaited_with(("paper-closed",))
+    assert "Pretend positions" in text
+    assert "ETH in / out" not in text
+
+
+async def test_position_detail(client, monkeypatch):
+    monkeypatch.setattr(
+        views,
+        "pairs_get_by_id",
+        AsyncMock(return_value=position(5, "monitoring", 7.5, 0.001)),
+    )
+    headers = await signed_in(client)
+    text = await (await client.get("/scanner/positions/5", headers=headers)).text()
+    assert "$T5 #5" in text
+    assert "+7.50%" in text
+    assert "basescan.org/tx/0xBuy" in text
+    assert "/scanner/positions/2'>Next ▶" in text
+    assert "◀ Prev" not in text
+
+
+async def test_a_missing_position_is_404(client, monkeypatch):
+    monkeypatch.setattr(views, "pairs_get_by_id", AsyncMock(return_value=None))
+    headers = await signed_in(client)
+    r = await client.get("/scanner/positions/5", headers=headers)
+    assert r.status == 404
+
+
+async def test_pairs_filters_and_reasons(client, monkeypatch):
+    found = AsyncMock(
+        return_value=[
+            {
+                "id": 8,
+                "symbol": "<b>X</b>",
+                "source": "v4",
+                "status": "spam",
+                "found_at": WHEN,
+            }
+        ]
+    )
+    monkeypatch.setattr(views, "pairs_list", found)
+    monkeypatch.setattr(
+        views, "pairs_get_rejection_counts", AsyncMock(return_value={"spam": 4})
+    )
+    headers = await signed_in(client)
+    text = await (
+        await client.get("/scanner/pairs?status=rejected&source=v4", headers=headers)
+    ).text()
+    assert found.await_args.args[1] == "v4"
+    assert "spam" in found.await_args.args[0]
+    assert "&lt;b&gt;X&lt;/b&gt;" in text
+    assert "Why pairs were rejected" in text
+    assert "Spam Name: 4" in text
+
+
+async def test_health_page(client, monkeypatch):
+    monkeypatch.setattr(
+        views,
+        "scanner_health",
+        AsyncMock(
+            return_value={
+                "alerts": ["🔥 *Base RPC*: all 2 nodes down"],
+                "text": "🌐 *Web3*\n └ Base: 🔴 all down\n\n💰 *Wallet*\n └ ETH: 1",
+                "db_problem": False,
+            }
+        ),
+    )
+    headers = await signed_in(client)
+    text = await (await client.get("/scanner/health", headers=headers)).text()
+    assert "<b>Base RPC</b>" in text
+    assert text.count("class='card text'") == 2
+
+
+async def test_logout_needs_the_form_token(client):
+    headers = await signed_in(client)
+    r = await client.post(
+        "/scanner/logout", data={"csrf": "x"}, headers=headers, allow_redirects=False
+    )
+    assert r.status == 403
+    page = await (await client.get("/scanner/", headers=headers)).text()
+    token = re.search(r"name='csrf' value='([0-9a-f]+)'", page).group(1)
+    r = await client.post(
+        "/scanner/logout", data={"csrf": token}, headers=headers, allow_redirects=False
+    )
+    assert r.status == 302
+
+
+def test_column_chart_colours_by_sign():
+    svg = chart([("a", 5.0), ("b", -3.0)], "columns")
+    assert svg.count("var(--up)") == 2
+    assert svg.count("var(--down)") == 2
+    assert "<title>a</title>" in svg
+
+
+def test_line_chart_labels_its_last_value():
+    svg = chart([("a", 0.001), ("b", 0.0025)], "line", ("Mon", "Tue"))
+    assert "+0.0025" in svg
+    assert ">Mon<" in svg and ">Tue<" in svg
+
+
+def test_bars_are_longest_first():
+    svg = bars([("Low", 1), ("High", 9)])
+    assert svg.index("High") < svg.index("Low")

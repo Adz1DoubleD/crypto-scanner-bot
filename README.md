@@ -21,6 +21,7 @@ A self-hosted Telegram bot that watches decentralised exchanges on Base for new 
 - **Strategy monitor (optional):** buys established pools with strong one-hour momentum. It skips pools younger than `strat_min_pool_age_hours` (24 by default) and checks the pool's real liquidity on-chain before buying.
 - **Alerts** for every buy, sell, would-buy and health problem. Sells come in two groups, 💰 Sell and 🚨 Lost. Buys, profit sells and loss sells each have their own switch in ⚙️ Settings → Monitors & Alerts. Would-buys, failed buys and health alerts are always sent.
 - **Screens:** the scanner dashboard (`/start` opens it), pairs, positions, wallet balances (on Base and Ethereum), health, settings and CSV exports of every pair and position for your own records.
+- **A website too (optional):** the same stats with charts of your running P&L, each sale's return and what Watch picks would have made, plus tables of positions, Watch picks and pairs, why pairs were rejected, health and balances. You log in with Telegram, and only the owner gets in. It only shows things for now: trading and settings stay in the bot. See [The website](#the-website).
 
 ## Safety
 
@@ -68,6 +69,7 @@ To look around before anything runs, set `MODE=off` first: both monitors start �
 | `timezone` | `TIMEZONE` | Default `Europe/London` |
 | | `SENTRY_DSN` (standalone) | Optional error reporting when run on its own |
 | `mode` | `MODE` | `off` or `watch` to cap both monitors at that mode for this run only, without changing the saved modes. A host passes `mode="off"` for local runs |
+| `website_url` | `WEBSITE_URL` | The website's address, such as `https://example.com/scanner`. Adds **🌐 Open Website** to the dashboard ([details](#the-website)) |
 | `db_dashboard_url` | `DB_DASHBOARD_URL` | Optional web page for your database, such as its Heroku resources page. Database health alerts get a **🔧 Open database dashboard** button. Never put `DB_URL` here: it holds the password |
 
 Trading limits, audit thresholds, sell rules and schedules are changed in the bot under **⚙️ Settings** and saved in `scanner_settings`.
@@ -96,6 +98,22 @@ Inside a host, the bot token is optional. Without it, the scanner uses the host'
 - `balances_block(brief=False)` shows the wallet's balance on each network.
 - `scanner_health()` returns the RPC, wallet and monitor status as text, plus its alerts, so a host can show them in its own health check if it wants. It only reads: it never changes settings or cleans the database.
 - `scanner_modes()` returns each monitor's mode for this run, such as `{"pairs": "watch", "strategy": "off"}`, so a host can tell whether the scanner is doing anything.
+- `add_web_routes(app, prefix="/scanner")` adds the website to the host's `aiohttp` app ([details](#the-website)). Pass `website_url=` to `start_scanner_bot` so the dashboard links to it.
+
+## The website
+
+The website needs a public address with HTTPS: Telegram's login only works on a real domain, never on `localhost` or a bare IP. Hosts like Heroku give you one.
+
+- **On its own:** set `PORT` and `python -m pair_scanner` serves the website on that port as well as running the bot. Heroku sets `PORT` for you. The site is at `/scanner`, and `/` goes there.
+- **Inside a host:** call `add_web_routes(app)` on the host's own `aiohttp` app. The site is at `/scanner` on the host's address; pass `prefix=` to move it.
+- **Behind a proxy:** the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its login cookie is only sent over HTTPS. Heroku and most proxies set it.
+
+Then:
+
+1. In [@BotFather](https://t.me/BotFather), send `/setdomain`, pick the bot the scanner runs on (the host's bot when it shares one) and send the domain on its own, such as `example.com`.
+2. Set `WEBSITE_URL` to the site's full address, such as `https://example.com/scanner`. The dashboard gets **🌐 Open Website**, which opens the website already logged in.
+
+Only `OWNER_ID` can log in. Anyone else who tries is told the dashboard is only for the owner.
 
 ## Development
 

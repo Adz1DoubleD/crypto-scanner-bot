@@ -11,7 +11,7 @@ from web3 import Web3
 
 from ..db.options import option_set
 from ..networks import CHAINLINK_ABI, CHAINLINK_ETH_USD, NETWORKS, WETH_WITHDRAWAL_TOPIC
-from ..settings import OPTIONS
+from ..settings import OPTIONS, SETTINGS
 from . import open_w3, pool_kind
 
 
@@ -85,6 +85,30 @@ async def eth_balance_delta(current_eth: float) -> float | None:
         await option_set("eth_bal_snapshot_ts", now)
 
     return pct
+
+
+async def wallet_balances() -> dict[str, Any]:
+    """The wallet's ETH on each network, for the bot's and the website's Balances.
+
+    Returns "networks" as [(name, eth or None when it couldn't be read)], plus
+    "total", "eth_usd" and "delta", the % change over the last day or None.
+    """
+    eth_usd, networks = await asyncio.gather(
+        fetch_eth_usd_price(),
+        asyncio.gather(
+            *(
+                fetch_network_bal(n, c, SETTINGS.wallet_address)
+                for n, c in NETWORKS.items()
+            )
+        ),
+    )
+    total = sum(eth for _, eth in networks if eth is not None)
+    return {
+        "networks": list(networks),
+        "total": total,
+        "eth_usd": eth_usd,
+        "delta": await eth_balance_delta(total),
+    }
 
 
 async def trade_result(
