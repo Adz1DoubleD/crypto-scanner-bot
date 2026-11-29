@@ -254,7 +254,7 @@ async def test_a_node_at_its_monthly_limit_is_skipped(monkeypatch, capsys):
     w3 = await w3_core.open_w3(conf)
 
     assert w3.url == "https://second.test"
-    assert "First (Base) hit its monthly limit, skipping it for 6h" in (
+    assert "First (Base) hit its monthly limit, skipping it for 24h" in (
         capsys.readouterr().out
     )
     assert w3_core.rpc_failed["https://first.test"] - time.time() > 3600

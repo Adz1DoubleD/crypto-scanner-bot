@@ -14,7 +14,7 @@ w3_cache: dict[str, AsyncWeb3] = {}
 rpc_failed: dict[str, float] = {}
 rpc_working: dict[str, tuple[str, float]] = {}
 RPC_RETRY_AFTER = 300
-RPC_LIMIT_WAIT = 6 * 3600
+RPC_LIMIT_WAIT = 24 * 3600
 
 pool_fees: dict[str, int | None] = {}
 aero_pools: dict[str, bool | None] = {}
