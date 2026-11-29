@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.1](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.9.0...v1.9.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* skip an RPC node for hours once it hits its monthly limit ([#90](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/90)) ([6c98a3f](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/6c98a3fb428d684cb1a181e8925f5250c7cc8ad1))
+
 ## [1.9.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.8.0...v1.9.0) (2026-11-29)
 
 
