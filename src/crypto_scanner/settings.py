@@ -63,6 +63,7 @@ OPTION_DEFAULTS = {
     "buy_alerts_enabled": 1,
     "profit_alerts_enabled": 1,
     "loss_alerts_enabled": 1,
+    "watch_alerts_enabled": 0,
     "buy_amount_eth": 0.001,
     "max_positions": 3,
     "slippage": 5.0,

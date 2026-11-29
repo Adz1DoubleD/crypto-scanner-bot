@@ -29,6 +29,7 @@ GROUPS = {
             "buy_alerts_enabled",
             "profit_alerts_enabled",
             "loss_alerts_enabled",
+            "watch_alerts_enabled",
         ],
     ),
     "trading": (
@@ -86,6 +87,7 @@ LABELS = {
     "buy_alerts_enabled": ("🛒 Buy Alerts", ""),
     "profit_alerts_enabled": ("💰 Profit Sell Alerts", ""),
     "loss_alerts_enabled": ("🚨 Loss Sell Alerts", ""),
+    "watch_alerts_enabled": ("👀 Watch Alerts", ""),
     "buy_amount_eth": ("Buy Amount", "ETH"),
     "max_positions": ("Max Positions", ""),
     "slippage": ("Slippage", "%"),
@@ -149,6 +151,7 @@ TOGGLES = {
     "buy_alerts_enabled",
     "profit_alerts_enabled",
     "loss_alerts_enabled",
+    "watch_alerts_enabled",
 }
 GROUP_OF = {name: g for g, (_, names) in GROUPS.items() for name in names}
 TO_SETTINGS = InlineKeyboardButton("🔙 Settings", callback_data="scanner:settings")
