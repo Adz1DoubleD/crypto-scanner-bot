@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.0.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.9.3...v2.0.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* renamed table, settings and scanner_modes() keys.
+* renamed settings and scanner_modes() key.
+* new package and import name.
+* new package and import name.
+
+### Features
+
+* call the pairs monitor new_tokens in settings and buttons ([#103](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/103)) ([0e9246c](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/0e9246c7c42538f4cf161d7c20cc9e0cd5ae5cbf))
+* New and Trending monitors, under Tokens headers ([#104](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/104)) ([b53cc7b](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/b53cc7bcfd3bb0139d969998183a51170efa0aa7))
+* rename to crypto-scanner-bot, shown as Crypto Scanner ([#100](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/100)) ([23248c7](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/23248c7c94f10238b3c05ca5de99711bb5538218))
+* rename to crypto-token-scanner and call Pairs New Tokens ([#98](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/98)) ([41a6d24](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/41a6d240d3f011b386f78d57e9202560e6aee562))
+
+
+### Bug Fixes
+
+* check watch picks every 5 min and skip the gas call on quotes ([#96](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/96)) ([000eecd](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/000eecd95d2d0652094fdc74f6431245512205d4))
+* say Tokens on the export and clear buttons and in website addresses ([#102](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/102)) ([c4ecdc1](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/c4ecdc1bbdca91a55edb889df43f189556b12e6c))
+
 ## [1.9.3](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.9.2...v1.9.3) (2026-11-29)
 
 
