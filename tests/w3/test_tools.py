@@ -161,6 +161,8 @@ async def test_trade_result_without_a_sale_counts_the_buy_as_spent(monkeypatch):
     [
         (429, "Too many requests", w3_core.RPC_RETRY_AFTER),
         (429, "Monthly capacity limit exceeded", w3_core.RPC_LIMIT_WAIT),
+        (429, "Daily request quota exceeded", w3_core.RPC_LIMIT_WAIT),
+        (402, "Payment required", w3_core.RPC_LIMIT_WAIT),
         (500, "", None),
     ],
 )
@@ -216,7 +218,7 @@ async def test_a_rate_limited_rpc_is_skipped_for_a_while(
 
 
 @pytest.mark.asyncio
-async def test_a_node_at_its_monthly_limit_is_skipped(monkeypatch, capsys):
+async def test_a_node_at_its_usage_limit_is_skipped(monkeypatch, capsys):
     class FakeProvider:
         def __init__(self, url, request_kwargs):
             self.url = url
@@ -254,7 +256,7 @@ async def test_a_node_at_its_monthly_limit_is_skipped(monkeypatch, capsys):
     w3 = await w3_core.open_w3(conf)
 
     assert w3.url == "https://second.test"
-    assert "First (Base) hit its monthly limit, skipping it for 24h" in (
+    assert "First (Base) hit its usage limit, skipping it for 24h" in (
         capsys.readouterr().out
     )
     assert w3_core.rpc_failed["https://first.test"] - time.time() > 3600
