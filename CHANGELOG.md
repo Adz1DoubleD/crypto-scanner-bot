@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.0.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.9.3...v2.0.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* new package and import name.
+
+### Features
+
+* rename to crypto-token-scanner and call Pairs New Tokens ([#98](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/98)) ([41a6d24](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/41a6d240d3f011b386f78d57e9202560e6aee562))
+
+
+### Bug Fixes
+
+* check watch picks every 5 min and skip the gas call on quotes ([#96](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/96)) ([000eecd](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/000eecd95d2d0652094fdc74f6431245512205d4))
+
 ## [1.9.3](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.9.2...v1.9.3) (2026-11-29)
 
 

@@ -43,7 +43,7 @@ from .web import add_web_routes
 try:
     __version__ = version("crypto-token-scanner")
 except PackageNotFoundError:
-    __version__ = "0.0.0"
+    __version__ = "2.0.0"
 
 NOISE = (
     "httpx.ReadError",

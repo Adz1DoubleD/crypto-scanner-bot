@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "crypto-token-scanner"
-version = "1.9.3"
+version = "2.0.0"
 description = "Self-hosted Telegram bot that watches new crypto tokens, audits them and can trade them from your own wallet."
 readme = "README.md"
 requires-python = ">=3.12"
