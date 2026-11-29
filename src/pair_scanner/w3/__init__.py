@@ -15,6 +15,7 @@ rpc_failed: dict[str, float] = {}
 rpc_working: dict[str, tuple[str, float]] = {}
 RPC_RETRY_AFTER = 300
 RPC_LIMIT_WAIT = 24 * 3600
+RPC_LIMIT_WORDS = ("monthly", "daily", "quota", "capacity", "credits")
 
 pool_fees: dict[str, int | None] = {}
 aero_pools: dict[str, bool | None] = {}
@@ -87,11 +88,12 @@ async def open_w3(conf: dict) -> AsyncWeb3:
         if url not in w3_cache:
 
             async def check(response: ClientResponse, url: str = url) -> None:
-                if response.status == 429:
+                if response.status in (402, 429):
                     body = (await response.text()).lower()
                     wait = (
                         RPC_LIMIT_WAIT
-                        if "monthly" in body or "capacity" in body
+                        if response.status == 402
+                        or any(word in body for word in RPC_LIMIT_WORDS)
                         else RPC_RETRY_AFTER
                     )
                     rpc_failed[url] = time.time() + wait
@@ -111,7 +113,7 @@ async def open_w3(conf: dict) -> AsyncWeb3:
         except Exception:
             if rpc_failed.get(url, 0) - time.time() > RPC_RETRY_AFTER:
                 print(
-                    f"⚠️ [RPC] {name} ({network_name}) hit its monthly limit, "
+                    f"⚠️ [RPC] {name} ({network_name}) hit its usage limit, "
                     f"skipping it for {RPC_LIMIT_WAIT // 3600}h"
                 )
             else:
