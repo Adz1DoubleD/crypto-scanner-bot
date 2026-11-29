@@ -7,19 +7,19 @@ from ..settings import OPTIONS
 from .core import db_session
 
 
-async def pairs_add(
+async def tokens_add(
     target_address: str,
     pair_address: str,
     network: str,
     decimals: int = 18,
-    source: str = "pairs",
+    source: str = "new",
     pool_key: str | None = None,
     status: str = "pending",
 ) -> bool:
     async with db_session() as cur:
         await cur.execute(
             """
-            INSERT IGNORE INTO pairs
+            INSERT IGNORE INTO tokens
             (target_address, pair_address, network, decimals, status, source,
              pool_key, audit_done)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
@@ -38,11 +38,11 @@ async def pairs_add(
         return True
 
 
-async def pairs_update_metadata(address: str, symbol: str, decimals: int) -> None:
+async def tokens_update_metadata(address: str, symbol: str, decimals: int) -> None:
     async with db_session() as cur:
         await cur.execute(
             """
-            UPDATE pairs
+            UPDATE tokens
             SET symbol = %s, decimals = %s, status = 'awaiting'
             WHERE target_address = %s
         """,
@@ -50,14 +50,14 @@ async def pairs_update_metadata(address: str, symbol: str, decimals: int) -> Non
         )
 
 
-async def pairs_mark_as_invalid(address: str) -> None:
+async def tokens_mark_as_invalid(address: str) -> None:
     async with db_session() as cur:
         await cur.execute(
-            "UPDATE pairs SET status = 'invalid' WHERE target_address = %s", (address,)
+            "UPDATE tokens SET status = 'invalid' WHERE target_address = %s", (address,)
         )
 
 
-async def pairs_get_for_audit(source: str = "pairs") -> list[dict[str, Any]]:
+async def tokens_get_for_audit(source: str = "new") -> list[dict[str, Any]]:
     cooldown = float(OPTIONS.get("audit_cooldown", 120))
     audit_limit = int(OPTIONS.get("auto_audit_max", 20))
     max_retries = int(OPTIONS.get("max_audits", 3))
@@ -71,13 +71,13 @@ async def pairs_get_for_audit(source: str = "pairs") -> list[dict[str, Any]]:
             SELECT id, target_address, pair_address, network, symbol, decimals,
                 pool_key,
                 EXISTS (
-                    SELECT 1 FROM pairs q
+                    SELECT 1 FROM tokens q
                     WHERE q.symbol = p.symbol
                     AND q.target_address != p.target_address
                     AND q.found_at < p.found_at
                     AND q.found_at > p.found_at - INTERVAL 1 DAY
                 ) AS repeat_name
-            FROM pairs p
+            FROM tokens p
             WHERE status IN ({placeholders})
             AND source = %s
             AND found_at <= (NOW() - INTERVAL %s MINUTE)
@@ -95,13 +95,13 @@ async def pairs_get_for_audit(source: str = "pairs") -> list[dict[str, Any]]:
             SELECT id, target_address, pair_address, network, symbol, decimals,
                 pool_key,
                 EXISTS (
-                    SELECT 1 FROM pairs q
+                    SELECT 1 FROM tokens q
                     WHERE q.symbol = p.symbol
                     AND q.target_address != p.target_address
                     AND q.found_at < p.found_at
                     AND q.found_at > p.found_at - INTERVAL 1 DAY
                 ) AS repeat_name
-            FROM pairs p
+            FROM tokens p
             WHERE status IN ({always_placeholders})
             AND source = %s
             AND found_at <= (NOW() - INTERVAL %s MINUTE)
@@ -116,23 +116,23 @@ async def pairs_get_for_audit(source: str = "pairs") -> list[dict[str, Any]]:
         return combined if combined else []
 
 
-async def pairs_get_rejection_counts() -> dict[str, int]:
+async def tokens_get_rejection_counts() -> dict[str, int]:
     async with db_session() as cur:
         placeholders = ",".join(["%s"] * len(PAIR_STATUS))
         await cur.execute(
-            f"SELECT status, COUNT(*) as count FROM pairs WHERE status IN ({placeholders}) GROUP BY status",
+            f"SELECT status, COUNT(*) as count FROM tokens WHERE status IN ({placeholders}) GROUP BY status",
             tuple(PAIR_STATUS),
         )
         rows = await cur.fetchall()
         return {row["status"]: row["count"] for row in rows} if rows else {}
 
 
-async def pairs_mark_audit_complete(address: str, final_status: str) -> None:
+async def tokens_mark_audit_complete(address: str, final_status: str) -> None:
     async with db_session() as cur:
         if final_status in PAIR_RETRY_LIMITED or final_status in PAIR_RETRY_ALWAYS:
             await cur.execute(
                 """
-                UPDATE pairs
+                UPDATE tokens
                 SET audit_done = TRUE,
                     retry_count = retry_count + 1,
                     status = %s
@@ -143,7 +143,7 @@ async def pairs_mark_audit_complete(address: str, final_status: str) -> None:
         else:
             await cur.execute(
                 """
-                UPDATE pairs
+                UPDATE tokens
                 SET audit_done = TRUE, status = %s
                 WHERE target_address = %s
                 """,
@@ -155,7 +155,7 @@ async def clear_archive() -> int:
     async with db_session() as cur:
         placeholders = ",".join(["%s"] * len(PAIR_STATUS))
         await cur.execute(
-            f"DELETE FROM pairs WHERE status IN ({placeholders})",
+            f"DELETE FROM tokens WHERE status IN ({placeholders})",
             tuple(PAIR_STATUS),
         )
         removed = cur.rowcount
@@ -167,7 +167,7 @@ async def clear_archive() -> int:
             """
         )
         removed += cur.rowcount
-        await cur.execute("OPTIMIZE TABLE pairs, positions")
+        await cur.execute("OPTIMIZE TABLE tokens, positions")
     return removed
 
 
@@ -185,13 +185,13 @@ async def db_total_mb() -> float:
         return float((row or {}).get("mb") or 0)
 
 
-async def pairs_reset_db() -> None:
+async def tokens_reset_db() -> None:
     async with db_session() as cur:
-        await cur.execute("TRUNCATE TABLE pairs")
+        await cur.execute("TRUNCATE TABLE tokens")
         await cur.execute("TRUNCATE TABLE positions")
 
 
-async def pairs_get_status_count(status: str, table: str) -> int:
+async def tokens_get_status_count(status: str, table: str) -> int:
     async with db_session() as cur:
         await cur.execute(
             f"SELECT COUNT(*) as cnt FROM {table} WHERE status = %s", (status,)
@@ -200,13 +200,13 @@ async def pairs_get_status_count(status: str, table: str) -> int:
         return int(res["cnt"] or 0) if res else 0
 
 
-async def pairs_get_by_id(row_id: int | str, table_name: str) -> dict[str, Any] | None:
+async def tokens_get_by_id(row_id: int | str, table_name: str) -> dict[str, Any] | None:
     async with db_session() as cur:
         await cur.execute(f"SELECT * FROM {table_name} WHERE id = %s", (row_id,))
         return await cur.fetchone()
 
 
-async def pairs_get_by_status(
+async def tokens_get_by_status(
     status: str | None, table: str, limit: int | None = None
 ) -> list[dict[str, Any]]:
     async with db_session() as cur:
@@ -223,7 +223,7 @@ async def pairs_get_by_status(
         return await cur.fetchall()
 
 
-async def pairs_get_stats(
+async def tokens_get_stats(
     days: int = 1,
 ) -> tuple[
     dict[str, Any],
@@ -254,7 +254,7 @@ async def pairs_get_stats(
                 "would_avg": 0.0,
                 "would_wins": 0,
             }
-            for monitor in ("new_tokens", "strategy")
+            for monitor in ("new", "trending")
         },
     }
 
@@ -262,7 +262,9 @@ async def pairs_get_stats(
     window_args = (days,) if days else ()
 
     async with db_session() as cur:
-        await cur.execute("SELECT status, COUNT(*) as count FROM pairs GROUP BY status")
+        await cur.execute(
+            "SELECT status, COUNT(*) as count FROM tokens GROUP BY status"
+        )
         rows = await cur.fetchall()
         for row in rows:
             status = str(row["status"] or "").lower()
@@ -274,11 +276,11 @@ async def pairs_get_stats(
         await cur.execute(
             f"""
             SELECT
-                IF(source = 'strat', 'strategy', 'new_tokens') AS monitor,
+                IF(source = 'trending', 'trending', 'new') AS monitor,
                 COUNT(*) AS found,
                 SUM(status IN ({rejection_placeholders})) AS rejected,
                 SUM(status = 'watched') AS watched
-            FROM pairs
+            FROM tokens
             WHERE {window.format(col="found_at")}
             GROUP BY monitor
             """,
@@ -296,7 +298,7 @@ async def pairs_get_stats(
         await cur.execute(
             f"""
             SELECT
-                IF(p.source = 'strat', 'strategy', 'new_tokens') AS monitor,
+                IF(p.source = 'trending', 'trending', 'new') AS monitor,
                 SUM(
                     x.status IN ('monitoring', 'completed')
                     AND {window.format(col="x.tracked_at")}
@@ -311,7 +313,7 @@ async def pairs_get_stats(
                 AVG(CASE WHEN {paper} THEN x.pnl_percent END) AS would_avg,
                 SUM({paper} AND x.pnl_percent > 0) AS would_wins
             FROM positions x
-            LEFT JOIN pairs p ON p.target_address = x.target_address
+            LEFT JOIN tokens p ON p.target_address = x.target_address
             GROUP BY monitor
             """,
             window_args * 9,
@@ -335,7 +337,7 @@ async def pairs_get_stats(
         pos_res = await cur.fetchone()
         stats_dict["active_positions"] = int(pos_res["active"] or 0) if pos_res else 0
 
-        a, b = stats_dict["monitors"]["new_tokens"], stats_dict["monitors"]["strategy"]
+        a, b = stats_dict["monitors"]["new"], stats_dict["monitors"]["trending"]
         combined = {k: a[k] + b[k] for k in a}
         for avg, count in (("avg_pnl", "closed"), ("would_avg", "would_closed")):
             combined[avg] = (
@@ -363,14 +365,14 @@ async def pairs_get_stats(
 
         await cur.execute("""
             SELECT id, target_address, symbol, found_at, status
-            FROM pairs ORDER BY found_at DESC LIMIT 1
+            FROM tokens ORDER BY found_at DESC LIMIT 1
         """)
         last_scan = await cur.fetchone()
 
         return stats_dict, last_buy, last_sell, last_scan
 
 
-async def pairs_position_add(
+async def tokens_position_add(
     entry: dict[str, Any],
     metrics: dict[str, Any],
     sec_status: str | None,
@@ -436,7 +438,7 @@ async def pairs_position_add(
         return cur.lastrowid
 
 
-async def pairs_position_update(
+async def tokens_position_update(
     metrics: dict[str, Any],
     pnl: float,
     liq_drift: float,
@@ -489,7 +491,7 @@ async def pairs_position_update(
         )
 
 
-async def pairs_mark_completed(
+async def tokens_mark_completed(
     address: str,
     pnl: float | None = None,
     sell_tx: str | None = None,
@@ -500,7 +502,7 @@ async def pairs_mark_completed(
     async with db_session() as cur:
         if status == "completed":
             await cur.execute(
-                "UPDATE pairs SET status = 'completed' WHERE target_address = %s",
+                "UPDATE tokens SET status = 'completed' WHERE target_address = %s",
                 (address,),
             )
         await cur.execute(
@@ -514,11 +516,11 @@ async def pairs_mark_completed(
         )
 
 
-async def pairs_mark_for_retry(address: str) -> None:
+async def tokens_mark_for_retry(address: str) -> None:
     async with db_session() as cur:
         await cur.execute(
             """
-            UPDATE pairs
+            UPDATE tokens
             SET retry_count = retry_count + 1, status = 'awaiting'
             WHERE target_address = %s
             """,
@@ -526,7 +528,7 @@ async def pairs_mark_for_retry(address: str) -> None:
         )
 
 
-async def pairs_strat_add(
+async def tokens_trending_add(
     target_address: str,
     pair_address: str,
     symbol: str,
@@ -536,10 +538,10 @@ async def pairs_strat_add(
     async with db_session() as cur:
         await cur.execute(
             """
-            INSERT INTO pairs
+            INSERT INTO tokens
                 (target_address, pair_address, network, decimals, symbol,
                  status, source, audit_done)
-            VALUES (%s, %s, %s, %s, %s, %s, 'strat', TRUE) AS new
+            VALUES (%s, %s, %s, %s, %s, %s, 'trending', TRUE) AS new
             ON DUPLICATE KEY UPDATE
                 status = new.status,
                 symbol = new.symbol,
@@ -553,7 +555,7 @@ async def positions_list(
     statuses: tuple[str, ...], days: int = 0, limit: int = 500
 ) -> list[dict[str, Any]]:
     """Positions with these statuses, newest first, with the monitor that found
-    them as "source" ("pairs", "strat" or "v4").
+    them as "source" ("new", "trending" or "v4").
 
     days limits them to ones updated in the last few days; 0 means all.
     """
@@ -561,10 +563,10 @@ async def positions_list(
     async with db_session() as cur:
         await cur.execute(
             f"""
-            SELECT x.*, COALESCE(p.source, IF(x.pool_key IS NULL, 'pairs', 'v4'))
+            SELECT x.*, COALESCE(p.source, IF(x.pool_key IS NULL, 'new', 'v4'))
                 AS source
             FROM positions x
-            LEFT JOIN pairs p ON p.target_address = x.target_address
+            LEFT JOIN tokens p ON p.target_address = x.target_address
             WHERE x.status IN ({",".join(["%s"] * len(statuses))}) {window}
             ORDER BY x.id DESC
             LIMIT %s
@@ -574,7 +576,7 @@ async def positions_list(
         return list(await cur.fetchall() or [])
 
 
-async def pairs_list(
+async def tokens_list(
     statuses: tuple[str, ...] = (), source: str | None = None, limit: int = 200
 ) -> list[dict[str, Any]]:
     """The newest pairs, optionally only these statuses or one source."""
@@ -588,7 +590,7 @@ async def pairs_list(
         args.append(source)
     async with db_session() as cur:
         await cur.execute(
-            "SELECT * FROM pairs"
+            "SELECT * FROM tokens"
             + (" WHERE " + " AND ".join(where) if where else "")
             + " ORDER BY id DESC LIMIT %s",
             (*args, limit),

@@ -55,11 +55,11 @@ SETTINGS = Settings(
 MODE_OFF, MODE_WATCH, MODE_LIVE = 0, 1, 2
 MODE_NAMES = {MODE_OFF: "⏸️ Off", MODE_WATCH: "👀 Watch", MODE_LIVE: "💰 Live"}
 
-MONITORS = ("new_tokens", "strategy")
+MONITORS = ("new", "trending")
 
 OPTION_DEFAULTS = {
-    "new_tokens_mode": MODE_WATCH,
-    "strategy_mode": MODE_OFF,
+    "new_mode": MODE_WATCH,
+    "trending_mode": MODE_OFF,
     "buy_alerts_enabled": 1,
     "profit_alerts_enabled": 1,
     "loss_alerts_enabled": 1,
@@ -67,7 +67,7 @@ OPTION_DEFAULTS = {
     "max_positions": 3,
     "slippage": 5.0,
     "min_eth_balance": 0.01,
-    "new_tokens_monitor_interval": 5,
+    "new_monitor_interval": 5,
     "audit_cooldown": 120,
     "min_liquidity_eth": 2.0,
     "min_ratio_percent": 15.0,
@@ -75,10 +75,10 @@ OPTION_DEFAULTS = {
     "max_top_holder_pct": 10.0,
     "auto_audit_max": 20,
     "max_audits": 3,
-    "strategy_monitor_interval": 60,
-    "strat_min_liq_usd": 250000.0,
-    "strat_min_momentum_h1": 3.0,
-    "strat_min_pool_age_hours": 24.0,
+    "trending_monitor_interval": 60,
+    "trending_min_liq_usd": 250000.0,
+    "trending_min_momentum_h1": 3.0,
+    "trending_min_pool_age_hours": 24.0,
     "sell_monitor_interval": 1,
     "take_profit_percent": 100,
     "half_sell_percent": 30.0,

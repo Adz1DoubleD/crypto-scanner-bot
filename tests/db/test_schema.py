@@ -21,13 +21,15 @@ def fake_db(make_cursor, tables=(), stored=(), host=None, columns=()):
                     self.columns.add("half_eth")
                 if "pool_key" in sql:
                     self.columns.add("pool_key")
+            if sql.startswith("RENAME TABLE pairs TO tokens"):
+                self.tables = self.tables - {"pairs"} | {"tokens"}
             if sql.startswith("INSERT INTO scanner_settings"):
                 self.stored.append({"name": args[1][0], "value": args[1][1]})
 
         async def _fetchone(self):
             sql, *params = self.calls[-1]
-            if sql.startswith("SELECT (SELECT COUNT(*) FROM pairs)"):
-                return {"pairs": 12, "positions": 3}
+            if sql.startswith("SELECT (SELECT COUNT(*) FROM tokens)"):
+                return {"tokens": 12, "positions": 3}
             if sql.startswith("SHOW TABLES LIKE"):
                 name = params[0][0] if params else sql.split("'")[1]
                 return {"t": name} if name in self.tables else None
@@ -50,17 +52,17 @@ async def test_a_new_database_gets_its_tables_and_safe_defaults(
     make_cursor, patch_session, capsys
 ):
     cur = patch_session(db.schema, fake_db(make_cursor))
-    OPTIONS["new_tokens_mode"] = 2
+    OPTIONS["new_mode"] = 2
 
     await db.init_scanner_db()
 
-    assert cur.tables == {"pairs", "positions", "scanner_settings"}
+    assert cur.tables == {"tokens", "positions", "scanner_settings"}
     assert capsys.readouterr().out.splitlines() == [
         f"✅ Crypto scanner database ready: 12 tokens, 3 positions, "
         f"{len(OPTION_DEFAULTS)} settings"
     ]
     assert OPTIONS == OPTION_DEFAULTS
-    assert (OPTIONS["new_tokens_mode"], OPTIONS["strategy_mode"]) == (1, 0)
+    assert (OPTIONS["new_mode"], OPTIONS["trending_mode"]) == (1, 0)
 
 
 @pytest.mark.asyncio
@@ -69,7 +71,7 @@ async def test_saved_settings_are_loaded_with_their_types(make_cursor, patch_ses
         db.schema,
         fake_db(
             make_cursor,
-            tables={"pairs", "positions", "scanner_settings"},
+            tables={"tokens", "positions", "scanner_settings"},
             stored=[
                 {"name": "max_positions", "value": "7"},
                 {"name": "buy_amount_eth", "value": "0.005"},
@@ -107,35 +109,64 @@ async def test_option_set_refuses_unknown_settings(make_cursor, patch_session):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("has_column", [False, True])
-async def test_an_older_pairs_table_is_widened_for_v4_pools(
+async def test_an_older_tokens_table_is_widened_for_v4_pools(
     make_cursor, patch_session, has_column
 ):
     cur = patch_session(
         db.schema,
         fake_db(
             make_cursor,
-            tables={"pairs", "positions", "scanner_settings"},
+            tables={"tokens", "positions", "scanner_settings"},
             columns={"pool_key"} if has_column else (),
         ),
     )
 
     await db.init_scanner_db()
 
-    altered = [c[0] for c in cur.calls if c[0].startswith("ALTER TABLE pairs")]
+    altered = [c[0] for c in cur.calls if c[0].startswith("ALTER TABLE tokens")]
     assert altered == (
         []
         if has_column
         else [
-            "ALTER TABLE pairs MODIFY pair_address VARCHAR(66), "
+            "ALTER TABLE tokens MODIFY pair_address VARCHAR(66), "
             "ADD COLUMN pool_key VARCHAR(160) DEFAULT NULL AFTER pair_address"
         ]
     )
 
 
 @pytest.mark.asyncio
-async def test_a_new_pairs_table_has_room_for_v4_pools(make_cursor, patch_session):
+async def test_a_new_tokens_table_has_room_for_v4_pools(make_cursor, patch_session):
     cur = patch_session(db.schema, fake_db(make_cursor))
 
     await db.init_scanner_db()
 
-    assert not any(c[0].startswith("ALTER TABLE pairs") for c in cur.calls)
+    assert not any(c[0].startswith("ALTER TABLE tokens") for c in cur.calls)
+
+
+@pytest.mark.asyncio
+async def test_the_old_pairs_table_and_settings_get_their_new_names(
+    make_cursor, patch_session
+):
+    cur = patch_session(
+        db.schema,
+        fake_db(
+            make_cursor,
+            tables={"pairs", "positions", "scanner_settings"},
+            columns={"pool_key"},
+        ),
+    )
+
+    await db.init_scanner_db()
+
+    sql = [" ".join(c[0].split()) for c in cur.calls]
+    assert cur.tables == {"tokens", "positions", "scanner_settings"}
+    assert "RENAME TABLE pairs TO tokens" in sql
+    assert (
+        "UPDATE tokens SET source = IF(source = 'strat', 'trending', 'new') "
+        "WHERE source IN ('pairs', 'strat')"
+    ) in sql
+    assert not any(s.startswith("CREATE TABLE tokens") for s in sql)
+    renamed = next(s for s in sql if s.startswith("UPDATE IGNORE scanner_settings"))
+    assert "WHEN 'pairs_mode' THEN 'new_mode'" in renamed
+    assert "WHEN 'strategy_mode' THEN 'trending_mode'" in renamed
+    assert "REPLACE(name, 'strat_', 'trending_')" in renamed

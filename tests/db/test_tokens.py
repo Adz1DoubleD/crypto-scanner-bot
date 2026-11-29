@@ -1,20 +1,20 @@
 import pytest
 
-import crypto_scanner.db.pairs as pairs
+import crypto_scanner.db.tokens as tokens
 
 
 @pytest.mark.asyncio
 async def test_pairs_add_uses_pending_default(make_cursor, patch_session):
     cur = make_cursor()
-    patch_session(pairs, cur)
-    assert await pairs.pairs_add("token", "pair", "Base") is True
+    patch_session(tokens, cur)
+    assert await tokens.tokens_add("token", "pair", "Base") is True
     assert cur.execute.call_args.args[1] == (
         "token",
         "pair",
         "Base",
         18,
         "pending",
-        "pairs",
+        "new",
         None,
         False,
     )
@@ -24,9 +24,9 @@ async def test_pairs_add_uses_pending_default(make_cursor, patch_session):
 async def test_a_v4_pool_with_an_unknown_hook_is_saved_already_rejected(
     make_cursor, patch_session
 ):
-    cur = patch_session(pairs, make_cursor())
+    cur = patch_session(tokens, make_cursor())
 
-    await pairs.pairs_add(
+    await tokens.tokens_add(
         "token", "0xid", "Base", source="v4", pool_key="k", status="unknown-hook"
     )
 
@@ -36,8 +36,8 @@ async def test_a_v4_pool_with_an_unknown_hook_is_saved_already_rejected(
 @pytest.mark.asyncio
 async def test_pairs_update_metadata_sets_awaiting(make_cursor, patch_session):
     cur = make_cursor()
-    patch_session(pairs, cur)
-    await pairs.pairs_update_metadata("token", "ABC", 9)
+    patch_session(tokens, cur)
+    await tokens.tokens_update_metadata("token", "ABC", 9)
     assert cur.execute.call_args.args[1] == ("ABC", 9, "token")
     assert "status = 'awaiting'" in cur.execute.call_args.args[0]
 
@@ -45,8 +45,8 @@ async def test_pairs_update_metadata_sets_awaiting(make_cursor, patch_session):
 @pytest.mark.asyncio
 async def test_pairs_mark_invalid(make_cursor, patch_session):
     cur = make_cursor()
-    patch_session(pairs, cur)
-    await pairs.pairs_mark_as_invalid("token")
+    patch_session(tokens, cur)
+    await tokens.tokens_mark_as_invalid("token")
     assert cur.execute.call_args.args[1] == ("token",)
 
 
@@ -57,46 +57,46 @@ async def test_get_for_audit_combines_limited_and_always_retry_results(
     first = [{"id": 1}]
     second = [{"id": 2}]
     cur = make_cursor(fetchall=[first, second])
-    patch_session(pairs, cur)
+    patch_session(tokens, cur)
     monkeypatch.setattr(
-        pairs,
+        tokens,
         "OPTIONS",
         {"audit_cooldown": 10, "auto_audit_max": 5, "max_audits": 2},
     )
-    monkeypatch.setattr(pairs, "PAIR_RETRY_LIMITED", ["low-liquidity"])
-    monkeypatch.setattr(pairs, "PAIR_RETRY_ALWAYS", ["pending"])
-    assert await pairs.pairs_get_for_audit() == first + second
+    monkeypatch.setattr(tokens, "PAIR_RETRY_LIMITED", ["low-liquidity"])
+    monkeypatch.setattr(tokens, "PAIR_RETRY_ALWAYS", ["pending"])
+    assert await tokens.tokens_get_for_audit() == first + second
     assert cur.execute.call_args_list[0].args[1] == (
         "awaiting",
         "low-liquidity",
-        "pairs",
+        "new",
         10.0,
         2,
         5,
     )
-    assert cur.execute.call_args_list[1].args[1] == ("pending", "pairs", 10.0, 5)
+    assert cur.execute.call_args_list[1].args[1] == ("pending", "new", 10.0, 5)
 
 
 @pytest.mark.asyncio
 async def test_get_for_audit_empty_returns_list(make_cursor, patch_session):
     cur = make_cursor(fetchall=[[], []])
-    patch_session(pairs, cur)
-    assert await pairs.pairs_get_for_audit() == []
+    patch_session(tokens, cur)
+    assert await tokens.tokens_get_for_audit() == []
 
 
 @pytest.mark.asyncio
 async def test_rejection_counts_empty(make_cursor, patch_session):
     cur = make_cursor(fetchall=[[]])
-    patch_session(pairs, cur)
-    assert await pairs.pairs_get_rejection_counts() == {}
+    patch_session(tokens, cur)
+    assert await tokens.tokens_get_rejection_counts() == {}
 
 
 @pytest.mark.asyncio
 async def test_rejection_counts_maps_rows(make_cursor, patch_session, monkeypatch):
     cur = make_cursor(fetchall=[[{"status": "high-tax", "count": 3}]])
-    patch_session(pairs, cur)
-    monkeypatch.setattr(pairs, "PAIR_STATUS", ["high-tax", "unverified"])
-    assert await pairs.pairs_get_rejection_counts() == {"high-tax": 3}
+    patch_session(tokens, cur)
+    monkeypatch.setattr(tokens, "PAIR_STATUS", ["high-tax", "unverified"])
+    assert await tokens.tokens_get_rejection_counts() == {"high-tax": 3}
     assert cur.execute.call_args.args[1] == ("high-tax", "unverified")
 
 
@@ -105,10 +105,10 @@ async def test_mark_audit_complete_increments_retry_for_normal_status(
     make_cursor, patch_session, monkeypatch
 ):
     cur = make_cursor()
-    patch_session(pairs, cur)
-    monkeypatch.setattr(pairs, "PAIR_RETRY_LIMITED", ["high-tax"])
-    monkeypatch.setattr(pairs, "PAIR_RETRY_ALWAYS", ["no-data"])
-    await pairs.pairs_mark_audit_complete("token", "high-tax")
+    patch_session(tokens, cur)
+    monkeypatch.setattr(tokens, "PAIR_RETRY_LIMITED", ["high-tax"])
+    monkeypatch.setattr(tokens, "PAIR_RETRY_ALWAYS", ["no-data"])
+    await tokens.tokens_mark_audit_complete("token", "high-tax")
     assert "retry_count = retry_count + 1" in cur.execute.call_args.args[0]
 
 
@@ -117,19 +117,19 @@ async def test_mark_audit_complete_does_not_increment_for_low_liquidity(
     make_cursor, patch_session, monkeypatch
 ):
     cur = make_cursor()
-    patch_session(pairs, cur)
-    monkeypatch.setattr(pairs, "PAIR_STATUS", ["low-liquidity"])
-    await pairs.pairs_mark_audit_complete("token", "low-liquidity")
+    patch_session(tokens, cur)
+    monkeypatch.setattr(tokens, "PAIR_STATUS", ["low-liquidity"])
+    await tokens.tokens_mark_audit_complete("token", "low-liquidity")
     assert "retry_count = retry_count + 1" not in cur.execute.call_args.args[0]
 
 
 @pytest.mark.asyncio
 async def test_reset_db_truncates_both_tables(make_cursor, patch_session):
     cur = make_cursor()
-    patch_session(pairs, cur)
-    await pairs.pairs_reset_db()
+    patch_session(tokens, cur)
+    await tokens.tokens_reset_db()
     assert [c.args[0] for c in cur.execute.call_args_list] == [
-        "TRUNCATE TABLE pairs",
+        "TRUNCATE TABLE tokens",
         "TRUNCATE TABLE positions",
     ]
 
@@ -137,23 +137,23 @@ async def test_reset_db_truncates_both_tables(make_cursor, patch_session):
 @pytest.mark.asyncio
 async def test_status_count_handles_no_row(make_cursor, patch_session):
     cur = make_cursor(fetchone=[None])
-    patch_session(pairs, cur)
-    assert await pairs.pairs_get_status_count("monitoring", "positions") == 0
+    patch_session(tokens, cur)
+    assert await tokens.tokens_get_status_count("monitoring", "positions") == 0
 
 
 @pytest.mark.asyncio
 async def test_status_count_returns_count(make_cursor, patch_session):
     cur = make_cursor(fetchone=[{"cnt": "4"}])
-    patch_session(pairs, cur)
-    assert await pairs.pairs_get_status_count("monitoring", "positions") == 4
+    patch_session(tokens, cur)
+    assert await tokens.tokens_get_status_count("monitoring", "positions") == 4
 
 
 @pytest.mark.asyncio
 async def test_get_by_id_returns_row(make_cursor, patch_session):
     row = {"id": 8}
     cur = make_cursor(fetchone=[row])
-    patch_session(pairs, cur)
-    assert await pairs.pairs_get_by_id(8, "positions") == row
+    patch_session(tokens, cur)
+    assert await tokens.tokens_get_by_id(8, "positions") == row
     assert cur.execute.call_args.args[1] == (8,)
 
 
@@ -163,16 +163,16 @@ async def test_get_by_status_applies_lowercase_filter_and_limit(
 ):
     rows = [{"id": 1}]
     cur = make_cursor(fetchall=[rows])
-    patch_session(pairs, cur)
-    assert await pairs.pairs_get_by_status("MONITORING", "positions", 10) == rows
+    patch_session(tokens, cur)
+    assert await tokens.tokens_get_by_status("MONITORING", "positions", 10) == rows
     assert cur.execute.call_args.args[1] == ["monitoring", 10]
 
 
 @pytest.mark.asyncio
 async def test_get_by_status_without_status_or_limit(make_cursor, patch_session):
     cur = make_cursor(fetchall=[[]])
-    patch_session(pairs, cur)
-    assert await pairs.pairs_get_by_status(None, "pairs") == []
+    patch_session(tokens, cur)
+    assert await tokens.tokens_get_by_status(None, "pairs") == []
     assert cur.execute.call_args.args[1] == []
 
 
@@ -181,8 +181,8 @@ async def test_position_add_converts_missing_metrics_to_zero(
     make_cursor, patch_session
 ):
     cur = make_cursor(lastrowid=21)
-    patch_session(pairs, cur)
-    result = await pairs.pairs_position_add(
+    patch_session(tokens, cur)
+    result = await tokens.tokens_position_add(
         {"target_address": "token", "pair_address": "pair"}, {}, "clear", True
     )
     assert result == 21
@@ -195,8 +195,8 @@ async def test_position_add_converts_missing_metrics_to_zero(
 @pytest.mark.asyncio
 async def test_position_add_passes_metrics_and_tax(make_cursor, patch_session):
     cur = make_cursor(lastrowid=6)
-    patch_session(pairs, cur)
-    await pairs.pairs_position_add(
+    patch_session(tokens, cur)
+    await tokens.tokens_position_add(
         {
             "target_address": "t",
             "pair_address": "p",
@@ -239,8 +239,8 @@ async def test_position_update_preserves_taxes_when_gp_data_missing(
     make_cursor, patch_session
 ):
     cur = make_cursor()
-    patch_session(pairs, cur)
-    await pairs.pairs_position_update(
+    patch_session(tokens, cur)
+    await tokens.tokens_position_update(
         {"price_eth": 1, "liq_eth": 2, "mcap_eth": 3}, 4, 5, "clear", True, 9
     )
     params = cur.execute.call_args.args[1]
@@ -252,8 +252,8 @@ async def test_mark_completed_updates_pair_and_position_with_pnl(
     make_cursor, patch_session
 ):
     cur = make_cursor()
-    patch_session(pairs, cur)
-    await pairs.pairs_mark_completed("token", 12.5)
+    patch_session(tokens, cur)
+    await tokens.tokens_mark_completed("token", 12.5)
     assert cur.execute.await_count == 2
     assert cur.execute.call_args.args[1] == (
         "completed",
@@ -268,8 +268,8 @@ async def test_mark_completed_updates_pair_and_position_with_pnl(
 @pytest.mark.asyncio
 async def test_mark_completed_without_pnl(make_cursor, patch_session):
     cur = make_cursor()
-    patch_session(pairs, cur)
-    await pairs.pairs_mark_completed("token")
+    patch_session(tokens, cur)
+    await tokens.tokens_mark_completed("token")
     assert cur.execute.await_count == 2
     assert cur.execute.call_args.args[1] == (
         "completed",
@@ -286,8 +286,8 @@ async def test_mark_completed_saves_sell_tx_and_real_amounts(
     make_cursor, patch_session
 ):
     cur = make_cursor()
-    patch_session(pairs, cur)
-    await pairs.pairs_mark_completed(
+    patch_session(tokens, cur)
+    await tokens.tokens_mark_completed(
         "token",
         pnl=-25.0,
         sell_tx="0xsell",
@@ -309,8 +309,8 @@ async def test_mark_completed_keeps_stored_values_it_is_not_given(
     make_cursor, patch_session
 ):
     cur = make_cursor()
-    patch_session(pairs, cur)
-    await pairs.pairs_mark_completed("token")
+    patch_session(tokens, cur)
+    await tokens.tokens_mark_completed("token")
     sql = cur.execute.call_args.args[0]
     for column in ("pnl_percent", "sell_tx", "eth_spent", "eth_received"):
         assert f"{column} = COALESCE(%s, {column})" in sql
@@ -319,15 +319,15 @@ async def test_mark_completed_keeps_stored_values_it_is_not_given(
 @pytest.mark.asyncio
 async def test_pairs_record_strat_inserts_strat_row(make_cursor, patch_session):
     cur = make_cursor()
-    patch_session(pairs, cur)
+    patch_session(tokens, cur)
 
-    await pairs.pairs_strat_add("0xABC", "0xDEF", "TKN", "high-tax")
+    await tokens.tokens_trending_add("0xABC", "0xDEF", "TKN", "high-tax")
 
     sql = cur.execute.call_args.args[0]
     params = cur.execute.call_args.args[1]
 
-    assert "INSERT INTO pairs" in sql
-    assert "'strat'" in sql
+    assert "INSERT INTO tokens" in sql
+    assert "'trending'" in sql
     assert "audit_done" in sql
     assert params == ("0xABC", "0xDEF", "Base", 18, "TKN", "high-tax")
 
@@ -335,9 +335,9 @@ async def test_pairs_record_strat_inserts_strat_row(make_cursor, patch_session):
 @pytest.mark.asyncio
 async def test_pairs_record_strat_upserts_on_conflict(make_cursor, patch_session):
     cur = make_cursor()
-    patch_session(pairs, cur)
+    patch_session(tokens, cur)
 
-    await pairs.pairs_strat_add("0xABC", "0xDEF", "TKN", "monitoring")
+    await tokens.tokens_trending_add("0xABC", "0xDEF", "TKN", "monitoring")
 
     sql = cur.execute.call_args.args[0]
     assert "ON DUPLICATE KEY UPDATE" in sql
@@ -347,21 +347,21 @@ async def test_pairs_record_strat_upserts_on_conflict(make_cursor, patch_session
 @pytest.mark.asyncio
 async def test_pairs_get_for_audit_excludes_strat_rows(make_cursor, patch_session):
     cur = make_cursor(fetchall=[[], []])
-    patch_session(pairs, cur)
+    patch_session(tokens, cur)
 
-    result = await pairs.pairs_get_for_audit()
+    result = await tokens.tokens_get_for_audit()
 
     calls = cur.execute.call_args_list
-    assert calls, "expected pairs_get_for_audit to run queries"
-    assert all("source = %s" in c.args[0] and "pairs" in c.args[1] for c in calls)
+    assert calls, "expected tokens_get_for_audit to run queries"
+    assert all("source = %s" in c.args[0] and "new" in c.args[1] for c in calls)
     assert result == []
 
 
 @pytest.mark.asyncio
 async def test_v4_pools_are_audited_on_their_own(make_cursor, patch_session):
-    cur = patch_session(pairs, make_cursor(fetchall=[[], []]))
+    cur = patch_session(tokens, make_cursor(fetchall=[[], []]))
 
-    await pairs.pairs_get_for_audit(source="v4")
+    await tokens.tokens_get_for_audit(source="v4")
 
     assert all("v4" in c.args[1] for c in cur.execute.call_args_list)
 
@@ -371,9 +371,9 @@ async def test_a_paper_position_closes_without_touching_the_pair(
     make_cursor, patch_session
 ):
     cur = make_cursor()
-    patch_session(pairs, cur)
+    patch_session(tokens, cur)
 
-    await pairs.pairs_mark_completed("token", 20.0, status="paper-closed")
+    await tokens.tokens_mark_completed("token", 20.0, status="paper-closed")
 
     assert cur.execute.await_count == 1
     assert cur.execute.call_args.args[1][0] == "paper-closed"
@@ -383,9 +383,9 @@ async def test_a_paper_position_closes_without_touching_the_pair(
 async def test_pairs_for_audit_say_if_the_name_was_seen_in_the_last_day(
     make_cursor, patch_session
 ):
-    cur = patch_session(pairs, make_cursor(fetchall=[[], []]))
+    cur = patch_session(tokens, make_cursor(fetchall=[[], []]))
 
-    await pairs.pairs_get_for_audit()
+    await tokens.tokens_get_for_audit()
 
     for call in cur.execute.call_args_list:
         assert "AS repeat_name" in call.args[0]
@@ -394,9 +394,9 @@ async def test_pairs_for_audit_say_if_the_name_was_seen_in_the_last_day(
 
 @pytest.mark.asyncio
 async def test_positions_list_filters_by_status_and_days(make_cursor, patch_session):
-    cur = patch_session(pairs, make_cursor(fetchall=[[{"id": 1}]]))
+    cur = patch_session(tokens, make_cursor(fetchall=[[{"id": 1}]]))
 
-    assert await pairs.positions_list(("completed", "paper-closed"), days=7) == [
+    assert await tokens.positions_list(("completed", "paper-closed"), days=7) == [
         {"id": 1}
     ]
 
@@ -408,9 +408,9 @@ async def test_positions_list_filters_by_status_and_days(make_cursor, patch_sess
 
 @pytest.mark.asyncio
 async def test_positions_list_for_all_time_has_no_window(make_cursor, patch_session):
-    cur = patch_session(pairs, make_cursor())
+    cur = patch_session(tokens, make_cursor())
 
-    assert await pairs.positions_list(("monitoring",)) == []
+    assert await tokens.positions_list(("monitoring",)) == []
 
     sql, args = cur.execute.call_args.args
     assert "INTERVAL" not in sql
@@ -419,14 +419,14 @@ async def test_positions_list_for_all_time_has_no_window(make_cursor, patch_sess
 
 @pytest.mark.asyncio
 async def test_pairs_list_filters(make_cursor, patch_session):
-    cur = patch_session(pairs, make_cursor())
+    cur = patch_session(tokens, make_cursor())
 
-    await pairs.pairs_list(("pending", "awaiting"), "v4", limit=5)
+    await tokens.tokens_list(("pending", "awaiting"), "v4", limit=5)
     sql, args = cur.execute.call_args.args
     assert "status IN (%s,%s) AND source = %s" in sql
     assert args == ("pending", "awaiting", "v4", 5)
 
-    await pairs.pairs_list()
+    await tokens.tokens_list()
     sql, args = cur.execute.call_args.args
     assert "WHERE" not in sql
     assert args == (200,)
@@ -443,24 +443,24 @@ async def test_stats_add_both_monitors_together(make_cursor, patch_session):
         "would_wins": 0,
     }
     patch_session(
-        pairs,
+        tokens,
         make_cursor(
             fetchall=[
                 [],
                 [
-                    {"monitor": "new_tokens", "found": 4, "rejected": 1, "watched": 0},
-                    {"monitor": "strategy", "found": 2, "rejected": 2, "watched": 1},
+                    {"monitor": "new", "found": 4, "rejected": 1, "watched": 0},
+                    {"monitor": "trending", "found": 2, "rejected": 2, "watched": 1},
                 ],
                 [
                     {
-                        "monitor": "new_tokens",
+                        "monitor": "new",
                         "closed": 3,
                         "avg_pnl": 10,
                         "wins": 2,
                         **sales,
                     },
                     {
-                        "monitor": "strategy",
+                        "monitor": "trending",
                         "closed": 1,
                         "avg_pnl": -30,
                         "wins": 0,
@@ -472,7 +472,7 @@ async def test_stats_add_both_monitors_together(make_cursor, patch_session):
         ),
     )
 
-    stats, *_ = await pairs.pairs_get_stats(days=7)
+    stats, *_ = await tokens.tokens_get_stats(days=7)
 
     combined = stats["combined"]
     assert combined["found"] == 6

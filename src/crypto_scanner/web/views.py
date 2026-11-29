@@ -8,12 +8,12 @@ from aiohttp import web
 from .. import jobs
 from ..constants import PAIR_LABELS, PAIR_STATUS, STATS_PERIODS, STATUS_LABELS
 from ..db.core import get_neighbours
-from ..db.pairs import (
-    pairs_get_by_id,
-    pairs_get_rejection_counts,
-    pairs_get_stats,
-    pairs_list,
+from ..db.tokens import (
     positions_list,
+    tokens_get_by_id,
+    tokens_get_rejection_counts,
+    tokens_get_stats,
+    tokens_list,
 )
 from ..health import scanner_health
 from ..helpers import format_timestamp
@@ -24,7 +24,7 @@ from .charts import bars, chart
 from .core import HOME, respond
 from .pages import markdown
 
-SOURCES = {"pairs": "🆕 New Tokens", "strat": "🧭 Strategy", "v4": "🦄 New Tokens v4"}
+SOURCES = {"new": "🆕 New", "trending": "📈 Trending", "v4": "🦄 New v4"}
 PAIR_FILTERS = {
     "": ("All", ()),
     "waiting": ("Waiting", ("pending", "awaiting")),
@@ -39,14 +39,14 @@ async def overview(request: web.Request) -> web.Response:
     home = request.app[HOME]
     chosen = request.query.get("days", "1")
     days = int(chosen) if chosen in ("0", "1", "7", "30") else 1
-    stats, last_buy, last_sell, last_scan = await pairs_get_stats(days=days)
+    stats, last_buy, last_sell, last_scan = await tokens_get_stats(days=days)
     closed = sorted(
         await positions_list(("completed", "paper-closed"), days=days),
         key=lambda p: p["last_updated"],
     )
     monitors = {
-        "new_tokens": ("🆕 New Tokens", stats["monitors"]["new_tokens"]),
-        "strategy": ("🧭 Strategy", stats["monitors"]["strategy"]),
+        "new": ("🆕 New", stats["monitors"]["new"]),
+        "trending": ("📈 Trending", stats["monitors"]["trending"]),
     }
     columns = list(monitors.values())
     if all(m["found"] or m["bought"] for _, m in columns):
@@ -198,7 +198,7 @@ async def overview(request: web.Request) -> web.Response:
         ),
     ] + [
         (f"Next {name}", "{} ({})".format(*jobs.job_status(jobs.application, name)))
-        for name in ("New Tokens Monitor", "Strategy Monitor", "Sell Monitor")
+        for name in ("New Monitor", "Trending Monitor", "Sell Monitor")
         if name != "Sell Monitor" or stats.get("active_positions")
     ]
     tabs = "".join(
@@ -291,7 +291,7 @@ async def position(request: web.Request) -> web.Response:
     """One position or Watch pick in full, with its explorer and chart links."""
     home = request.app[HOME]
     row_id = int(request.match_info["id"])
-    p = await pairs_get_by_id(row_id, "positions")
+    p = await tokens_get_by_id(row_id, "positions")
     if not p:
         return respond(
             request,
@@ -369,15 +369,15 @@ async def position(request: web.Request) -> web.Response:
     )
 
 
-async def pairs(request: web.Request) -> web.Response:
+async def tokens(request: web.Request) -> web.Response:
     """The newest pairs, filtered by status and monitor, and why pairs get rejected."""
     home = request.app[HOME]
     status = request.query.get("status", "")
     status = status if status in PAIR_FILTERS else ""
     source = request.query.get("source", "")
     source = source if source in SOURCES else ""
-    found = await pairs_list(PAIR_FILTERS[status][1], source or None)
-    reasons = await pairs_get_rejection_counts()
+    found = await tokens_list(PAIR_FILTERS[status][1], source or None)
+    reasons = await tokens_get_rejection_counts()
 
     def link(s: str, src: str) -> str:
         query = "&".join(f"{k}={v}" for k, v in (("status", s), ("source", src)) if v)
@@ -431,7 +431,7 @@ async def pair(request: web.Request) -> web.Response:
     """One pair in full, with its explorer and chart links."""
     home = request.app[HOME]
     row_id = int(request.match_info["id"])
-    p = await pairs_get_by_id(row_id, "pairs")
+    p = await tokens_get_by_id(row_id, "tokens")
     if not p:
         return respond(
             request,
@@ -441,7 +441,7 @@ async def pair(request: web.Request) -> web.Response:
         )
     conf = NETWORKS.get(p["network"] or "Base", NETWORKS["Base"])
     explorer = conf["scan"].replace("/tx/", "/address/")
-    prev_id, next_id = await get_neighbours(row_id, "pairs")
+    prev_id, next_id = await get_neighbours(row_id, "tokens")
     rows = [
         (
             "Status",

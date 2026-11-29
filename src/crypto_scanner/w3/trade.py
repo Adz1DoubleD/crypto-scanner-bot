@@ -60,7 +60,7 @@ async def execute_buy(
     token_addr: str,
     amount_eth: float,
     pair_addr: str | None = None,
-    monitor: str = "new_tokens",
+    monitor: str = "new",
 ) -> tuple[str | None, str | None]:
     if current_mode(monitor) == MODE_OFF:
         return None, OFF

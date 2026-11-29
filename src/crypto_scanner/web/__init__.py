@@ -21,7 +21,7 @@ def add_web_routes(app: web.Application, prefix: str = "/scanner") -> None:
     site.router.add_get("/positions", views.positions)
     site.router.add_get("/watch", views.positions)
     site.router.add_get(r"/positions/{id:\d+}", views.position)
-    site.router.add_get("/tokens", views.pairs)
+    site.router.add_get("/tokens", views.tokens)
     site.router.add_get(r"/tokens/{id:\d+}", views.pair)
     site.router.add_get("/health", views.health)
     site.router.add_get("/balances", views.balances)

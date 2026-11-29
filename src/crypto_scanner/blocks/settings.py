@@ -7,7 +7,7 @@ from telegram.ext import ContextTypes
 
 from .. import jobs
 from ..db.options import option_set
-from ..db.pairs import pairs_get_by_status
+from ..db.tokens import tokens_get_by_status
 from ..settings import (
     MODE_LIVE,
     MODE_NAMES,
@@ -24,8 +24,8 @@ GROUPS = {
     "monitors": (
         "🛰️ Monitors & Alerts",
         [
-            "new_tokens_mode",
-            "strategy_mode",
+            "new_mode",
+            "trending_mode",
             "buy_alerts_enabled",
             "profit_alerts_enabled",
             "loss_alerts_enabled",
@@ -47,9 +47,13 @@ GROUPS = {
             "max_audits",
         ],
     ),
-    "strategy": (
-        "🧭 Strategy",
-        ["strat_min_liq_usd", "strat_min_momentum_h1", "strat_min_pool_age_hours"],
+    "trending": (
+        "📈 Trending",
+        [
+            "trending_min_liq_usd",
+            "trending_min_momentum_h1",
+            "trending_min_pool_age_hours",
+        ],
     ),
     "selling": (
         "📉 Selling",
@@ -67,9 +71,9 @@ GROUPS = {
     "schedule": (
         "⏰ Schedule & Upkeep",
         [
-            "new_tokens_monitor_interval",
+            "new_monitor_interval",
             "sell_monitor_interval",
-            "strategy_monitor_interval",
+            "trending_monitor_interval",
             "health_check_interval",
             "db_cleanup_mb",
         ],
@@ -77,8 +81,8 @@ GROUPS = {
 }
 
 LABELS = {
-    "new_tokens_mode": ("🆕 New Tokens Monitor", ""),
-    "strategy_mode": ("🧭 Strategy Monitor", ""),
+    "new_mode": ("🆕 New Monitor", ""),
+    "trending_mode": ("📈 Trending Monitor", ""),
     "buy_alerts_enabled": ("🛒 Buy Alerts", ""),
     "profit_alerts_enabled": ("💰 Profit Sell Alerts", ""),
     "loss_alerts_enabled": ("🚨 Loss Sell Alerts", ""),
@@ -93,9 +97,9 @@ LABELS = {
     "audit_cooldown": ("Audit Delay", "min"),
     "auto_audit_max": ("Audits per Run", ""),
     "max_audits": ("Max Retries", ""),
-    "strat_min_liq_usd": ("Min Liquidity", "USD"),
-    "strat_min_momentum_h1": ("Min 1h Momentum", "%"),
-    "strat_min_pool_age_hours": ("Min Pool Age", "h"),
+    "trending_min_liq_usd": ("Min Liquidity", "USD"),
+    "trending_min_momentum_h1": ("Min 1h Momentum", "%"),
+    "trending_min_pool_age_hours": ("Min Pool Age", "h"),
     "take_profit_percent": ("Take Profit", "%"),
     "half_sell_percent": ("Sell Half At", "%"),
     "stop_loss_percent": ("Stop Loss", "%"),
@@ -104,9 +108,9 @@ LABELS = {
     "rug_liq_threshold": ("Rug Liquidity Drop", "%"),
     "dead_token_threshold": ("Dead Token Move", "%"),
     "dead_token_hours": ("Dead Token After", "h"),
-    "new_tokens_monitor_interval": ("New Tokens Monitor", "min"),
+    "new_monitor_interval": ("New Monitor", "min"),
     "sell_monitor_interval": ("Sell Monitor", "min"),
-    "strategy_monitor_interval": ("Strategy Monitor", "min"),
+    "trending_monitor_interval": ("Trending Monitor", "min"),
     "health_check_interval": ("Health Check", "min"),
     "db_cleanup_mb": ("Auto-clean Database At", "MB"),
 }
@@ -123,9 +127,9 @@ LIMITS = {
     "audit_cooldown": (1, 10080),
     "auto_audit_max": (1, 100),
     "max_audits": (1, 100),
-    "strat_min_liq_usd": (0, None),
-    "strat_min_momentum_h1": (0, 100),
-    "strat_min_pool_age_hours": (0, 8760),
+    "trending_min_liq_usd": (0, None),
+    "trending_min_momentum_h1": (0, 100),
+    "trending_min_pool_age_hours": (0, 8760),
     "take_profit_percent": (1, 1000),
     "half_sell_percent": (0, 1000),
     "stop_loss_percent": (1, 100),
@@ -134,9 +138,9 @@ LIMITS = {
     "rug_liq_threshold": (1, 100),
     "dead_token_threshold": (0.1, 10),
     "dead_token_hours": (1, 168),
-    "new_tokens_monitor_interval": (1, 10080),
+    "new_monitor_interval": (1, 10080),
     "sell_monitor_interval": (1, 10080),
-    "strategy_monitor_interval": (1, 10080),
+    "trending_monitor_interval": (1, 10080),
     "health_check_interval": (1, 10080),
     "db_cleanup_mb": (0.5, 1000),
 }
@@ -244,7 +248,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             if jobs.application is not None:
                 jobs.apply_modes(jobs.application)
             held = len(
-                await pairs_get_by_status(status="monitoring", table="positions") or []
+                await tokens_get_by_status(status="monitoring", table="positions") or []
             )
             status = f"{label}: {MODE_NAMES[target]}, {MODE_HELP[target]}"
             if held and all(current_mode(m) == MODE_OFF for m in MONITORS):
@@ -379,8 +383,9 @@ def _settings_menu() -> tuple[str, InlineKeyboardMarkup]:
     forced = forced_mode()
     text = (
         "⚙️ *Scanner Settings*\n\n"
-        f"🆕 New Tokens: {MODE_NAMES[current_mode('new_tokens')]}\n"
-        f"🧭 Strategy: {MODE_NAMES[current_mode('strategy')]}"
+        "🪙 *Token Monitors*\n"
+        f"🆕 New: {MODE_NAMES[current_mode('new')]}\n"
+        f"📈 Trending: {MODE_NAMES[current_mode('trending')]}"
         + (
             f"\n_Capped at {MODE_NAMES[forced]} for this run, by the "
             "bot's start-up settings._"

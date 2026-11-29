@@ -10,15 +10,15 @@ def test_package_has_a_version():
 @pytest.mark.parametrize(
     "pairs,strategy,expected",
     [
-        (2, 0, {"new_tokens": "live", "strategy": "off"}),
-        (1, 1, {"new_tokens": "watch", "strategy": "watch"}),
+        (2, 0, {"new": "live", "trending": "off"}),
+        (1, 1, {"new": "watch", "trending": "watch"}),
     ],
 )
 def test_scanner_modes_says_what_each_monitor_is_doing(pairs, strategy, expected):
     from crypto_scanner import scanner_modes
     from crypto_scanner.settings import OPTIONS
 
-    OPTIONS.update(new_tokens_mode=pairs, strategy_mode=strategy)
+    OPTIONS.update(new_mode=pairs, trending_mode=strategy)
 
     assert scanner_modes() == expected
 

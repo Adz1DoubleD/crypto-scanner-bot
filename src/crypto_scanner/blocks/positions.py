@@ -7,11 +7,11 @@ from telegram.ext import ContextTypes
 from web3 import Web3
 
 from ..db.core import get_neighbours
-from ..db.pairs import (
-    pairs_get_by_id,
-    pairs_get_by_status,
-    pairs_mark_completed,
-    pairs_position_update,
+from ..db.tokens import (
+    tokens_get_by_id,
+    tokens_get_by_status,
+    tokens_mark_completed,
+    tokens_position_update,
 )
 from ..helpers import (
     escape_markdown,
@@ -31,7 +31,7 @@ from ..w3.trade import execute_sell
 async def block_detail(
     context: ContextTypes.DEFAULT_TYPE | None, row_id: int | str, table: str
 ) -> dict[str, Any]:
-    data = await pairs_get_by_id(row_id, "positions")
+    data = await tokens_get_by_id(row_id, "positions")
     if not data:
         kb = InlineKeyboardMarkup(
             [[InlineKeyboardButton("🔙 Back ", callback_data="scanner:dashboard")]]
@@ -227,7 +227,7 @@ async def block_list(
     status_input = parts[0].lower()
     current_page = int(parts[1]) if len(parts) > 1 else 0
 
-    found_positions = await pairs_get_by_status(status=status_input, table="positions")
+    found_positions = await tokens_get_by_status(status=status_input, table="positions")
     if not found_positions:
         return {
             "text": f"No positions found with status: {status_input.upper()}",
@@ -309,7 +309,7 @@ async def block_list(
 async def button_sell(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     pos_id = query.data.split(":")[-1]
-    pos = await pairs_get_by_id(pos_id, "positions")
+    pos = await tokens_get_by_id(pos_id, "positions")
     if pos is None:
         await query.answer("That position is gone.", show_alert=True)
         return
@@ -321,7 +321,7 @@ async def button_sell(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         trade = await trade_result(
             conf, pos.get("buy_tx"), tx_hash, earlier_eth=pos.get("half_eth")
         )
-        await pairs_mark_completed(
+        await tokens_mark_completed(
             pos["target_address"], sell_tx=tx_hash, **(trade or {})
         )
         result = f"✅ *SELL EXECUTED*: {symbol}"
@@ -368,7 +368,7 @@ async def _button_refresh(
     update: Update, context: ContextTypes.DEFAULT_TYPE, row_id: str
 ) -> None:
     query = update.callback_query
-    pos = await pairs_get_by_id(row_id, "positions")
+    pos = await tokens_get_by_id(row_id, "positions")
     if not pos or pos.get("status") != "monitoring":
         result = await block_detail(context, row_id, "positions")
         await query.edit_message_text(
@@ -394,7 +394,7 @@ async def _button_refresh(
     if entry_price > 0 and entry_liq > 0:
         pnl = round(((new_price - entry_price) / entry_price * 100), 2)
         liq_change = round(((new_liq - entry_liq) / entry_liq * 100), 2)
-        await pairs_position_update(
+        await tokens_position_update(
             new_metrics, pnl, liq_change, sec_status, is_renounced, pos["id"], gp_data
         )
 

@@ -10,7 +10,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, ContextTypes
 
 from .db.options import option_set
-from .db.pairs import clear_archive, db_total_mb
+from .db.tokens import clear_archive, db_total_mb
 from .health import scanner_health
 from .helpers import close_kb
 from .settings import (
@@ -23,7 +23,7 @@ from .settings import (
     current_mode,
 )
 from .trading.monitors import run_pairs_monitor, run_sell_monitor
-from .trading.strategy import run_strategy_monitor
+from .trading.trending import run_trending_monitor
 from .trading.watchers import watch_new_pairs, watch_pair_metadata
 
 application: Application | None = None
@@ -35,14 +35,14 @@ REPORTED: dict[str, dict[str, Any]] = {}
 
 
 async def _send_buys(context: ContextTypes.DEFAULT_TYPE) -> None:
-    if context.job.name == "New Tokens Monitor":
+    if context.job.name == "New Monitor":
         result = await run_pairs_monitor(context)
         if isinstance(result, str):
             return
-        source = "New Tokens"
+        source = "🆕 New"
     else:
-        result = await run_strategy_monitor(context)
-        source = "Strategy"
+        result = await run_trending_monitor(context)
+        source = "📈 Trending"
 
     result = result or {}
     buys, failed = result.get("buys", []), result.get("failed", [])
@@ -56,7 +56,7 @@ async def _send_buys(context: ContextTypes.DEFAULT_TYPE) -> None:
     sections = []
     if buys:
         sections.append(
-            f"🛒 *{source} Buy*\n"
+            f"🛒 *{source}: bought*\n"
             + "\n".join(
                 f" {'└' if i == len(buys) - 1 else '├'} {line}"
                 for i, line in enumerate(buys)
@@ -72,7 +72,7 @@ async def _send_buys(context: ContextTypes.DEFAULT_TYPE) -> None:
         )
     if failed:
         sections.append(
-            f"⚠️ *{source} Buy Failed*\n"
+            f"⚠️ *{source}: buy failed*\n"
             + "\n".join(
                 f" {'└' if i == len(failed) - 1 else '├'} {line}"
                 for i, line in enumerate(failed)
@@ -246,18 +246,18 @@ JOBS: dict[str, dict[str, Any]] = {
     "New Tokens Watcher": {
         "kind": "loop",
         "callback": watch_new_pairs,
-        "monitor": "new_tokens",
+        "monitor": "new",
     },
     "Token Details Watcher": {
         "kind": "loop",
         "callback": watch_pair_metadata,
-        "monitor": "new_tokens",
+        "monitor": "new",
     },
-    "New Tokens Monitor": {
+    "New Monitor": {
         "kind": "repeating",
         "callback": _send_buys,
-        "monitor": "new_tokens",
-        "interval": "new_tokens_monitor_interval",
+        "monitor": "new",
+        "interval": "new_monitor_interval",
         "first": 240,
     },
     "Sell Monitor": {
@@ -266,11 +266,11 @@ JOBS: dict[str, dict[str, Any]] = {
         "interval": "sell_monitor_interval",
         "first": 360,
     },
-    "Strategy Monitor": {
+    "Trending Monitor": {
         "kind": "repeating",
         "callback": _send_buys,
-        "monitor": "strategy",
-        "interval": "strategy_monitor_interval",
+        "monitor": "trending",
+        "interval": "trending_monitor_interval",
         "first": 480,
     },
     "Scanner Health": {

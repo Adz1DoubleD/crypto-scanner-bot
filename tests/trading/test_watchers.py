@@ -55,9 +55,9 @@ def meta(monkeypatch):
     )
     monkeypatch.setattr(auto, "NETWORKS", {"Base": BASE_CONF})
     monkeypatch.setattr(auto, "open_w3", AsyncMock(return_value=w3))
-    monkeypatch.setattr(auto, "pairs_get_by_status", m.pending)
-    monkeypatch.setattr(auto, "pairs_mark_as_invalid", m.invalid)
-    monkeypatch.setattr(auto, "pairs_update_metadata", m.update)
+    monkeypatch.setattr(auto, "tokens_get_by_status", m.pending)
+    monkeypatch.setattr(auto, "tokens_mark_as_invalid", m.invalid)
+    monkeypatch.setattr(auto, "tokens_update_metadata", m.update)
 
     def passes(n):
         sleep = AsyncMock(side_effect=[None] * (n - 1) + [_StopLoop()])
@@ -143,7 +143,7 @@ class _WatchEth:
 def watcher(monkeypatch):
     capture = MagicMock()
     added = AsyncMock()
-    monkeypatch.setattr(auto, "pairs_add", added)
+    monkeypatch.setattr(auto, "tokens_add", added)
     monkeypatch.setattr(auto, "sentry_sdk", SimpleNamespace(capture_exception=capture))
     monkeypatch.setattr(
         auto,
@@ -220,7 +220,7 @@ class _MovingEth(_WatchEth):
 
 def _run_watcher(monkeypatch, eth, loops):
     capture = MagicMock()
-    monkeypatch.setattr(auto, "pairs_add", AsyncMock())
+    monkeypatch.setattr(auto, "tokens_add", AsyncMock())
     monkeypatch.setattr(auto, "sentry_sdk", SimpleNamespace(capture_exception=capture))
     monkeypatch.setattr(
         auto,

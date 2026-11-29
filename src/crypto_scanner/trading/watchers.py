@@ -6,11 +6,11 @@ import sentry_sdk
 from web3 import Web3
 from web3.exceptions import BadFunctionCallOutput, ContractLogicError
 
-from ..db.pairs import (
-    pairs_add,
-    pairs_get_by_status,
-    pairs_mark_as_invalid,
-    pairs_update_metadata,
+from ..db.tokens import (
+    tokens_add,
+    tokens_get_by_status,
+    tokens_mark_as_invalid,
+    tokens_update_metadata,
 )
 from ..networks import (
     AERO_POOL_CREATED_TOPIC,
@@ -84,7 +84,7 @@ async def watch_new_pairs() -> None:
                             fee = int.from_bytes(data[0:32])
                             spacing = int.from_bytes(data[32:64], signed=True)
                             hook = "0x" + data[76:96].hex()
-                            await pairs_add(
+                            await tokens_add(
                                 c1 if c0.lower() in eth_sides else c0,
                                 "0x" + log["topics"][1].hex()[-64:],
                                 network_name,
@@ -101,7 +101,7 @@ async def watch_new_pairs() -> None:
                         weth = conf["weth"].lower()
                         if t0.lower() == weth or t1.lower() == weth:
                             target = t1 if t0.lower() == weth else t0
-                            await pairs_add(target, pair, network_name)
+                            await tokens_add(target, pair, network_name)
 
                     last_block = to_block
                     from_block = to_block + 1
@@ -133,7 +133,7 @@ async def watch_new_pairs() -> None:
 async def watch_pair_metadata() -> None:
     failures: dict[str, int] = {}
     while True:
-        pending = await pairs_get_by_status(status="pending", table="pairs", limit=5)
+        pending = await tokens_get_by_status(status="pending", table="tokens", limit=5)
 
         if not pending:
             await asyncio.sleep(30)
@@ -150,16 +150,16 @@ async def watch_pair_metadata() -> None:
                 symbol = await contract.functions.symbol().call()
                 decimals = await contract.functions.decimals().call()
             except (BadFunctionCallOutput, ContractLogicError, ValueError):
-                await pairs_mark_as_invalid(target_addr)
+                await tokens_mark_as_invalid(target_addr)
                 continue
             except Exception:
                 failures[target_addr] = failures.get(target_addr, 0) + 1
                 if failures[target_addr] >= 5:
                     failures.pop(target_addr)
-                    await pairs_mark_as_invalid(target_addr)
+                    await tokens_mark_as_invalid(target_addr)
                 continue
 
             failures.pop(target_addr, None)
-            await pairs_update_metadata(target_addr, symbol, decimals)
+            await tokens_update_metadata(target_addr, symbol, decimals)
 
         await asyncio.sleep(5)

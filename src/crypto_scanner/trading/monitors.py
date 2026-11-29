@@ -1,4 +1,4 @@
-"""The New Tokens monitor and the position monitor that sells on your rules."""
+"""The New monitor and the position monitor that sells on your rules."""
 
 import asyncio
 import time
@@ -8,12 +8,12 @@ from typing import Any
 import sentry_sdk
 from telegram.ext import ContextTypes
 
-from ..db.pairs import (
-    pairs_get_by_status,
-    pairs_get_for_audit,
-    pairs_get_status_count,
-    pairs_mark_completed,
-    pairs_position_update,
+from ..db.tokens import (
+    tokens_get_by_status,
+    tokens_get_for_audit,
+    tokens_get_status_count,
+    tokens_mark_completed,
+    tokens_position_update,
 )
 from ..helpers import escape_markdown
 from ..networks import (
@@ -44,12 +44,12 @@ async def run_pairs_monitor(
     context: ContextTypes.DEFAULT_TYPE | None,
 ) -> dict[str, Any] | str:
     max_positions = int(OPTIONS.get("max_positions", 5))
-    active_count = await pairs_get_status_count("monitoring", "positions")
+    active_count = await tokens_get_status_count("monitoring", "positions")
     slots = max_positions - active_count
     result: dict[str, Any] | str
     if slots <= 0:
         result = f"⏸️ Max positions reached ({active_count}/{max_positions})"
-    elif not (ready_to_audit := await pairs_get_for_audit()):
+    elif not (ready_to_audit := await tokens_get_for_audit()):
         result = "📭 No new tokens ready to audit"
     else:
         result = await audit_pair(context, ready_to_audit, max_buys=slots)
@@ -59,7 +59,7 @@ async def run_pairs_monitor(
                 max_positions,
             )
 
-    v4_ready = await pairs_get_for_audit(source="v4")
+    v4_ready = await tokens_get_for_audit(source="v4")
     if not v4_ready:
         return result
     v4 = await audit_v4(v4_ready)
@@ -73,7 +73,9 @@ async def run_pairs_monitor(
 async def run_sell_monitor(
     context: ContextTypes.DEFAULT_TYPE | None,
 ) -> dict[str, Any]:
-    active_positions = await pairs_get_by_status(status="monitoring", table="positions")
+    active_positions = await tokens_get_by_status(
+        status="monitoring", table="positions"
+    )
     s = OPTIONS
     sells: list[str] = []
     losses: list[str] = []
@@ -82,7 +84,7 @@ async def run_sell_monitor(
     held = len([p for p in active_positions or [] if isinstance(p, dict)])
     max_positions = int(s.get("max_positions", 5))
     active_positions = list(active_positions or []) + list(
-        await pairs_get_by_status(status="paper", table="positions") or []
+        await tokens_get_by_status(status="paper", table="positions") or []
     )
 
     if not active_positions:
@@ -187,7 +189,7 @@ async def run_sell_monitor(
             ) and pos.get("entry_sec_status") != "honey-pot"
 
             if is_honeypot_detected and not is_paper:
-                await pairs_position_update(
+                await tokens_position_update(
                     new_metrics, pnl, liq_change, sec_status, is_renounced, pid, gp_data
                 )
                 tx_hash, error = (
@@ -200,7 +202,7 @@ async def run_sell_monitor(
                     result = await trade_result(
                         network_conf, pos["buy_tx"], tx_hash, earlier_eth=half_eth
                     )
-                    await pairs_mark_completed(
+                    await tokens_mark_completed(
                         token_addr, sell_tx=tx_hash, **(result or {})
                     )
                     real_pnl = result["pnl"] if result else pnl
@@ -208,13 +210,13 @@ async def run_sell_monitor(
                         f"☠️ ${symbol} · honeypot flagged, sold · {real_pnl:+.2f}%"
                     )
                 elif error == "No token balance":
-                    await pairs_mark_completed(token_addr, pnl=pnl)
+                    await tokens_mark_completed(token_addr, pnl=pnl)
                     sells.append(f"📝 ${symbol} · no tokens left, closed · {pnl:+.2f}%")
                 else:
                     written_off = await trade_result(
                         network_conf, pos.get("buy_tx"), earlier_eth=half_eth
                     ) or {"pnl": -100.0}
-                    await pairs_mark_completed(token_addr, **written_off)
+                    await tokens_mark_completed(token_addr, **written_off)
                     losses.append(
                         f"☠️ ${symbol} · honeypot detected · {written_off['pnl']:+g}%"
                     )
@@ -248,7 +250,7 @@ async def run_sell_monitor(
             if is_paper:
                 worth_eth = (worth or 0) / 1e18
                 half = not should_sell and half_eth is None and 0 < half_at <= pnl
-                await pairs_position_update(
+                await tokens_position_update(
                     new_metrics,
                     pnl,
                     liq_change,
@@ -261,7 +263,7 @@ async def run_sell_monitor(
                 if half:
                     paper.append(f"${symbol} · would sell half · {pnl:+.2f}%")
                 elif should_sell:
-                    await pairs_mark_completed(
+                    await tokens_mark_completed(
                         token_addr,
                         pnl=pnl,
                         eth_spent=spent,
@@ -281,7 +283,7 @@ async def run_sell_monitor(
                 tx_hash, error = await execute_sell(network_conf, pos, half=True)
                 if tx_hash:
                     result = await trade_result(network_conf, pos["buy_tx"], tx_hash)
-                    await pairs_position_update(
+                    await tokens_position_update(
                         new_metrics,
                         pnl,
                         liq_change,
@@ -299,7 +301,7 @@ async def run_sell_monitor(
 
             if should_sell:
                 if not has_tx:
-                    await pairs_position_update(
+                    await tokens_position_update(
                         new_metrics,
                         pnl,
                         liq_change,
@@ -308,7 +310,7 @@ async def run_sell_monitor(
                         pid,
                         gp_data,
                     )
-                    await pairs_mark_completed(token_addr, pnl=0)
+                    await tokens_mark_completed(token_addr, pnl=0)
                     held -= 1
                     sells.append(f"📝 ${symbol} · {reason}, no buy tx · 0%")
                     continue
@@ -316,7 +318,7 @@ async def run_sell_monitor(
                 tx_hash, error = await execute_sell(network_conf, pos)
 
                 if error and "TRANSFER_FROM_FAILED" in error:
-                    await pairs_position_update(
+                    await tokens_position_update(
                         new_metrics,
                         pnl,
                         liq_change,
@@ -328,7 +330,7 @@ async def run_sell_monitor(
                     written_off = await trade_result(
                         network_conf, pos.get("buy_tx"), earlier_eth=half_eth
                     ) or {"pnl": -100.0}
-                    await pairs_mark_completed(token_addr, **written_off)
+                    await tokens_mark_completed(token_addr, **written_off)
                     held -= 1
                     losses.append(
                         f"💀 ${symbol} · unsellable · {written_off['pnl']:+g}%"
@@ -336,7 +338,7 @@ async def run_sell_monitor(
                     continue
 
                 if error == "No token balance":
-                    await pairs_position_update(
+                    await tokens_position_update(
                         new_metrics,
                         pnl,
                         liq_change,
@@ -345,13 +347,13 @@ async def run_sell_monitor(
                         pid,
                         gp_data,
                     )
-                    await pairs_mark_completed(token_addr, pnl=pnl)
+                    await tokens_mark_completed(token_addr, pnl=pnl)
                     held -= 1
                     sells.append(f"📝 ${symbol} · no tokens left, closed · {pnl:+.2f}%")
                     continue
 
                 if tx_hash:
-                    await pairs_position_update(
+                    await tokens_position_update(
                         new_metrics,
                         pnl,
                         liq_change,
@@ -363,7 +365,7 @@ async def run_sell_monitor(
                     result = await trade_result(
                         network_conf, pos["buy_tx"], tx_hash, earlier_eth=half_eth
                     )
-                    await pairs_mark_completed(
+                    await tokens_mark_completed(
                         token_addr, sell_tx=tx_hash, **(result or {})
                     )
                     real_pnl = result["pnl"] if result else pnl
@@ -382,7 +384,7 @@ async def run_sell_monitor(
                     continue
                 else:
                     if is_rug and error != "PENDING":
-                        await pairs_position_update(
+                        await tokens_position_update(
                             new_metrics,
                             pnl,
                             liq_change,
@@ -394,14 +396,14 @@ async def run_sell_monitor(
                         written_off = await trade_result(
                             network_conf, pos.get("buy_tx"), earlier_eth=half_eth
                         ) or {"pnl": -100.0}
-                        await pairs_mark_completed(token_addr, **written_off)
+                        await tokens_mark_completed(token_addr, **written_off)
                         held -= 1
                         losses.append(
                             f"🚨 ${symbol} · rug, sell failed · {written_off['pnl']:+g}%"
                         )
                         continue
 
-            await pairs_position_update(
+            await tokens_position_update(
                 new_metrics, pnl, liq_change, sec_status, is_renounced, pid, gp_data
             )
 
@@ -420,7 +422,7 @@ async def run_sell_monitor(
 
 
 async def run_sell_all(context: ContextTypes.DEFAULT_TYPE | None) -> str:
-    rows = await pairs_get_by_status(status=None, table="positions") or []
+    rows = await tokens_get_by_status(status=None, table="positions") or []
     seen = set()
     sold, skipped, failed = [], [], []
 
@@ -446,7 +448,7 @@ async def run_sell_all(context: ContextTypes.DEFAULT_TYPE | None) -> str:
                 result = await trade_result(
                     conf, pos.get("buy_tx"), tx_hash, earlier_eth=pos.get("half_eth")
                 )
-                await pairs_mark_completed(
+                await tokens_mark_completed(
                     pos["target_address"], sell_tx=tx_hash, **(result or {})
                 )
             sold.append(f"✅ ${symbol} sold")

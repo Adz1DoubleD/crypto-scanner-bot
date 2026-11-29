@@ -7,28 +7,28 @@ from telegram.ext import ContextTypes
 
 from .. import jobs
 from ..constants import PAIR_STATUS, STATS_PERIODS
-from ..db.pairs import (
+from ..db.tokens import (
     clear_archive,
-    pairs_get_by_id,
-    pairs_get_stats,
-    pairs_mark_completed,
-    pairs_reset_db,
+    tokens_get_by_id,
+    tokens_get_stats,
+    tokens_mark_completed,
+    tokens_reset_db,
 )
 from ..health import scanner_health
 from ..helpers import escape_markdown, format_timestamp
 from ..settings import MODE_NAMES, MODE_OFF, SETTINGS, current_mode
 from ..trading.monitors import run_sell_all
 from ..w3.tools import fetch_eth_usd_price
-from . import pairs, positions
+from . import positions, tokens
 
 
 async def handle_block(
     context: ContextTypes.DEFAULT_TYPE | None,
     status_arg: str | None = None,
-    table: str = "pairs",
+    table: str = "tokens",
     brief: bool = False,
 ) -> dict[str, Any]:
-    module = positions if table == "positions" else pairs
+    module = positions if table == "positions" else tokens
     if status_arg and status_arg.isdigit():
         return await module.block_detail(context, status_arg, table)
     if status_arg:
@@ -99,19 +99,19 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         )
 
     elif action == "rejected":
-        await pairs.button_rejected(update, context)
+        await tokens.button_rejected(update, context)
 
     elif action == "status":
         await _button_status(update, context)
 
     elif action == "preview":
-        await pairs.button_preview(update, context)
+        await tokens.button_preview(update, context)
 
     elif action == "buy_confirm":
-        await pairs.button_buy_confirm(update, context)
+        await tokens.button_buy_confirm(update, context)
 
     elif action == "buy":
-        await pairs.button_buy(update, context)
+        await tokens.button_buy(update, context)
 
     elif action == "sell_all_confirm":
         await query.edit_message_text(
@@ -151,9 +151,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await positions.button_sell(update, context)
 
     elif action == "remove_confirm":
-        table = "pairs" if parts[2] == "tokens" else parts[2]
+        table = parts[2]
         row_id = parts[3]
-        record = await pairs_get_by_id(row_id, table)
+        record = await tokens_get_by_id(row_id, table)
         symbol = escape_markdown((record or {}).get("symbol") or "Unknown")
         back_cb = "p-status" if table == "positions" else "status"
         action_label = (
@@ -182,13 +182,13 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         )
 
     elif action == "remove":
-        table = "pairs" if parts[2] == "tokens" else parts[2]
+        table = parts[2]
         row_id = parts[3]
-        record = await pairs_get_by_id(row_id, table)
+        record = await tokens_get_by_id(row_id, table)
         symbol = escape_markdown((record or {}).get("symbol") or "Unknown")
 
         if record:
-            await pairs_mark_completed(record["target_address"])
+            await tokens_mark_completed(record["target_address"])
 
         block = await handle_block(context)
         await query.edit_message_text(
@@ -225,7 +225,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         if parts[2] == "archive":
             await clear_archive()
         else:
-            await pairs_reset_db()
+            await tokens_reset_db()
         block = await _block_archive(context)
         await query.edit_message_text(
             text=f"✅ {parts[2].capitalize()} cleared.\n\n" + block["text"],
@@ -247,7 +247,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 async def _block(
     context: ContextTypes.DEFAULT_TYPE | None, days: int = 1, brief: bool = False
 ) -> dict[str, Any]:
-    stats, last_buy, last_sell, last_scan = await pairs_get_stats(days=days)
+    stats, last_buy, last_sell, last_scan = await tokens_get_stats(days=days)
     mon_count = stats.get("active_positions", 0)
 
     if not stats or stats.get("total", 0) == 0:
@@ -255,8 +255,9 @@ async def _block(
             return {"text": ""}
         return {
             "text": "🤖 *Crypto Scanner*\n\n"
-            f"🆕 New Tokens: {MODE_NAMES[current_mode('new_tokens')]}\n"
-            f"🧭 Strategy: {MODE_NAMES[current_mode('strategy')]}\n\n"
+            "🪙 *Tokens*\n"
+            f"🆕 New: {MODE_NAMES[current_mode('new')]}\n"
+            f"📈 Trending: {MODE_NAMES[current_mode('trending')]}\n\n"
             "📡 No new tokens found yet.",
             "reply_markup": InlineKeyboardMarkup(
                 [
@@ -295,8 +296,8 @@ async def _block(
     shown = [
         (f"{heading} · {MODE_NAMES[current_mode(monitor)]}", stats["monitors"][monitor])
         for monitor, heading in (
-            ("new_tokens", "🆕 *New Tokens*"),
-            ("strategy", "🧭 *Strategy*"),
+            ("new", "🆕 *New*"),
+            ("trending", "📈 *Trending*"),
         )
         if current_mode(monitor) != MODE_OFF
         or any(stats["monitors"][monitor][k] for k in ("found", "bought", "closed"))
@@ -346,11 +347,9 @@ async def _block(
     if brief:
         return {"text": stat_text}
 
-    next_pairs, next_pairs_delta = jobs.job_status(
-        jobs.application, "New Tokens Monitor"
-    )
+    next_pairs, next_pairs_delta = jobs.job_status(jobs.application, "New Monitor")
     next_strategy, next_strategy_delta = jobs.job_status(
-        jobs.application, "Strategy Monitor"
+        jobs.application, "Trending Monitor"
     )
     activity = [
         f"Monitoring: {mon_count}",
@@ -359,8 +358,8 @@ async def _block(
         f"Last Scan: {last_scan_ts}",
     ]
     schedule = [
-        f"New Tokens Monitor: {next_pairs} ({next_pairs_delta})",
-        f"Strategy Monitor: {next_strategy} ({next_strategy_delta})",
+        f"New Monitor: {next_pairs} ({next_pairs_delta})",
+        f"Trending Monitor: {next_strategy} ({next_strategy_delta})",
     ]
     if mon_count > 0:
         next_sell, next_sell_delta = jobs.job_status(jobs.application, "Sell Monitor")
@@ -433,7 +432,7 @@ async def _block(
 
 
 async def _block_archive(context: ContextTypes.DEFAULT_TYPE) -> dict[str, Any]:
-    stats, _, _, _ = await pairs_get_stats(days=1)
+    stats, _, _, _ = await tokens_get_stats(days=1)
     stats = stats or {}
     mon_count = stats.get("active_positions", 0)
     total_comp = stats.get("completed", 0)

@@ -1,4 +1,4 @@
-"""The Strategy monitor: buys established pools with strong momentum."""
+"""The Trending monitor: buys established pools with strong momentum."""
 
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -7,7 +7,7 @@ import sentry_sdk
 from telegram.ext import ContextTypes
 
 from ..constants import PAIR_LABELS
-from ..db.pairs import pairs_get_by_status, pairs_position_add, pairs_strat_add
+from ..db.tokens import tokens_get_by_status, tokens_position_add, tokens_trending_add
 from ..helpers import escape_markdown
 from ..networks import NETWORKS
 from ..settings import MODE_LIVE, OPTIONS, current_mode
@@ -20,39 +20,39 @@ from ..w3.audit import (
 from ..w3.tools import dex_name, fetch_eth_usd_price, trade_result
 from ..w3.trade import execute_buy, simulate_sell
 
-STRATEGY_RUN: dict[str, Any] = {}
+TRENDING_RUN: dict[str, Any] = {}
 
 
-async def run_strategy_monitor(
+async def run_trending_monitor(
     context: ContextTypes.DEFAULT_TYPE | None,
 ) -> dict[str, Any]:
     s = OPTIONS
     conf = NETWORKS["Base"]
 
-    min_liq_usd = float(s.get("strat_min_liq_usd", 250_000))
-    min_momentum = float(s.get("strat_min_momentum_h1", 3.0))
+    min_liq_usd = float(s.get("trending_min_liq_usd", 250_000))
+    min_momentum = float(s.get("trending_min_momentum_h1", 3.0))
     max_positions = int(s.get("max_positions", 5))
     buy_amount = float(s.get("buy_amount_eth", 0.0001))
     max_holder = float(s.get("max_top_holder_pct", 10))
 
     positions = [
         p
-        for p in (await pairs_get_by_status(status=None, table="positions")) or []
+        for p in (await tokens_get_by_status(status=None, table="positions")) or []
         if isinstance(p, dict)
     ]
     held = [p for p in positions if p.get("status") == "monitoring"]
     traded_addrs = {(p.get("target_address") or "").lower() for p in positions}
-    if current_mode("strategy") != MODE_LIVE:
+    if current_mode("trending") != MODE_LIVE:
         traded_addrs |= {
             (p.get("target_address") or "").lower()
-            for p in await pairs_get_by_status(status="watched", table="pairs") or []
+            for p in await tokens_get_by_status(status="watched", table="tokens") or []
             if isinstance(p, dict)
         }
 
     candidates, fetch_error = await fetch_candidates()
     now = datetime.now(timezone.utc)
-    STRATEGY_RUN.update(at=now, fetched=len(candidates), error=fetch_error)
-    min_age = timedelta(hours=float(s.get("strat_min_pool_age_hours", 24) or 0))
+    TRENDING_RUN.update(at=now, fetched=len(candidates), error=fetch_error)
+    min_age = timedelta(hours=float(s.get("trending_min_pool_age_hours", 24) or 0))
 
     picks = sorted(
         (
@@ -74,7 +74,7 @@ async def run_strategy_monitor(
     )
 
     scan = [
-        "🧭 *Strategy Monitor*\n",
+        "📈 *Trending Monitor*\n",
         f"🔎 Fetched: `{len(candidates)}` pools",
         f"🎯 Found: `{len(picks)}`",
     ]
@@ -143,18 +143,20 @@ async def run_strategy_monitor(
                 status, detail = None, ""
 
             if status:
-                await pairs_strat_add(token_addr, c["pair_addr"], c["symbol"], status)
+                await tokens_trending_add(
+                    token_addr, c["pair_addr"], c["symbol"], status
+                )
                 label = PAIR_LABELS.get(status, status)
                 text = f"{label} ({detail})" if detail else label
                 results.append(f"🚫 {symbol} — {escape_markdown(text)}")
                 continue
 
             passed += 1
-            if current_mode("strategy") != MODE_LIVE:
-                await pairs_strat_add(
+            if current_mode("trending") != MODE_LIVE:
+                await tokens_trending_add(
                     token_addr, c["pair_addr"], c["symbol"], "watched"
                 )
-                await pairs_position_add(
+                await tokens_position_add(
                     {
                         "target_address": token_addr,
                         "pair_address": c["pair_addr"],
@@ -174,7 +176,7 @@ async def run_strategy_monitor(
                 results.append(f"👀 {watched[-1]} · would buy")
                 continue
             tx_hash, buy_error = await execute_buy(
-                conf, token_addr, buy_amount, c["pair_addr"], monitor="strategy"
+                conf, token_addr, buy_amount, c["pair_addr"], monitor="trending"
             )
             if not tx_hash:
                 failed.append(f"❌ {symbol} — {escape_markdown(buy_error)}")
@@ -192,8 +194,10 @@ async def run_strategy_monitor(
                 ),
             }
             metrics = await get_token_metrics(entry, conf)
-            await pairs_position_add(entry, metrics, sec_status, is_renounced, gp_data)
-            await pairs_strat_add(token_addr, c["pair_addr"], c["symbol"], "monitoring")
+            await tokens_position_add(entry, metrics, sec_status, is_renounced, gp_data)
+            await tokens_trending_add(
+                token_addr, c["pair_addr"], c["symbol"], "monitoring"
+            )
             bought += 1
             charts.append((c["symbol"], c["pair_addr"]))
             liq = c["liq_usd"]

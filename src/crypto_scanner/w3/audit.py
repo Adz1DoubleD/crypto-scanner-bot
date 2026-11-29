@@ -11,10 +11,10 @@ from telegram.ext import ContextTypes
 from web3 import Web3
 
 from ..constants import PAIR_LABELS
-from ..db.pairs import (
-    pairs_mark_audit_complete,
-    pairs_mark_for_retry,
-    pairs_position_add,
+from ..db.tokens import (
+    tokens_mark_audit_complete,
+    tokens_mark_for_retry,
+    tokens_position_add,
 )
 from ..helpers import GECKO_POOLS, escape_markdown, fetch, to_float
 from ..networks import (
@@ -69,7 +69,7 @@ async def audit_pair(
                 for ch in entry.get("symbol") or ""
             )
             if is_spam and not (preview or force_buy):
-                await pairs_mark_audit_complete(token_addr, "spam")
+                await tokens_mark_audit_complete(token_addr, "spam")
                 results.append(f"🚫 {symbol} — {PAIR_LABELS['spam']}")
                 continue
 
@@ -79,7 +79,7 @@ async def audit_pair(
             weth_contract = w3.eth.contract(address=weth_addr, abi=WETH_ABI)
             balance = await weth_contract.functions.balanceOf(pair).call()
             if balance < min_liq and not (preview or force_buy):
-                await pairs_mark_audit_complete(token_addr, "low-liquidity")
+                await tokens_mark_audit_complete(token_addr, "low-liquidity")
                 label = PAIR_LABELS["low-liquidity"]
                 results.append(f"🚫 {symbol} — {escape_markdown(label)}")
                 continue
@@ -151,23 +151,23 @@ async def audit_pair(
                 )
 
             if reasons and not force_buy:
-                await pairs_mark_audit_complete(token_addr, reasons[0])
+                await tokens_mark_audit_complete(token_addr, reasons[0])
                 label = PAIR_LABELS.get(reasons[0], reasons[0])
                 results.append(f"🚫 {symbol} — {escape_markdown(label)}")
                 continue
 
             passed += 1
-            if current_mode("new_tokens") != MODE_LIVE:
+            if current_mode("new") != MODE_LIVE:
                 if force_buy:
                     results.append(
-                        f"👀 {symbol} — the New Tokens Monitor is on "
-                        f"{MODE_NAMES[current_mode('new_tokens')]}. Switch it to "
+                        f"👀 {symbol} — the New Monitor is on "
+                        f"{MODE_NAMES[current_mode('new')]}. Switch it to "
                         "💰 Live in ⚙️ Settings to buy."
                     )
                     continue
-                await pairs_mark_audit_complete(token_addr, "watched")
+                await tokens_mark_audit_complete(token_addr, "watched")
                 if metrics.get("success"):
-                    await pairs_position_add(
+                    await tokens_position_add(
                         {
                             **entry,
                             "eth_spent": OPTIONS.get("buy_amount_eth", 0.0001),
@@ -187,11 +187,11 @@ async def audit_pair(
                 token_addr,
                 buy_amount,
                 entry["pair_address"],
-                monitor="new_tokens",
+                monitor="new",
             )
             if not tx_hash:
                 entry["buy_error"] = buy_error
-                await pairs_mark_for_retry(token_addr)
+                await tokens_mark_for_retry(token_addr)
                 failed.append(f"❌ {symbol} — {escape_markdown(buy_error)}")
                 results.append(failed[-1])
                 continue
@@ -200,8 +200,8 @@ async def audit_pair(
             entry["eth_spent"] = ((await trade_result(conf, tx_hash)) or {}).get(
                 "eth_spent"
             )
-            await pairs_position_add(entry, metrics, sec_status, is_renounced, gp_data)
-            await pairs_mark_audit_complete(token_addr, "monitoring")
+            await tokens_position_add(entry, metrics, sec_status, is_renounced, gp_data)
+            await tokens_mark_audit_complete(token_addr, "monitoring")
             bought += 1
             charts.append((entry.get("symbol") or "???", entry["pair_address"]))
             forced = " · forced" if reasons else ""

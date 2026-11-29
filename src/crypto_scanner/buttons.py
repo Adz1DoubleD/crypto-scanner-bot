@@ -11,7 +11,7 @@ from telegram.ext import ContextTypes
 
 from .blocks import dashboard, settings
 from .blocks.balances import balances_block
-from .db.pairs import pairs_get_by_status
+from .db.tokens import tokens_get_by_status
 from .settings import is_owner
 
 
@@ -44,8 +44,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         name = data.split(":")[2]
         if name not in ("tokens", "positions"):
             return
-        table = "pairs" if name == "tokens" else name
-        rows = await pairs_get_by_status(None, table) or []
+        table = name
+        rows = await tokens_get_by_status(None, table) or []
         buf = io.StringIO()
         if rows:
             writer = csv.DictWriter(buf, fieldnames=list(rows[0]))
