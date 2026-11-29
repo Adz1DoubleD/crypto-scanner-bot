@@ -9,7 +9,7 @@ from web3 import Web3
 from web3.exceptions import ContractLogicError
 
 from ..constants import PAIR_LABELS
-from ..db.pairs import pairs_mark_audit_complete, pairs_position_add
+from ..db.tokens import tokens_mark_audit_complete, tokens_position_add
 from ..helpers import escape_markdown
 from ..networks import NETWORKS, V4_HOOKS, V4_NOT_ENOUGH_LIQUIDITY, V4_QUOTER_ABI
 from ..settings import OPTIONS
@@ -39,7 +39,7 @@ async def audit_v4(entries: list[dict[str, Any]]) -> dict[str, Any]:
                 unicodedata.category(ch) in ("Cf", "Zs") and ch != " "
                 for ch in entry.get("symbol") or ""
             ):
-                await pairs_mark_audit_complete(token_addr, "spam")
+                await tokens_mark_audit_complete(token_addr, "spam")
                 results.append(f"🚫 {symbol} — {PAIR_LABELS['spam']} · v4")
                 continue
             w3 = await open_w3(conf)
@@ -103,15 +103,15 @@ async def audit_v4(entries: list[dict[str, Any]]) -> dict[str, Any]:
                     status = "honey-pot"
 
             if status:
-                await pairs_mark_audit_complete(token_addr, status)
+                await tokens_mark_audit_complete(token_addr, status)
                 label = PAIR_LABELS.get(status, status)
                 results.append(f"🚫 {symbol} — {escape_markdown(label)} · v4")
                 continue
 
-            await pairs_mark_audit_complete(token_addr, "watched")
+            await tokens_mark_audit_complete(token_addr, "watched")
             metrics = await get_token_metrics(entry, conf)
             if metrics["success"]:
-                await pairs_position_add(
+                await tokens_position_add(
                     {
                         "target_address": token_addr,
                         "pair_address": entry["pair_address"],

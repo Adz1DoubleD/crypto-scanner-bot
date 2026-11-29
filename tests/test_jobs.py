@@ -30,16 +30,16 @@ async def test_buy_alert_lists_buys_watched_and_failures(monkeypatch):
             }
         ),
     )
-    c = ctx("New Tokens Monitor")
+    c = ctx("New Monitor")
 
     await jobs._send_buys(c)
 
     sent = c.bot.send_message.await_args.kwargs
     assert sent["chat_id"] == "-100"
     assert sent["text"] == (
-        "🛒 *New Tokens Buy*\n └ $AAA · 2.00 ETH liquidity\n\n"
-        "👀 *New Tokens: would buy* (watch-only)\n └ $BBB · 3.00 ETH liquidity\n\n"
-        "⚠️ *New Tokens Buy Failed*\n └ ❌ CCC — reverted\n\n"
+        "🛒 *🆕 New: bought*\n └ $AAA · 2.00 ETH liquidity\n\n"
+        "👀 *🆕 New: would buy* (watch-only)\n └ $BBB · 3.00 ETH liquidity\n\n"
+        "⚠️ *🆕 New: buy failed*\n └ ❌ CCC — reverted\n\n"
         "💼 Positions: 2/3"
     )
     buttons = [b for row in sent["reply_markup"].inline_keyboard for b in row]
@@ -51,15 +51,15 @@ async def test_buy_alert_lists_buys_watched_and_failures(monkeypatch):
 async def test_watch_only_alerts_have_no_positions_line(monkeypatch):
     monkeypatch.setattr(
         jobs,
-        "run_strategy_monitor",
+        "run_trending_monitor",
         AsyncMock(return_value={"watched": ["$BBB"], "positions": (0, 3)}),
     )
-    c = ctx("Strategy Monitor")
+    c = ctx("Trending Monitor")
 
     await jobs._send_buys(c)
 
     text = c.bot.send_message.await_args.kwargs["text"]
-    assert text.startswith("👀 *Strategy: would buy*")
+    assert text.startswith("👀 *📈 Trending: would buy*")
     assert "Positions" not in text
 
 
@@ -72,7 +72,7 @@ async def test_watch_only_alerts_have_no_positions_line(monkeypatch):
 async def test_quiet_runs_send_nothing(monkeypatch, result, alerts_on):
     OPTIONS["buy_alerts_enabled"] = alerts_on
     monkeypatch.setattr(jobs, "run_pairs_monitor", AsyncMock(return_value=result))
-    c = ctx("New Tokens Monitor")
+    c = ctx("New Monitor")
 
     await jobs._send_buys(c)
 
@@ -154,14 +154,14 @@ async def test_with_buy_alerts_off_would_buys_and_failures_still_arrive(monkeypa
             }
         ),
     )
-    c = ctx("New Tokens Monitor")
+    c = ctx("New Monitor")
 
     await jobs._send_buys(c)
 
     sent = c.bot.send_message.await_args.kwargs
     assert sent["text"] == (
-        "👀 *New Tokens: would buy* (watch-only)\n └ $BBB\n\n"
-        "⚠️ *New Tokens Buy Failed*\n └ ❌ CCC — reverted"
+        "👀 *🆕 New: would buy* (watch-only)\n └ $BBB\n\n"
+        "⚠️ *🆕 New: buy failed*\n └ ❌ CCC — reverted"
     )
     assert [
         b.callback_data for row in sent["reply_markup"].inline_keyboard for b in row
@@ -170,7 +170,7 @@ async def test_with_buy_alerts_off_would_buys_and_failures_still_arrive(monkeypa
 
 @pytest.mark.asyncio
 async def test_low_eth_switches_live_monitors_to_watch_and_alerts(monkeypatch, jq):
-    OPTIONS.update(new_tokens_mode=2, strategy_mode=0)
+    OPTIONS.update(new_mode=2, trending_mode=0)
     monkeypatch.setattr(
         jobs,
         "scanner_health",
@@ -183,15 +183,15 @@ async def test_low_eth_switches_live_monitors_to_watch_and_alerts(monkeypatch, j
         OPTIONS[name] = value
 
     monkeypatch.setattr(jobs, "option_set", option_set)
-    for name in ("New Tokens Monitor", "Strategy Monitor", "Sell Monitor"):
+    for name in ("New Monitor", "Trending Monitor", "Sell Monitor"):
         jq.add_existing(name)
     c = ctx("Scanner Health", jq)
 
     await jobs._send_health(c)
 
-    assert saved == [("new_tokens_mode", 1)]
-    assert len(jq.get_jobs_by_name("New Tokens Monitor")) == 1
-    assert jq.get_jobs_by_name("Strategy Monitor") == []
+    assert saved == [("new_mode", 1)]
+    assert len(jq.get_jobs_by_name("New Monitor")) == 1
+    assert jq.get_jobs_by_name("Trending Monitor") == []
     assert len(jq.get_jobs_by_name("Sell Monitor")) == 1
     text = c.bot.send_message.await_args.kwargs["text"]
     assert "LOW ETH BALANCE" in text and "Switched to Watch" in text
@@ -264,34 +264,34 @@ async def test_healthy_runs_send_nothing(monkeypatch):
 
 
 def test_start_schedules_only_what_is_switched_on(jq):
-    OPTIONS.update(new_tokens_mode=0, strategy_mode=1, strategy_monitor_interval=30)
+    OPTIONS.update(new_mode=0, trending_mode=1, trending_monitor_interval=30)
     app = SimpleNamespace(job_queue=jq, bot_data={})
 
     jobs.start_jobs(app)
 
     names = [c.name for c in jq.calls]
-    assert names == ["Sell Monitor", "Strategy Monitor", "Scanner Health"]
-    assert jq.get("Strategy Monitor").interval == 30 * 60
+    assert names == ["Sell Monitor", "Trending Monitor", "Scanner Health"]
+    assert jq.get("Trending Monitor").interval == 30 * 60
     assert app.bot_data["scanner_bg_tasks"] == set()
 
 
 def test_changing_an_interval_reschedules_its_job(jq):
     app = SimpleNamespace(job_queue=jq, bot_data={})
-    old = jq.add_existing("New Tokens Monitor")
+    old = jq.add_existing("New Monitor")
 
-    assert jobs.apply_interval(app, "new_tokens_monitor_interval", 10) == (
-        "New Tokens Monitor",
+    assert jobs.apply_interval(app, "new_monitor_interval", 10) == (
+        "New Monitor",
         True,
     )
     assert old.removed
-    assert jq.get("New Tokens Monitor").interval == 600
+    assert jq.get("New Monitor").interval == 600
 
 
 def test_job_status_when_switched_off(jq):
-    OPTIONS["new_tokens_mode"] = 0
+    OPTIONS["new_mode"] = 0
     app = SimpleNamespace(job_queue=jq)
 
-    assert jobs.job_status(app, "New Tokens Monitor") == ("⏸️ Off", "--")
+    assert jobs.job_status(app, "New Monitor") == ("⏸️ Off", "--")
     assert jobs.job_status(None, "Scanner Health") == ("Not Scheduled", "--")
 
 
@@ -368,24 +368,24 @@ async def test_a_long_problem_gets_one_reminder(monkeypatch):
 
 
 def test_both_off_schedules_nothing(jq):
-    OPTIONS.update(new_tokens_mode=0, strategy_mode=0)
+    OPTIONS.update(new_mode=0, trending_mode=0)
     app = SimpleNamespace(job_queue=jq, bot_data={})
     jobs.start_jobs(app)
     assert jq.calls == []
 
 
 def test_changing_a_mode_only_touches_the_jobs_it_affects(jq):
-    OPTIONS.update(new_tokens_mode=0, strategy_mode=1)
+    OPTIONS.update(new_mode=0, trending_mode=1)
     app = SimpleNamespace(job_queue=jq, bot_data={})
     sell = jq.add_existing("Sell Monitor")
-    strategy = jq.add_existing("Strategy Monitor")
+    strategy = jq.add_existing("Trending Monitor")
     jq.add_existing("Scanner Health")
 
-    OPTIONS["strategy_mode"] = 2
+    OPTIONS["trending_mode"] = 2
     jobs.apply_modes(app)
     assert not sell.removed and not strategy.removed
 
-    OPTIONS["strategy_mode"] = 0
+    OPTIONS["trending_mode"] = 0
     jobs.apply_modes(app)
     assert sell.removed and strategy.removed
 

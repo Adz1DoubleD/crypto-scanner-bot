@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import sentry_sdk
 
 from .db.core import db_session
-from .db.pairs import db_total_mb, pairs_get_by_status, pairs_get_stats
+from .db.tokens import db_total_mb, tokens_get_by_status, tokens_get_stats
 from .networks import NETWORKS
 from .settings import (
     MODE_LIVE,
@@ -19,7 +19,7 @@ from .settings import (
     current_mode,
     forced_mode,
 )
-from .trading.strategy import STRATEGY_RUN
+from .trading.trending import TRENDING_RUN
 from .w3 import get_w3_service
 from .w3.tools import fetch_network_bal
 
@@ -38,7 +38,7 @@ async def scanner_health() -> dict:
 
     try:
         open_positions = len(
-            await pairs_get_by_status(status="monitoring", table="positions") or []
+            await tokens_get_by_status(status="monitoring", table="positions") or []
         )
     except Exception as e:
         sentry_sdk.capture_exception(e)
@@ -119,18 +119,18 @@ async def scanner_health() -> dict:
             f"(minimum {minimum:g})"
         )
 
-    if current_mode("new_tokens") != MODE_OFF:
+    if current_mode("new") != MODE_OFF:
         try:
-            stats, _, _, last_scan = await pairs_get_stats(days=1)
+            stats, _, _, last_scan = await tokens_get_stats(days=1)
         except Exception as e:
             sentry_sdk.capture_exception(e)
         else:
             waiting = stats.get("awaiting", 0)
             if waiting > PAIRS_BACKLOG_LIMIT:
                 batch = int(OPTIONS.get("auto_audit_max") or 20)
-                minutes = float(OPTIONS.get("new_tokens_monitor_interval") or 5)
+                minutes = float(OPTIONS.get("new_monitor_interval") or 5)
                 hours = waiting / batch * minutes / 60
-                new = stats.get("monitors", {}).get("new_tokens", {}).get("found", 0)
+                new = stats.get("monitors", {}).get("new", {}).get("found", 0)
                 alerts.append(
                     f"📦 *NEW TOKENS BACKLOG*: `{waiting}` waiting to be checked, "
                     f"{new} found in the last 24h. Checking {batch} every "
@@ -150,18 +150,18 @@ async def scanner_health() -> dict:
                 hours, minutes = divmod(int(age.total_seconds() // 60), 60)
                 alerts.append(f"📉 *NO NEW TOKENS*: none for {hours}h {minutes}m")
 
-    if current_mode("strategy") != MODE_OFF:
-        every = timedelta(minutes=float(OPTIONS.get("strategy_monitor_interval") or 60))
-        if STRATEGY_RUN.get("error"):
-            alerts.append(f"🧭 *STRATEGY*: pool list failed ({STRATEGY_RUN['error']})")
-        elif STRATEGY_RUN and not STRATEGY_RUN.get("fetched"):
-            alerts.append("🧭 *STRATEGY*: the pool list came back empty")
+    if current_mode("trending") != MODE_OFF:
+        every = timedelta(minutes=float(OPTIONS.get("trending_monitor_interval") or 60))
+        if TRENDING_RUN.get("error"):
+            alerts.append(f"📈 *TRENDING*: pool list failed ({TRENDING_RUN['error']})")
+        elif TRENDING_RUN and not TRENDING_RUN.get("fetched"):
+            alerts.append("📈 *TRENDING*: the pool list came back empty")
         elif (
-            datetime.now(timezone.utc) - STRATEGY_RUN.get("at", STARTED_AT) >= 2 * every
+            datetime.now(timezone.utc) - TRENDING_RUN.get("at", STARTED_AT) >= 2 * every
         ):
-            last = STRATEGY_RUN.get("at")
+            last = TRENDING_RUN.get("at")
             alerts.append(
-                "🧭 *STRATEGY*: hasn't run "
+                "📈 *TRENDING*: hasn't run "
                 + (
                     f"since {last.astimezone(ZoneInfo(SETTINGS.timezone)):%H:%M}"
                     if last
@@ -173,12 +173,12 @@ async def scanner_health() -> dict:
     forced = forced_mode()
     monitors = (
         [
-            f"New Tokens: {MODE_NAMES[current_mode('new_tokens')]}",
-            f"Strategy: {MODE_NAMES[current_mode('strategy')]}"
+            f"🆕 New: {MODE_NAMES[current_mode('new')]}",
+            f"📈 Trending: {MODE_NAMES[current_mode('trending')]}"
             + (
-                f" · last run {STRATEGY_RUN['at'].astimezone(ZoneInfo(SETTINGS.timezone)):%H:%M}, "
-                f"{STRATEGY_RUN['fetched']} pools"
-                if STRATEGY_RUN
+                f" · last run {TRENDING_RUN['at'].astimezone(ZoneInfo(SETTINGS.timezone)):%H:%M}, "
+                f"{TRENDING_RUN['fetched']} pools"
+                if TRENDING_RUN
                 else ""
             ),
         ]

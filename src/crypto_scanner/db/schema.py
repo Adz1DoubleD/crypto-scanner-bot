@@ -11,9 +11,20 @@ from .core import db_session
 async def init_scanner_db() -> None:
     async with db_session() as cur:
         await cur.execute("SHOW TABLES LIKE 'pairs'")
+        if await cur.fetchone():
+            await cur.execute("RENAME TABLE pairs TO tokens")
+            await cur.execute(
+                "UPDATE tokens SET source = IF(source = 'strat', 'trending', 'new') "
+                "WHERE source IN ('pairs', 'strat')"
+            )
+            await cur.execute(
+                "ALTER TABLE tokens ALTER COLUMN source SET DEFAULT 'new'"
+            )
+
+        await cur.execute("SHOW TABLES LIKE 'tokens'")
         if not await cur.fetchone():
             await cur.execute("""
-                CREATE TABLE pairs (
+                CREATE TABLE tokens (
                     id INT AUTO_INCREMENT PRIMARY KEY,
                     target_address VARCHAR(42) UNIQUE,
                     pair_address VARCHAR(66),
@@ -22,7 +33,7 @@ async def init_scanner_db() -> None:
                     decimals INT,
                     network VARCHAR(50),
                     status VARCHAR(50) DEFAULT 'pending',
-                    source VARCHAR(10) NOT NULL DEFAULT 'pairs',
+                    source VARCHAR(10) NOT NULL DEFAULT 'new',
                     found_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     audit_done BOOLEAN DEFAULT FALSE,
                     retry_count INT DEFAULT 0,
@@ -31,10 +42,10 @@ async def init_scanner_db() -> None:
                 )
             """)
 
-        await cur.execute("SHOW COLUMNS FROM pairs LIKE 'pool_key'")
+        await cur.execute("SHOW COLUMNS FROM tokens LIKE 'pool_key'")
         if not await cur.fetchone():
             await cur.execute(
-                "ALTER TABLE pairs MODIFY pair_address VARCHAR(66), "
+                "ALTER TABLE tokens MODIFY pair_address VARCHAR(66), "
                 "ADD COLUMN pool_key VARCHAR(160) DEFAULT NULL AFTER pair_address"
             )
 
@@ -94,9 +105,18 @@ async def init_scanner_db() -> None:
             """)
 
         await cur.execute(
-            "UPDATE IGNORE scanner_settings "
-            "SET name = REPLACE(name, 'pairs_', 'new_tokens_') "
-            "WHERE name IN ('pairs_mode', 'pairs_monitor_interval')"
+            "UPDATE IGNORE scanner_settings SET name = CASE name "
+            "WHEN 'pairs_mode' THEN 'new_mode' "
+            "WHEN 'pairs_monitor_interval' THEN 'new_monitor_interval' "
+            "WHEN 'new_tokens_mode' THEN 'new_mode' "
+            "WHEN 'new_tokens_monitor_interval' THEN 'new_monitor_interval' "
+            "WHEN 'strategy_mode' THEN 'trending_mode' "
+            "WHEN 'strategy_monitor_interval' THEN 'trending_monitor_interval' "
+            "ELSE REPLACE(name, 'strat_', 'trending_') END "
+            "WHERE name IN ('pairs_mode', 'pairs_monitor_interval', 'new_tokens_mode', "
+            "'new_tokens_monitor_interval', "
+            "'strategy_mode', 'strategy_monitor_interval', 'strat_min_liq_usd', "
+            "'strat_min_momentum_h1', 'strat_min_pool_age_hours')"
         )
         await cur.execute("SELECT name, value FROM scanner_settings")
         rows = list(await cur.fetchall() or [])
@@ -109,11 +129,11 @@ async def init_scanner_db() -> None:
 
     async with db_session() as cur:
         await cur.execute(
-            "SELECT (SELECT COUNT(*) FROM pairs) AS pairs, "
+            "SELECT (SELECT COUNT(*) FROM tokens) AS tokens, "
             "(SELECT COUNT(*) FROM positions) AS positions"
         )
         counts = await cur.fetchone()
     print(
-        f"✅ Crypto scanner database ready: {counts['pairs']} tokens, "
+        f"✅ Crypto scanner database ready: {counts['tokens']} tokens, "
         f"{counts['positions']} positions, {len(OPTIONS)} settings"
     )

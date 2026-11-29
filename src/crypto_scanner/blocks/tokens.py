@@ -9,10 +9,10 @@ from telegram.ext import ContextTypes
 
 from ..constants import PAIR_STATUS
 from ..db.core import get_neighbours
-from ..db.pairs import (
-    pairs_get_by_id,
-    pairs_get_by_status,
-    pairs_get_rejection_counts,
+from ..db.tokens import (
+    tokens_get_by_id,
+    tokens_get_by_status,
+    tokens_get_rejection_counts,
 )
 from ..helpers import (
     escape_markdown,
@@ -29,8 +29,8 @@ from ..w3.audit import (
 async def block_detail(
     context: ContextTypes.DEFAULT_TYPE | None, row_id: int | str, table: str
 ) -> dict[str, Any]:
-    pair_data = await pairs_get_by_id(row_id, "pairs")
-    prev_id, next_id = await get_neighbours(int(row_id), "pairs")
+    pair_data = await tokens_get_by_id(row_id, "tokens")
+    prev_id, next_id = await get_neighbours(int(row_id), "tokens")
 
     if not pair_data:
         return {
@@ -153,7 +153,7 @@ async def block_list(
     status_input = parts[0].lower()
     current_page = int(parts[1]) if len(parts) > 1 else 0
 
-    found_pairs = await pairs_get_by_status(status_input, "pairs")
+    found_pairs = await tokens_get_by_status(status_input, "tokens")
     if not found_pairs:
         kb = InlineKeyboardMarkup(
             [[InlineKeyboardButton("🔙 Back ", callback_data="scanner:dashboard")]]
@@ -221,7 +221,7 @@ async def button_buy_confirm(
     query = update.callback_query
     parts = query.data.split(":")
     row_id = parts[2]
-    record = await pairs_get_by_id(row_id, "pairs")
+    record = await tokens_get_by_id(row_id, "tokens")
     symbol = escape_markdown((record or {}).get("symbol") or "Unknown")
 
     await query.edit_message_text(
@@ -249,14 +249,14 @@ async def button_buy(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     parts = query.data.split(":")
     row_id = parts[2]
 
-    pair_data = await pairs_get_by_id(row_id, "pairs")
+    pair_data = await tokens_get_by_id(row_id, "tokens")
     result = (
         await audit_pair(context, pair_data, force_buy=True)
         if pair_data and pair_data.get("source") != "v4"
         else ""
     )
 
-    block = await block_detail(context, row_id, "pairs")
+    block = await block_detail(context, row_id, "tokens")
     await query.edit_message_text(
         f"{block['text']}\n\n*{result}*" if result else block["text"],
         reply_markup=block["reply_markup"],
@@ -270,8 +270,8 @@ async def button_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     parts = query.data.split(":")
     row_id = parts[2]
 
-    pair_data = await pairs_get_by_id(row_id, "pairs")
-    block = await block_detail(context, row_id, "pairs")
+    pair_data = await tokens_get_by_id(row_id, "tokens")
+    block = await block_detail(context, row_id, "tokens")
     if not pair_data or pair_data.get("source") == "v4":
         await query.edit_message_text(
             block["text"], reply_markup=block["reply_markup"], parse_mode="Markdown"
@@ -299,7 +299,7 @@ async def button_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 async def button_rejected(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    counts = await pairs_get_rejection_counts()
+    counts = await tokens_get_rejection_counts()
     kb = []
     for s in PAIR_STATUS:
         count = counts.get(s, 0)

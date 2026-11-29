@@ -34,7 +34,7 @@ def login_query(user_id=OWNER, auth_date=None, token=TOKEN):
     return params
 
 
-def position(row_id, status, pnl, spent=None, back=None, source="pairs"):
+def position(row_id, status, pnl, spent=None, back=None, source="new"):
     return {
         "id": row_id,
         "symbol": f"T{row_id}",
@@ -95,12 +95,12 @@ def site(monkeypatch):
     monkeypatch.setattr(SETTINGS, "wallet_address", "0xWallet")
     stats = {
         "active_positions": 1,
-        "monitors": {"new_tokens": dict(MONITOR), "strategy": dict(MONITOR)},
+        "monitors": {"new": dict(MONITOR), "trending": dict(MONITOR)},
         "combined": {**MONITOR, "eth_pnl": 0.002, "eth_counted": 4},
     }
     monkeypatch.setattr(
         views,
-        "pairs_get_stats",
+        "tokens_get_stats",
         AsyncMock(return_value=(stats, {"found_at": WHEN}, None, {"found_at": WHEN})),
     )
     monkeypatch.setattr(
@@ -197,7 +197,7 @@ async def test_positions_and_watch_picks(client):
 async def test_position_detail(client, monkeypatch):
     monkeypatch.setattr(
         views,
-        "pairs_get_by_id",
+        "tokens_get_by_id",
         AsyncMock(return_value=position(5, "monitoring", 7.5, 0.001)),
     )
     headers = await signed_in(client)
@@ -210,7 +210,7 @@ async def test_position_detail(client, monkeypatch):
 
 
 async def test_a_missing_position_is_404(client, monkeypatch):
-    monkeypatch.setattr(views, "pairs_get_by_id", AsyncMock(return_value=None))
+    monkeypatch.setattr(views, "tokens_get_by_id", AsyncMock(return_value=None))
     headers = await signed_in(client)
     r = await client.get("/scanner/positions/5", headers=headers)
     assert r.status == 404
@@ -228,9 +228,9 @@ async def test_pairs_filters_and_reasons(client, monkeypatch):
             }
         ]
     )
-    monkeypatch.setattr(views, "pairs_list", found)
+    monkeypatch.setattr(views, "tokens_list", found)
     monkeypatch.setattr(
-        views, "pairs_get_rejection_counts", AsyncMock(return_value={"spam": 4})
+        views, "tokens_get_rejection_counts", AsyncMock(return_value={"spam": 4})
     )
     headers = await signed_in(client)
     text = await (

@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-import crypto_scanner.trading.strategy as strategy
+import crypto_scanner.trading.trending as trending
 import crypto_scanner.w3.audit as audit
 import crypto_scanner.w3.trade as trade
 from crypto_scanner.settings import OPTIONS, SETTINGS
@@ -17,7 +17,7 @@ PAIR = {
 
 @pytest.fixture
 def watch_only():
-    OPTIONS.update(new_tokens_mode=1, strategy_mode=1)
+    OPTIONS.update(new_mode=1, trending_mode=1)
 
 
 @pytest.mark.asyncio
@@ -58,11 +58,11 @@ def passing_audit(monkeypatch):
     )
     monkeypatch.setattr(audit, "pool_kind", AsyncMock(return_value=(None, None)))
     marks = AsyncMock()
-    monkeypatch.setattr(audit, "pairs_mark_audit_complete", marks)
-    monkeypatch.setattr(audit, "pairs_mark_for_retry", AsyncMock())
+    monkeypatch.setattr(audit, "tokens_mark_audit_complete", marks)
+    monkeypatch.setattr(audit, "tokens_mark_for_retry", AsyncMock())
     buy = AsyncMock()
     monkeypatch.setattr(audit, "execute_buy", buy)
-    monkeypatch.setattr(audit, "pairs_position_add", AsyncMock())
+    monkeypatch.setattr(audit, "tokens_position_add", AsyncMock())
     return marks, buy
 
 
@@ -87,15 +87,15 @@ async def test_a_manual_buy_says_trading_is_off(passing_audit, watch_only):
 
     buy.assert_not_awaited()
     marks.assert_not_awaited()
-    assert "the New Tokens Monitor is on 👀 Watch" in result["text"]
+    assert "the New Monitor is on 👀 Watch" in result["text"]
 
 
 @pytest.mark.asyncio
 async def test_the_strategy_watches_instead_of_buying(monkeypatch, watch_only):
-    monkeypatch.setattr(strategy, "NETWORKS", {"Base": {"chain_id": 8453}})
-    monkeypatch.setattr(strategy, "pairs_get_by_status", AsyncMock(return_value=[]))
+    monkeypatch.setattr(trending, "NETWORKS", {"Base": {"chain_id": 8453}})
+    monkeypatch.setattr(trending, "tokens_get_by_status", AsyncMock(return_value=[]))
     monkeypatch.setattr(
-        strategy,
+        trending,
         "fetch_candidates",
         AsyncMock(
             return_value=(
@@ -114,26 +114,26 @@ async def test_the_strategy_watches_instead_of_buying(monkeypatch, watch_only):
         ),
     )
     monkeypatch.setattr(
-        strategy,
+        trending,
         "get_security_audit",
         AsyncMock(return_value=("clear", True, {"sell_tax": 0})),
     )
-    monkeypatch.setattr(strategy, "check_honeypot", AsyncMock(return_value=True))
-    monkeypatch.setattr(strategy, "simulate_sell", AsyncMock(return_value=True))
+    monkeypatch.setattr(trending, "check_honeypot", AsyncMock(return_value=True))
+    monkeypatch.setattr(trending, "simulate_sell", AsyncMock(return_value=True))
     monkeypatch.setattr(
-        strategy,
+        trending,
         "get_token_metrics",
         AsyncMock(return_value={"liq_eth": 1000.0, "success": True}),
     )
-    monkeypatch.setattr(strategy, "fetch_eth_usd_price", AsyncMock(return_value=3000.0))
+    monkeypatch.setattr(trending, "fetch_eth_usd_price", AsyncMock(return_value=3000.0))
     added = AsyncMock()
-    monkeypatch.setattr(strategy, "pairs_strat_add", added)
+    monkeypatch.setattr(trending, "tokens_trending_add", added)
     paper = AsyncMock()
-    monkeypatch.setattr(strategy, "pairs_position_add", paper)
+    monkeypatch.setattr(trending, "tokens_position_add", paper)
     buy = AsyncMock()
-    monkeypatch.setattr(strategy, "execute_buy", buy)
+    monkeypatch.setattr(trending, "execute_buy", buy)
 
-    result = await strategy.run_strategy_monitor(None)
+    result = await trending.run_trending_monitor(None)
 
     buy.assert_not_awaited()
     added.assert_awaited_once_with(
@@ -146,16 +146,16 @@ async def test_the_strategy_watches_instead_of_buying(monkeypatch, watch_only):
 async def test_the_strategy_only_mentions_each_watched_token_once(
     monkeypatch, watch_only
 ):
-    monkeypatch.setattr(strategy, "NETWORKS", {"Base": {"chain_id": 8453}})
+    monkeypatch.setattr(trending, "NETWORKS", {"Base": {"chain_id": 8453}})
 
     async def by_status(status, table):
-        if (status, table) == ("watched", "pairs"):
+        if (status, table) == ("watched", "tokens"):
             return [{"target_address": PAIR["target_address"].upper()}]
         return []
 
-    monkeypatch.setattr(strategy, "pairs_get_by_status", by_status)
+    monkeypatch.setattr(trending, "tokens_get_by_status", by_status)
     monkeypatch.setattr(
-        strategy,
+        trending,
         "fetch_candidates",
         AsyncMock(
             return_value=(
@@ -174,9 +174,9 @@ async def test_the_strategy_only_mentions_each_watched_token_once(
         ),
     )
     audit_call = AsyncMock()
-    monkeypatch.setattr(strategy, "get_security_audit", audit_call)
+    monkeypatch.setattr(trending, "get_security_audit", audit_call)
 
-    result = await strategy.run_strategy_monitor(None)
+    result = await trending.run_trending_monitor(None)
 
     audit_call.assert_not_awaited()
     assert result.get("watched", []) == []
@@ -191,21 +191,21 @@ async def test_with_trading_on_watched_tokens_can_be_bought(monkeypatch):
         calls.append((status, table))
         return []
 
-    monkeypatch.setattr(strategy, "NETWORKS", {"Base": {"chain_id": 8453}})
-    monkeypatch.setattr(strategy, "pairs_get_by_status", by_status)
+    monkeypatch.setattr(trending, "NETWORKS", {"Base": {"chain_id": 8453}})
+    monkeypatch.setattr(trending, "tokens_get_by_status", by_status)
     monkeypatch.setattr(
-        strategy, "fetch_candidates", AsyncMock(return_value=([], None))
+        trending, "fetch_candidates", AsyncMock(return_value=([], None))
     )
 
-    await strategy.run_strategy_monitor(None)
+    await trending.run_trending_monitor(None)
 
-    assert ("watched", "pairs") not in calls
+    assert ("watched", "tokens") not in calls
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("name", ["execute_buy", "execute_sell"])
 async def test_test_mode_refuses_every_trade(monkeypatch, name):
-    OPTIONS.update(new_tokens_mode=2, strategy_mode=2)
+    OPTIONS.update(new_mode=2, trending_mode=2)
     monkeypatch.setattr(SETTINGS, "test_mode", True)
     monkeypatch.setattr(SETTINGS, "private_key", "0x" + "11" * 32)
     opened = AsyncMock()
@@ -232,13 +232,13 @@ async def test_a_sell_without_a_key_is_refused(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "pairs,strategy,refused",
+    "pairs,trending,refused",
     [(0, 0, True), (1, 0, False), (0, 1, False), (2, 0, False)],
 )
 async def test_selling_runs_unless_both_monitors_are_off(
-    monkeypatch, pairs, strategy, refused
+    monkeypatch, pairs, trending, refused
 ):
-    OPTIONS.update(new_tokens_mode=pairs, strategy_mode=strategy)
+    OPTIONS.update(new_mode=pairs, trending_mode=trending)
     opened = AsyncMock(side_effect=RuntimeError("reached the chain"))
     monkeypatch.setattr(trade, "open_w3", opened)
 
@@ -255,10 +255,10 @@ async def test_selling_runs_unless_both_monitors_are_off(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "monitor,error", [("new_tokens", None), ("strategy", "Watch mode: no buys")]
+    "monitor,error", [("new", None), ("trending", "Watch mode: no buys")]
 )
 async def test_each_monitor_buys_only_in_its_own_live_mode(monkeypatch, monitor, error):
-    OPTIONS.update(new_tokens_mode=2, strategy_mode=1)
+    OPTIONS.update(new_mode=2, trending_mode=1)
     monkeypatch.setattr(SETTINGS, "private_key", "0x" + "11" * 32)
     opened = AsyncMock(side_effect=RuntimeError("reached the chain"))
     monkeypatch.setattr(trade, "open_w3", opened)
@@ -308,7 +308,7 @@ async def test_a_watched_pair_is_followed_as_a_pretend_position(
 ):
     await audit.audit_pair(None, [dict(PAIR)])
 
-    entry = audit.pairs_position_add.await_args.args[0]
+    entry = audit.tokens_position_add.await_args.args[0]
     assert entry["status"] == "paper"
     assert entry["eth_spent"] == OPTIONS["buy_amount_eth"]
 

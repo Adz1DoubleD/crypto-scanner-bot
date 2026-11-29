@@ -21,13 +21,13 @@ def database(monkeypatch, make_cursor, patch_session):
 
 @pytest.fixture
 def chain(monkeypatch, database):
-    monkeypatch.setattr(health, "pairs_get_by_status", AsyncMock(return_value=[]))
+    monkeypatch.setattr(health, "tokens_get_by_status", AsyncMock(return_value=[]))
     monkeypatch.setattr(
         health, "STARTED_AT", datetime.now(timezone.utc) - timedelta(days=1)
     )
     monkeypatch.setattr(
         health,
-        "STRATEGY_RUN",
+        "TRENDING_RUN",
         {"at": datetime.now(timezone.utc), "fetched": 120, "error": None},
     )
 
@@ -48,7 +48,7 @@ def chain(monkeypatch, database):
         found = datetime.now(timezone.utc) - timedelta(minutes=5)
         monkeypatch.setattr(
             health,
-            "pairs_get_stats",
+            "tokens_get_stats",
             AsyncMock(
                 return_value=stats or ({"awaiting": 0}, None, None, {"found_at": found})
             ),
@@ -67,8 +67,8 @@ async def test_all_well(chain):
     assert report["low_eth"] is False
     assert report["eth"] == 0.5
     assert "Net0: 🟢 1/1 up" in report["text"]
-    assert "New Tokens: 💰 Live" in report["text"]
-    assert "Strategy: 💰 Live" in report["text"]
+    assert "🆕 New: 💰 Live" in report["text"]
+    assert "📈 Trending: 💰 Live" in report["text"]
 
 
 @pytest.mark.asyncio
@@ -78,7 +78,7 @@ async def test_low_eth_is_flagged_only_while_a_monitor_is_live(chain):
     assert report["low_eth"] is True
     assert any("LOW ETH BALANCE" in a for a in report["alerts"])
 
-    OPTIONS.update(new_tokens_mode=1, strategy_mode=0)
+    OPTIONS.update(new_mode=1, trending_mode=0)
     chain(balances=(0.001,))
     report = await health.scanner_health()
     assert report["low_eth"] is False
@@ -115,11 +115,11 @@ async def test_rpc_outage_and_quiet_pairs_are_reported(chain):
 
 @pytest.mark.asyncio
 async def test_watch_only_is_shown(chain):
-    OPTIONS.update(new_tokens_mode=1, strategy_mode=0)
+    OPTIONS.update(new_mode=1, trending_mode=0)
     chain()
 
     text = (await health.scanner_health())["text"]
-    assert "New Tokens: 👀 Watch" in text and "Strategy: ⏸️ Off" in text
+    assert "🆕 New: 👀 Watch" in text and "📈 Trending: ⏸️ Off" in text
 
 
 @pytest.mark.asyncio
@@ -137,7 +137,7 @@ async def test_checking_health_never_cleans_the_database(monkeypatch, chain):
 
 @pytest.mark.asyncio
 async def test_watch_only_never_alerts_about_eth(chain):
-    OPTIONS.update(new_tokens_mode=1, strategy_mode=1)
+    OPTIONS.update(new_mode=1, trending_mode=1)
     chain(balances=(0.001,))
 
     report = await health.scanner_health()
@@ -228,20 +228,20 @@ async def test_the_strategy_side_is_checked_too(chain, monkeypatch, run, alert):
     now = datetime.now(timezone.utc)
     if run:
         run = {**run, "at": now if run["at"] == "now" else now - timedelta(hours=3)}
-    monkeypatch.setattr(health, "STRATEGY_RUN", run)
-    OPTIONS.update(strategy_mode=1, strategy_monitor_interval=60)
+    monkeypatch.setattr(health, "TRENDING_RUN", run)
+    OPTIONS.update(trending_mode=1, trending_monitor_interval=60)
     chain()
 
-    alerts = [a for a in (await health.scanner_health())["alerts"] if "STRATEGY" in a]
+    alerts = [a for a in (await health.scanner_health())["alerts"] if "TRENDING" in a]
 
     assert len(alerts) == (1 if alert else 0)
-    assert all(a.startswith(f"🧭 *STRATEGY*: {alert}") for a in alerts)
+    assert all(a.startswith(f"📈 *TRENDING*: {alert}") for a in alerts)
 
 
 @pytest.mark.asyncio
 async def test_a_strategy_that_is_off_is_not_checked(chain, monkeypatch):
-    monkeypatch.setattr(health, "STRATEGY_RUN", {})
-    OPTIONS["strategy_mode"] = 0
+    monkeypatch.setattr(health, "TRENDING_RUN", {})
+    OPTIONS["trending_mode"] = 0
     chain()
 
-    assert not any("STRATEGY" in a for a in (await health.scanner_health())["alerts"])
+    assert not any("TRENDING" in a for a in (await health.scanner_health())["alerts"])

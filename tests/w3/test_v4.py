@@ -52,9 +52,9 @@ def checks(monkeypatch):
     monkeypatch.setattr(v4, "NETWORKS", {"Base": CONF})
     monkeypatch.setattr(v4, "open_w3", AsyncMock(return_value=w3))
     monkeypatch.setattr(v4, "get_security_audit", m.audit)
-    monkeypatch.setattr(v4, "pairs_mark_audit_complete", m.marks)
+    monkeypatch.setattr(v4, "tokens_mark_audit_complete", m.marks)
     monkeypatch.setattr(v4, "get_token_metrics", m.metrics)
-    monkeypatch.setattr(v4, "pairs_position_add", m.positions)
+    monkeypatch.setattr(v4, "tokens_position_add", m.positions)
     OPTIONS.update(min_liquidity_eth=0.5, max_top_holder_pct=10, buy_amount_eth=0.0001)
     return m
 
