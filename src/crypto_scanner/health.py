@@ -125,14 +125,14 @@ async def scanner_health() -> dict:
         except Exception as e:
             sentry_sdk.capture_exception(e)
         else:
-            waiting = stats.get("awaiting", 0)
+            waiting = stats.get("due", 0)
             if waiting > PAIRS_BACKLOG_LIMIT:
                 batch = int(OPTIONS.get("auto_audit_max") or 20)
                 minutes = float(OPTIONS.get("new_monitor_interval") or 5)
                 hours = waiting / batch * minutes / 60
                 new = stats.get("monitors", {}).get("new", {}).get("found", 0)
                 alerts.append(
-                    f"📦 *NEW TOKENS BACKLOG*: `{waiting}` waiting to be checked, "
+                    f"📦 *NEW TOKENS BACKLOG*: `{waiting}` overdue to be checked, "
                     f"{new} found in the last 24h. Checking {batch} every "
                     f"{minutes:g} min, "
                     + (f"about {hours:.0f}h to clear" if hours >= 1 else "under 1h")

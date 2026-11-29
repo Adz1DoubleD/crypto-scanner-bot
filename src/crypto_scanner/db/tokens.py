@@ -263,13 +263,15 @@ async def tokens_get_stats(
 
     async with db_session() as cur:
         await cur.execute(
-            "SELECT status, COUNT(*) as count FROM tokens GROUP BY status"
+            "SELECT status, COUNT(*) AS count, SUM(status = 'awaiting' AND found_at <= NOW() - INTERVAL %s MINUTE) AS due FROM tokens GROUP BY status",
+            (float(OPTIONS.get("audit_cooldown", 120)),),
         )
         rows = await cur.fetchall()
         for row in rows:
             status = str(row["status"] or "").lower()
             if status in stats_dict:
                 stats_dict[status] = row["count"]
+            stats_dict["due"] = stats_dict.get("due", 0) + int(row.get("due") or 0)
             stats_dict["total"] += row["count"]
 
         rejection_placeholders = ",".join(["%s"] * len(PAIR_STATUS))

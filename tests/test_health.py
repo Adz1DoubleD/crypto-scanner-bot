@@ -100,14 +100,19 @@ async def test_rpc_outage_and_quiet_pairs_are_reported(chain):
     old = datetime.now(timezone.utc) - timedelta(hours=3)
     chain(
         rpcs=((["A ❌ Timeout", "B ❌ Offline"], ["A ❌ Timeout", "B ❌ Offline"]),),
-        stats=({"awaiting": 50}, None, None, {"found_at": old.replace(tzinfo=None)}),
+        stats=(
+            {"awaiting": 300, "due": 50},
+            None,
+            None,
+            {"found_at": old.replace(tzinfo=None)},
+        ),
     )
 
     report = await health.scanner_health()
 
     assert "🔥 *Net0 RPC*: all 2 nodes down" in report["alerts"]
     assert (
-        "📦 *NEW TOKENS BACKLOG*: `50` waiting to be checked, 0 found in the "
+        "📦 *NEW TOKENS BACKLOG*: `50` overdue to be checked, 0 found in the "
         "last 24h. Checking 20 every 5 min, under 1h"
     ) in report["alerts"]
     assert any("none for 3h" in a for a in report["alerts"])
@@ -173,9 +178,19 @@ async def test_old_pairs_count_from_the_start_not_before_it(chain, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_tokens_still_in_their_cooldown_are_not_a_backlog(chain):
+    found = datetime.now(timezone.utc).replace(tzinfo=None)
+    chain(stats=({"awaiting": 353, "due": 0}, None, None, {"found_at": found}))
+
+    alerts = (await health.scanner_health())["alerts"]
+
+    assert not any("BACKLOG" in a for a in alerts)
+
+
+@pytest.mark.asyncio
 async def test_test_mode_skips_the_pairs_checks(chain, monkeypatch):
     monkeypatch.setattr(health.SETTINGS, "test_mode", True)
-    chain(stats=({"awaiting": 99}, None, None, None))
+    chain(stats=({"awaiting": 99, "due": 99}, None, None, None))
 
     assert (await health.scanner_health())["alerts"] == []
 
