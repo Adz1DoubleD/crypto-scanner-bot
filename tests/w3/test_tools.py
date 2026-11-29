@@ -1,4 +1,5 @@
 import asyncio
+import time
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -155,8 +156,17 @@ async def test_trade_result_without_a_sale_counts_the_buy_as_spent(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status,marked", [(429, True), (500, False)])
-async def test_a_rate_limited_rpc_is_marked_as_failed(monkeypatch, status, marked):
+@pytest.mark.parametrize(
+    "status,body,wait",
+    [
+        (429, "Too many requests", w3_core.RPC_RETRY_AFTER),
+        (429, "Monthly capacity limit exceeded", w3_core.RPC_LIMIT_WAIT),
+        (500, "", None),
+    ],
+)
+async def test_a_rate_limited_rpc_is_skipped_for_a_while(
+    monkeypatch, status, body, wait
+):
     sessions = []
 
     class FakeProvider:
@@ -189,13 +199,65 @@ async def test_a_rate_limited_rpc_is_marked_as_failed(monkeypatch, status, marke
     def fail():
         raise raised
 
+    async def text():
+        return body
+
     with pytest.raises(RuntimeError):
         await session._raise_for_status(
-            SimpleNamespace(status=status, raise_for_status=fail)
+            SimpleNamespace(status=status, raise_for_status=fail, text=text)
         )
     await session.close()
 
-    assert ("https://rpc.test" in w3_core.rpc_failed) is marked
+    until = w3_core.rpc_failed.get("https://rpc.test")
+    if wait is None:
+        assert until is None
+    else:
+        assert wait - 5 < until - time.time() <= wait
+
+
+@pytest.mark.asyncio
+async def test_a_node_at_its_monthly_limit_is_skipped(monkeypatch, capsys):
+    class FakeProvider:
+        def __init__(self, url, request_kwargs):
+            self.url = url
+
+        async def cache_async_session(self, session):
+            await session.close()
+
+    class Eth:
+        def __init__(self, url):
+            self.url = url
+
+        @property
+        def block_number(self):
+            async def tip():
+                if self.url == "https://first.test":
+                    w3_core.rpc_failed[self.url] = time.time() + w3_core.RPC_LIMIT_WAIT
+                    raise RuntimeError("429")
+                return 1
+
+            return tip()
+
+    conf = {
+        "rpc": {"url": "https://first.test", "name": "First"},
+        "rpc_fallbacks": [{"url": "https://second.test", "name": "Second"}],
+    }
+    monkeypatch.setattr(w3_core, "AsyncHTTPProvider", FakeProvider)
+    monkeypatch.setattr(
+        w3_core, "AsyncWeb3", lambda p: SimpleNamespace(url=p.url, eth=Eth(p.url))
+    )
+    monkeypatch.setattr(w3_core, "NETWORKS", {"Base": conf})
+    monkeypatch.setattr(w3_core, "w3_cache", {})
+    monkeypatch.setattr(w3_core, "rpc_failed", {})
+    monkeypatch.setattr(w3_core, "rpc_working", {})
+
+    w3 = await w3_core.open_w3(conf)
+
+    assert w3.url == "https://second.test"
+    assert "First (Base) hit its monthly limit, skipping it for 6h" in (
+        capsys.readouterr().out
+    )
+    assert w3_core.rpc_failed["https://first.test"] - time.time() > 3600
 
 
 def test_escape_markdown_hides_rpc_keys():

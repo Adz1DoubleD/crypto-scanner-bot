@@ -14,6 +14,7 @@ w3_cache: dict[str, AsyncWeb3] = {}
 rpc_failed: dict[str, float] = {}
 rpc_working: dict[str, tuple[str, float]] = {}
 RPC_RETRY_AFTER = 300
+RPC_LIMIT_WAIT = 6 * 3600
 
 pool_fees: dict[str, int | None] = {}
 aero_pools: dict[str, bool | None] = {}
@@ -71,11 +72,7 @@ async def open_w3(conf: dict) -> AsyncWeb3:
 
     if network_name in rpc_working:
         url, ts = rpc_working[network_name]
-        if (
-            now - rpc_failed.get(url, 0) >= RPC_RETRY_AFTER
-            and now - ts < 300
-            and url in w3_cache
-        ):
+        if now >= rpc_failed.get(url, 0) and now - ts < 300 and url in w3_cache:
             return w3_cache[url]
 
     rpcs = [conf["rpc"]] + conf.get("rpc_fallbacks", [])
@@ -84,14 +81,20 @@ async def open_w3(conf: dict) -> AsyncWeb3:
         url = rpc["url"]
         name = rpc["name"]
 
-        if time.time() - rpc_failed.get(url, 0) < RPC_RETRY_AFTER:
+        if time.time() < rpc_failed.get(url, 0):
             continue
 
         if url not in w3_cache:
 
             async def check(response: ClientResponse, url: str = url) -> None:
                 if response.status == 429:
-                    rpc_failed[url] = time.time()
+                    body = (await response.text()).lower()
+                    wait = (
+                        RPC_LIMIT_WAIT
+                        if "monthly" in body or "capacity" in body
+                        else RPC_RETRY_AFTER
+                    )
+                    rpc_failed[url] = time.time() + wait
                 response.raise_for_status()
 
             provider = AsyncHTTPProvider(url, request_kwargs={"timeout": 10})
@@ -106,8 +109,17 @@ async def open_w3(conf: dict) -> AsyncWeb3:
             rpc_working[network_name] = (url, time.time())
             return w3_cache[url]
         except Exception:
-            print(f"⚠️ [RPC] {name} ({network_name}) failed, marking as unavailable")
-            rpc_failed[url] = time.time()
+            if rpc_failed.get(url, 0) - time.time() > RPC_RETRY_AFTER:
+                print(
+                    f"⚠️ [RPC] {name} ({network_name}) hit its monthly limit, "
+                    f"skipping it for {RPC_LIMIT_WAIT // 3600}h"
+                )
+            else:
+                print(
+                    f"⚠️ [RPC] {name} ({network_name}) failed, "
+                    f"trying it again in {RPC_RETRY_AFTER // 60} min"
+                )
+                rpc_failed[url] = time.time() + RPC_RETRY_AFTER
             continue
 
     raise Exception("❌ All RPC endpoints failed")
