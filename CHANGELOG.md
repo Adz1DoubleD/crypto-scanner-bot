@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.2](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.9.1...v1.9.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* skip a node at its monthly limit for 24h ([#92](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/92)) ([2d0c471](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/2d0c4716e80e390ef26d85efa0292d1051d7b375))
+
 ## [1.9.1](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.9.0...v1.9.1) (2026-11-29)
 
 
