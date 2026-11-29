@@ -24,4 +24,12 @@ PAIR_RETRY_ALWAYS = [s for s, (_, retry) in PAIR_STATUSES.items() if retry == "a
 PAIR_RETRY_LIMITED = [
     s for s, (_, retry) in PAIR_STATUSES.items() if retry == "limited"
 ]
+STATUS_LABELS = {
+    "pending": "Pending",
+    "awaiting": "Awaiting",
+    "watched": "Would buy",
+    "monitoring": "Bought",
+    "completed": "Completed",
+    **PAIR_LABELS,
+}
 STATS_PERIODS = {1: "24h", 7: "7 Days", 30: "30 Days", 0: "All Time"}

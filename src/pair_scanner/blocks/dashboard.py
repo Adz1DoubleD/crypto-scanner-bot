@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LoginUrl, Update
 from telegram.ext import ContextTypes
 
 from .. import jobs
@@ -297,20 +297,7 @@ async def _block(
         or any(stats["monitors"][monitor][k] for k in ("found", "bought", "closed"))
     ]
     if len(shown) == 2:
-        a, b = shown[0][1], shown[1][1]
-        total = {k: a[k] + b[k] for k in a}
-        total["avg_pnl"] = (
-            (a["avg_pnl"] * a["closed"] + b["avg_pnl"] * b["closed"]) / total["closed"]
-            if total["closed"]
-            else 0.0
-        )
-        total["would_avg"] = (
-            (a["would_avg"] * a["would_closed"] + b["would_avg"] * b["would_closed"])
-            / total["would_closed"]
-            if total["would_closed"]
-            else 0.0
-        )
-        shown.append(("📊 *Total*", total))
+        shown.append(("📊 *Total*", stats["combined"]))
 
     if brief and shown:
         shown = [("🤖 *Token Scanner*", shown[-1][1])]
@@ -420,6 +407,15 @@ async def _block(
     keyboard.append(
         [InlineKeyboardButton("💼 Sell All", callback_data="scanner:sell_all_confirm")]
     )
+    if SETTINGS.website_url:
+        keyboard.append(
+            [
+                InlineKeyboardButton(
+                    "🌐 Open Website",
+                    login_url=LoginUrl(f"{SETTINGS.website_url.rstrip('/')}/login"),
+                )
+            ]
+        )
     keyboard.append([InlineKeyboardButton("❌ Close", callback_data="cancel")])
 
     return {

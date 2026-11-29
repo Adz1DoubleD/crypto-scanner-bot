@@ -25,6 +25,7 @@ ENV_VARS = {
     "mode": "MODE",
     "test_mode": "TEST_MODE",
     "db_dashboard_url": "DB_DASHBOARD_URL",
+    "website_url": "WEBSITE_URL",
 }
 
 
@@ -48,6 +49,7 @@ SETTINGS = Settings(
     test_mode=False,
     env_prefix="",
     db_dashboard_url=None,
+    website_url=None,
 )
 
 MODE_OFF, MODE_WATCH, MODE_LIVE = 0, 1, 2

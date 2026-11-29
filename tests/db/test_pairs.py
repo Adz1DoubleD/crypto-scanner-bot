@@ -390,3 +390,94 @@ async def test_pairs_for_audit_say_if_the_name_was_seen_in_the_last_day(
     for call in cur.execute.call_args_list:
         assert "AS repeat_name" in call.args[0]
         assert "INTERVAL 1 DAY" in call.args[0]
+
+
+@pytest.mark.asyncio
+async def test_positions_list_filters_by_status_and_days(make_cursor, patch_session):
+    cur = patch_session(pairs, make_cursor(fetchall=[[{"id": 1}]]))
+
+    assert await pairs.positions_list(("completed", "paper-closed"), days=7) == [
+        {"id": 1}
+    ]
+
+    sql, args = cur.execute.call_args.args
+    assert "IN (%s,%s)" in sql
+    assert "INTERVAL %s DAY" in sql
+    assert args == ("completed", "paper-closed", 7, 500)
+
+
+@pytest.mark.asyncio
+async def test_positions_list_for_all_time_has_no_window(make_cursor, patch_session):
+    cur = patch_session(pairs, make_cursor())
+
+    assert await pairs.positions_list(("monitoring",)) == []
+
+    sql, args = cur.execute.call_args.args
+    assert "INTERVAL" not in sql
+    assert args == ("monitoring", 500)
+
+
+@pytest.mark.asyncio
+async def test_pairs_list_filters(make_cursor, patch_session):
+    cur = patch_session(pairs, make_cursor())
+
+    await pairs.pairs_list(("pending", "awaiting"), "v4", limit=5)
+    sql, args = cur.execute.call_args.args
+    assert "status IN (%s,%s) AND source = %s" in sql
+    assert args == ("pending", "awaiting", "v4", 5)
+
+    await pairs.pairs_list()
+    sql, args = cur.execute.call_args.args
+    assert "WHERE" not in sql
+    assert args == (200,)
+
+
+@pytest.mark.asyncio
+async def test_stats_add_both_monitors_together(make_cursor, patch_session):
+    sales = {
+        "bought": 2,
+        "eth_pnl": 0.001,
+        "eth_counted": 2,
+        "would_closed": 0,
+        "would_avg": 0,
+        "would_wins": 0,
+    }
+    patch_session(
+        pairs,
+        make_cursor(
+            fetchall=[
+                [],
+                [
+                    {"monitor": "pairs", "found": 4, "rejected": 1, "watched": 0},
+                    {"monitor": "strategy", "found": 2, "rejected": 2, "watched": 1},
+                ],
+                [
+                    {
+                        "monitor": "pairs",
+                        "closed": 3,
+                        "avg_pnl": 10,
+                        "wins": 2,
+                        **sales,
+                    },
+                    {
+                        "monitor": "strategy",
+                        "closed": 1,
+                        "avg_pnl": -30,
+                        "wins": 0,
+                        **sales,
+                    },
+                ],
+            ],
+            fetchone=[{"active": 0}],
+        ),
+    )
+
+    stats, *_ = await pairs.pairs_get_stats(days=7)
+
+    combined = stats["combined"]
+    assert combined["found"] == 6
+    assert combined["closed"] == 4
+    assert combined["wins"] == 2
+    assert combined["avg_pnl"] == 0.0
+    assert combined["eth_pnl"] == pytest.approx(0.002)
+    assert combined["would_avg"] == 0.0
