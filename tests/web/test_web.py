@@ -10,10 +10,10 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-import crypto_token_scanner.web.views as views
-from crypto_token_scanner import add_web_routes, jobs
-from crypto_token_scanner.settings import SETTINGS
-from crypto_token_scanner.web.charts import bars, chart
+import crypto_scanner.web.views as views
+from crypto_scanner import add_web_routes, jobs
+from crypto_scanner.settings import SETTINGS
+from crypto_scanner.web.charts import bars, chart
 
 TOKEN = "123456:test-token"
 OWNER = 9999
@@ -131,9 +131,9 @@ async def signed_in(client, user_id=OWNER):
         "/scanner/login", params=login_query(user_id), allow_redirects=False
     )
     assert r.status == 302
-    cookie = r.cookies["token_scanner_session"]
+    cookie = r.cookies["crypto_scanner_session"]
     client.session.cookie_jar.clear()
-    return {"Cookie": f"token_scanner_session={cookie.value}"}
+    return {"Cookie": f"crypto_scanner_session={cookie.value}"}
 
 
 async def test_pages_need_a_login(client):

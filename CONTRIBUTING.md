@@ -24,7 +24,7 @@ Tests mock the database, the chain and Telegram, so they need no `.env`, network
 
 ## Where things go
 
-The package lives in `src/crypto_token_scanner/`, and the tests run against the installed copy, so install it with `pip install -e ".[dev]"` first.
+The package lives in `src/crypto_scanner/`, and the tests run against the installed copy, so install it with `pip install -e ".[dev]"` first.
 
 - `__init__.py`: the public API (`__all__`) and starting the bot.
 - `buttons.py` and `text_input.py`: routing button presses and typed replies.
@@ -62,6 +62,6 @@ Releases are prepared by [release-please](https://github.com/googleapis/release-
 
 1. Every merge to `main` updates a "chore(main): release X.Y.Z" pull request. It works out the next version from the commit types since the last release, bumps `version` in `pyproject.toml` and writes `CHANGELOG.md`.
 2. When it's time to release, the maintainer merges that pull request once CI passes. release-please opens it as the repo's release GitHub App (`RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` secrets), so CI runs on it like any other pull request.
-3. The merge tags `vX.Y.Z` and creates the GitHub release. The tag then runs the tests, builds, and waits for the maintainer to approve the `pypi` deployment before uploading to [PyPI](https://pypi.org/project/crypto-token-scanner/).
+3. The merge tags `vX.Y.Z` and creates the GitHub release. The tag then runs the tests, builds, and waits for the maintainer to approve the `pypi` deployment before uploading to [PyPI](https://pypi.org/project/crypto-scanner-bot/).
 
 A version number can only be published once. Hosts pin a version, so nothing reaches a live bot until a host moves to the new release.

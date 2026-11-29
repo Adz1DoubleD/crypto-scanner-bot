@@ -109,6 +109,6 @@ async def init_scanner_db() -> None:
         )
         counts = await cur.fetchone()
     print(
-        f"✅ Token scanner database ready: {counts['pairs']} tokens, "
+        f"✅ Crypto scanner database ready: {counts['pairs']} tokens, "
         f"{counts['positions']} positions, {len(OPTIONS)} settings"
     )

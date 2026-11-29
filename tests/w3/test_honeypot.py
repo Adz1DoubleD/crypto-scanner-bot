@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 import httpx
 import pytest
 
-import crypto_token_scanner.w3.audit as audit
+import crypto_scanner.w3.audit as audit
 
 
 def client_returning(response=None, error=None):

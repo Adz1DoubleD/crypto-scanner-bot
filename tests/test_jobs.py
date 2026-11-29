@@ -3,8 +3,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import crypto_token_scanner.jobs as jobs
-from crypto_token_scanner.settings import OPTIONS
+import crypto_scanner.jobs as jobs
+from crypto_scanner.settings import OPTIONS
 
 
 def ctx(name, jq=None):
@@ -298,7 +298,7 @@ def test_job_status_when_switched_off(jq):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("url", [None, "https://dash.example/db"])
 async def test_a_database_alert_links_to_the_dashboard_when_set(monkeypatch, url):
-    from crypto_token_scanner.settings import SETTINGS
+    from crypto_scanner.settings import SETTINGS
 
     monkeypatch.setattr(SETTINGS, "db_dashboard_url", url)
     monkeypatch.setattr(

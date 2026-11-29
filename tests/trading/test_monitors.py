@@ -6,8 +6,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-import crypto_token_scanner.trading.monitors as auto
-import crypto_token_scanner.trading.strategy as strategy
+import crypto_scanner.trading.monitors as auto
+import crypto_scanner.trading.strategy as strategy
 from conftest import freeze_datetime, make_ctx, utc
 
 

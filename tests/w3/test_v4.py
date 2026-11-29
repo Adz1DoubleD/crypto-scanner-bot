@@ -5,10 +5,10 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from web3.exceptions import ContractLogicError
 
-import crypto_token_scanner.w3.audit as audit
-import crypto_token_scanner.w3.trade as trade
-import crypto_token_scanner.w3.v4 as v4
-from crypto_token_scanner.settings import OPTIONS
+import crypto_scanner.w3.audit as audit
+import crypto_scanner.w3.trade as trade
+import crypto_scanner.w3.v4 as v4
+from crypto_scanner.settings import OPTIONS
 
 TOKEN = "0x" + "ab" * 20
 WETH = "0x4200000000000000000000000000000000000006"

@@ -8,10 +8,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import crypto_token_scanner
-import crypto_token_scanner.blocks.settings as settings_screen
-import crypto_token_scanner.buttons as buttons
-from crypto_token_scanner.settings import OPTIONS, SETTINGS
+import crypto_scanner
+import crypto_scanner.blocks.settings as settings_screen
+import crypto_scanner.buttons as buttons
+from crypto_scanner.settings import OPTIONS, SETTINGS
 
 OWNER = 1
 STRANGER = 9
@@ -64,7 +64,7 @@ def saved(monkeypatch):
 async def test_strangers_are_turned_away(data, saved):
     update, context = press(data, user=STRANGER)
 
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
 
     update.callback_query.answer.assert_awaited_once_with(
         "This bot only answers its owner.", show_alert=True
@@ -77,7 +77,7 @@ async def test_strangers_are_turned_away(data, saved):
 async def test_close_deletes_the_message():
     update, context = press("cancel")
 
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
 
     update.callback_query.message.delete.assert_awaited_once()
 
@@ -88,7 +88,7 @@ async def test_export_sends_a_csv(monkeypatch):
     monkeypatch.setattr(buttons, "pairs_get_by_status", AsyncMock(return_value=rows))
     update, context = press("scanner:export:positions")
 
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
 
     sent = context.bot.send_document.await_args.kwargs
     assert sent["filename"].startswith("positions_")
@@ -102,7 +102,7 @@ async def test_export_refuses_other_tables(monkeypatch):
     monkeypatch.setattr(buttons, "pairs_get_by_status", AsyncMock())
     update, context = press("scanner:export:scanner_settings")
 
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
 
     buttons.pairs_get_by_status.assert_not_awaited()
 
@@ -117,7 +117,7 @@ async def type_value(text, user_data):
         user_data=user_data,
         bot=SimpleNamespace(edit_message_text=AsyncMock(), send_message=AsyncMock()),
     )
-    await crypto_token_scanner.handle_text_input(update, context)
+    await crypto_scanner.handle_text_input(update, context)
     return context.bot.edit_message_text.await_args.kwargs
 
 
@@ -125,7 +125,7 @@ async def type_value(text, user_data):
 async def test_editing_a_number(saved):
     user_data = {}
     update, context = press("scanner:settings:e:max_positions", user_data=user_data)
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
     assert user_data["state"] == "scanner:settings:max_positions"
 
     shown = await type_value("4", user_data)
@@ -189,12 +189,12 @@ async def test_text_without_a_settings_prompt_is_ignored(saved):
         effective_user=SimpleNamespace(id=OWNER),
         effective_chat=SimpleNamespace(id=OWNER),
     )
-    await crypto_token_scanner.handle_text_input(shown, SimpleNamespace(user_data={}))
+    await crypto_scanner.handle_text_input(shown, SimpleNamespace(user_data={}))
     assert saved == []
 
 
 def test_every_button_except_close_and_blank_starts_with_scanner():
-    root = Path(crypto_token_scanner.__file__).parent
+    root = Path(crypto_scanner.__file__).parent
     for path in root.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.keyword) and node.arg == "callback_data":
@@ -222,7 +222,7 @@ async def test_start_needs_its_settings(monkeypatch):
         monkeypatch.delenv(var, raising=False)
 
     with pytest.raises(ValueError) as e:
-        await crypto_token_scanner.start_scanner_bot()
+        await crypto_scanner.start_scanner_bot()
 
     for var in ("BOT_TOKEN", "DB_URL", "WALLET_ADDRESS"):
         assert var in str(e.value)
@@ -231,7 +231,7 @@ async def test_start_needs_its_settings(monkeypatch):
 def test_the_bot_listens_for_its_buttons_close_and_blank():
     import re
 
-    source = Path(crypto_token_scanner.__file__).read_text(encoding="utf-8")
+    source = Path(crypto_scanner.__file__).read_text(encoding="utf-8")
     pattern = re.search(r'pattern=r"(.+?)"', source).group(1)
     for data in ("scanner:dashboard", "cancel", "ignore"):
         assert re.match(pattern, data)
@@ -277,7 +277,7 @@ STATS["combined"] = dict(STATS["monitors"]["pairs"])
 
 @pytest.mark.asyncio
 async def test_dashboard_shows_each_monitor_with_its_mode(monkeypatch):
-    import crypto_token_scanner.blocks.dashboard as dashboard
+    import crypto_scanner.blocks.dashboard as dashboard
 
     OPTIONS.update(pairs_mode=1, strategy_mode=0)
     monkeypatch.setattr(
@@ -293,7 +293,7 @@ async def test_dashboard_shows_each_monitor_with_its_mode(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_dashboard_links_to_settings_and_back(monkeypatch):
-    import crypto_token_scanner.blocks.dashboard as dashboard
+    import crypto_scanner.blocks.dashboard as dashboard
 
     monkeypatch.setattr(
         dashboard,
@@ -301,12 +301,12 @@ async def test_dashboard_links_to_settings_and_back(monkeypatch):
         AsyncMock(return_value=(STATS, None, None, None)),
     )
     update, context = press("scanner:dashboard")
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
     dashboard = update.callback_query.edit_message_text.await_args.kwargs
     assert "scanner:settings" in callbacks(dashboard["reply_markup"])
 
     update, context = press("scanner:settings")
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
     menu = update.callback_query.edit_message_text.await_args.kwargs
     assert callbacks(menu["reply_markup"])[-1] == "scanner:dashboard"
 
@@ -316,7 +316,7 @@ async def test_dashboard_links_to_settings_and_back(monkeypatch):
     "what,clear_fn", [("archive", "clear_archive"), ("pairs", "pairs_reset_db")]
 )
 async def test_clearing_asks_first_then_clears(monkeypatch, what, clear_fn):
-    import crypto_token_scanner.blocks.dashboard as dashboard
+    import crypto_scanner.blocks.dashboard as dashboard
 
     cleared = AsyncMock()
     other = AsyncMock()
@@ -333,7 +333,7 @@ async def test_clearing_asks_first_then_clears(monkeypatch, what, clear_fn):
     )
 
     update, context = press(f"scanner:wipe:{what}")
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
     asked = update.callback_query.edit_message_text.await_args
     assert asked.args[0].startswith("⚠️")
     assert callbacks(asked.kwargs["reply_markup"]) == [
@@ -343,31 +343,29 @@ async def test_clearing_asks_first_then_clears(monkeypatch, what, clear_fn):
     cleared.assert_not_awaited()
 
     update, context = press(f"scanner:wiped:{what}")
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
     cleared.assert_awaited_once()
     other.assert_not_awaited()
 
 
 @pytest.fixture
 def start_env(monkeypatch, jq):
-    monkeypatch.setattr(
-        crypto_token_scanner, "init_scanner_db", AsyncMock(return_value={})
-    )
-    monkeypatch.setattr(crypto_token_scanner, "refresh_networks", lambda: None)
-    monkeypatch.setattr(crypto_token_scanner, "close_db", AsyncMock())
-    monkeypatch.setattr(crypto_token_scanner, "close_w3", AsyncMock())
+    monkeypatch.setattr(crypto_scanner, "init_scanner_db", AsyncMock(return_value={}))
+    monkeypatch.setattr(crypto_scanner, "refresh_networks", lambda: None)
+    monkeypatch.setattr(crypto_scanner, "close_db", AsyncMock())
+    monkeypatch.setattr(crypto_scanner, "close_w3", AsyncMock())
     monkeypatch.setattr(SETTINGS, "db_url", "mysql://u:p@h/db")
     monkeypatch.setattr(SETTINGS, "token", None)
     monkeypatch.delenv("BOT_TOKEN", raising=False)
     monkeypatch.delenv("SCANNER_BOT_TOKEN", raising=False)
     built = []
     monkeypatch.setattr(
-        crypto_token_scanner.Application, "builder", lambda: built.append(1) or None
+        crypto_scanner.Application, "builder", lambda: built.append(1) or None
     )
     host = SimpleNamespace(job_queue=jq, bot_data={"host": True})
     yield SimpleNamespace(host=host, jq=jq, built=built)
-    crypto_token_scanner.jobs.application = None
-    crypto_token_scanner.jobs.shares_host = False
+    crypto_scanner.jobs.application = None
+    crypto_scanner.jobs.shares_host = False
 
 
 @pytest.mark.asyncio
@@ -375,22 +373,22 @@ async def test_inside_a_host_without_a_token_it_uses_the_hosts_bot(start_env):
     OPTIONS.update(pairs_mode=0, strategy_mode=1)
     host_jobs_before = start_env.jq.add_existing("Agenda Message")
 
-    app = await crypto_token_scanner.start_scanner_bot(share_with=start_env.host)
+    app = await crypto_scanner.start_scanner_bot(share_with=start_env.host)
 
     assert app is start_env.host
     assert start_env.built == []
-    assert crypto_token_scanner.jobs.application is start_env.host
+    assert crypto_scanner.jobs.application is start_env.host
     assert {c.name for c in start_env.jq.calls} == {
         "Scanner Health",
         "Sell Monitor",
         "Strategy Monitor",
     }
 
-    await crypto_token_scanner.stop_scanner_bot()
+    await crypto_scanner.stop_scanner_bot()
 
     assert start_env.jq.get_jobs_by_name("Scanner Health") == []
     assert not host_jobs_before.removed
-    assert crypto_token_scanner.jobs.application is None
+    assert crypto_scanner.jobs.application is None
 
 
 @pytest.mark.asyncio
@@ -399,13 +397,13 @@ async def test_inside_a_host_it_reads_scanner_names(start_env, monkeypatch):
     monkeypatch.delenv("SCANNER_WALLET_ADDRESS", raising=False)
 
     with pytest.raises(ValueError, match="SCANNER_WALLET_ADDRESS"):
-        await crypto_token_scanner.start_scanner_bot(share_with=start_env.host)
+        await crypto_scanner.start_scanner_bot(share_with=start_env.host)
 
 
 @pytest.mark.asyncio
 async def test_on_its_own_it_still_needs_a_token(start_env):
     with pytest.raises(ValueError, match="BOT_TOKEN"):
-        await crypto_token_scanner.start_scanner_bot()
+        await crypto_scanner.start_scanner_bot()
 
 
 @pytest.mark.asyncio
@@ -419,7 +417,7 @@ async def test_on_its_own_it_still_needs_a_token(start_env):
 async def test_the_health_button_shows_the_scanners_own_health(
     monkeypatch, alerts, header
 ):
-    import crypto_token_scanner.blocks.dashboard as dashboard
+    import crypto_scanner.blocks.dashboard as dashboard
 
     monkeypatch.setattr(
         dashboard,
@@ -428,7 +426,7 @@ async def test_the_health_button_shows_the_scanners_own_health(
     )
     update, context = press("scanner:health")
 
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
 
     shown = update.callback_query.edit_message_text.await_args
     assert shown.args[0].startswith(header)
@@ -443,7 +441,7 @@ async def test_the_health_button_shows_the_scanners_own_health(
 
 @pytest.mark.asyncio
 async def test_start_opens_the_dashboard(monkeypatch):
-    import crypto_token_scanner.blocks.dashboard as dashboard
+    import crypto_scanner.blocks.dashboard as dashboard
 
     OPTIONS.update(pairs_mode=2, strategy_mode=1)
     monkeypatch.setattr(
@@ -457,7 +455,7 @@ async def test_start_opens_the_dashboard(monkeypatch):
         message=SimpleNamespace(reply_text=reply),
     )
 
-    await crypto_token_scanner._command_start(update, SimpleNamespace(user_data={}))
+    await crypto_scanner._command_start(update, SimpleNamespace(user_data={}))
 
     args = reply.await_args
     assert "🆕 New Tokens: 💰 Live\n🧭 Strategy: 👀 Watch" in args.args[0]
@@ -490,7 +488,7 @@ async def test_balances_lead_back_to_the_dashboard(monkeypatch):
     )
     update, context = press("scanner:balances")
 
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
 
     markup = update.callback_query.edit_message_text.await_args.kwargs["reply_markup"]
     assert callbacks(markup) == ["scanner:balances", "scanner:dashboard", "cancel"]
@@ -502,7 +500,7 @@ async def test_each_monitor_offers_all_three_modes(monitor):
     OPTIONS.update(pairs_mode=1, strategy_mode=1)
     update, context = press(f"scanner:settings:m:{monitor}")
 
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
 
     args = update.callback_query.edit_message_text.await_args
     buttons = [b for row in args.kwargs["reply_markup"].inline_keyboard for b in row]
@@ -515,7 +513,7 @@ async def test_the_monitors_screen_shows_a_mode_per_monitor():
     OPTIONS.update(pairs_mode=2, strategy_mode=0)
     update, context = press("scanner:settings:g:monitors")
 
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
 
     rows = update.callback_query.edit_message_text.await_args.kwargs[
         "reply_markup"
@@ -531,21 +529,21 @@ async def test_going_live_asks_first_and_needs_a_key(monkeypatch, saved):
     OPTIONS.update(pairs_mode=1, strategy_mode=1)
     update, context = press("scanner:settings:set:strategy:2")
 
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
 
     args = update.callback_query.edit_message_text.await_args
     assert "Switch the 🧭 Strategy Monitor to 💰 Live?" in args.args[0]
     assert saved == []
 
     update, context = press("scanner:settings:on:strategy")
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
     assert saved == [("strategy_mode", 2)]
     assert OPTIONS["pairs_mode"] == 1
 
     monkeypatch.setattr(SETTINGS, "private_key", None)
     for data in ("scanner:settings:set:pairs:2", "scanner:settings:on:pairs"):
         update, context = press(data)
-        await crypto_token_scanner.handle_button(update, context)
+        await crypto_scanner.handle_button(update, context)
         assert update.callback_query.answer.await_args.kwargs["show_alert"] is True
     assert saved == [("strategy_mode", 2)]
 
@@ -571,7 +569,7 @@ async def test_changing_a_mode_reminds_you_about_open_positions(
     )
     update, context = press(f"scanner:settings:set:pairs:{target}")
 
-    await crypto_token_scanner.handle_button(update, context)
+    await crypto_scanner.handle_button(update, context)
 
     assert saved == [("pairs_mode", target)]
     text = update.callback_query.edit_message_text.await_args.args[0]
@@ -586,31 +584,31 @@ async def test_changing_a_mode_reminds_you_about_open_positions(
 async def test_a_run_forced_off_starts_no_jobs(start_env, capsys, option):
     OPTIONS.update(pairs_mode=2, strategy_mode=2)
 
-    await crypto_token_scanner.start_scanner_bot(share_with=start_env.host, **option)
+    await crypto_scanner.start_scanner_bot(share_with=start_env.host, **option)
 
     assert start_env.jq.calls == []
     assert capsys.readouterr().out.splitlines() == [
-        "🚀 Token scanner running on the host's bot "
+        "🚀 Crypto scanner running on the host's bot "
         "(New Tokens ⏸️ Off, Strategy ⏸️ Off, for this run)"
     ]
-    await crypto_token_scanner.stop_scanner_bot()
+    await crypto_scanner.stop_scanner_bot()
 
 
 @pytest.mark.asyncio
 async def test_startup_says_which_bot_and_mode(start_env, capsys):
     OPTIONS.update(pairs_mode=0, strategy_mode=1)
 
-    await crypto_token_scanner.start_scanner_bot(share_with=start_env.host)
+    await crypto_scanner.start_scanner_bot(share_with=start_env.host)
 
     assert capsys.readouterr().out.splitlines() == [
-        "🚀 Token scanner running on the host's bot (New Tokens ⏸️ Off, Strategy 👀 Watch)"
+        "🚀 Crypto scanner running on the host's bot (New Tokens ⏸️ Off, Strategy 👀 Watch)"
     ]
-    await crypto_token_scanner.stop_scanner_bot()
+    await crypto_scanner.stop_scanner_bot()
 
 
 @pytest.mark.asyncio
 async def test_dashboard_adds_a_total_when_both_monitors_show(monkeypatch):
-    import crypto_token_scanner.blocks.dashboard as dashboard
+    import crypto_scanner.blocks.dashboard as dashboard
 
     OPTIONS.update(pairs_mode=2, strategy_mode=1)
     one = {**STATS["monitors"]["pairs"], "bought": 2, "closed": 2, "avg_pnl": 10.0}
@@ -633,7 +631,7 @@ async def test_dashboard_adds_a_total_when_both_monitors_show(monkeypatch):
     )
 
     brief_text = (await dashboard.handle_block(None, brief=True))["text"]
-    assert brief_text.startswith("🤖 *Token Scanner*\n")
+    assert brief_text.startswith("🤖 *Crypto Scanner*\n")
     assert "Total" not in brief_text
     assert "Found: 6" in brief_text
     assert "Bought: 4" in brief_text
@@ -649,7 +647,7 @@ async def test_dashboard_adds_a_total_when_both_monitors_show(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_dashboard_shows_how_watch_picks_would_have_done(monkeypatch):
-    import crypto_token_scanner.blocks.dashboard as dashboard
+    import crypto_scanner.blocks.dashboard as dashboard
 
     OPTIONS.update(pairs_mode=1, strategy_mode=0)
     pairs = {
@@ -673,7 +671,7 @@ async def test_dashboard_shows_how_watch_picks_would_have_done(monkeypatch):
 
     text = (await dashboard.handle_block(None, brief=True))["text"]
 
-    assert text.startswith("🤖 *Token Scanner*\n")
+    assert text.startswith("🤖 *Crypto Scanner*\n")
     assert "Would have made: `+12.50%` (3/4 up)" in text
 
 
@@ -693,7 +691,7 @@ V4_ROW = {
 
 @pytest.fixture
 def v4_screen(monkeypatch):
-    import crypto_token_scanner.blocks.pairs as pairs_screen
+    import crypto_scanner.blocks.pairs as pairs_screen
 
     audit = AsyncMock(return_value="bought")
     monkeypatch.setattr(pairs_screen, "pairs_get_by_id", AsyncMock(return_value=V4_ROW))
@@ -730,7 +728,7 @@ async def test_a_v4_pool_can_never_be_bought_or_previewed(v4_screen, data):
 
 @pytest.mark.asyncio
 async def test_dashboard_links_to_the_website_when_it_has_one(monkeypatch):
-    import crypto_token_scanner.blocks.dashboard as dashboard
+    import crypto_scanner.blocks.dashboard as dashboard
 
     monkeypatch.setattr(
         dashboard,

@@ -1,4 +1,4 @@
-"""Run the scanner on its own with `python -m crypto_token_scanner`."""
+"""Run the scanner on its own with `python -m crypto_scanner`."""
 
 import asyncio
 import os
@@ -7,7 +7,7 @@ import sentry_sdk
 from aiohttp import web
 from dotenv import find_dotenv, load_dotenv
 
-from crypto_token_scanner import add_web_routes, start_scanner_bot, stop_scanner_bot
+from crypto_scanner import add_web_routes, start_scanner_bot, stop_scanner_bot
 
 
 async def main() -> None:

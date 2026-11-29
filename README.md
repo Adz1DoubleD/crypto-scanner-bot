@@ -1,6 +1,6 @@
-# crypto-token-scanner
+# crypto-scanner-bot
 
-A self-hosted Telegram bot (shown as 🤖 Token Scanner) that watches decentralised exchanges on Base for new tokens, audits them, and can buy and sell them from **your own wallet**. It runs on its own, or inside another python-telegram-bot application.
+A self-hosted Telegram bot (🤖 Crypto Scanner) that watches decentralised exchanges on Base for new tokens, audits them, and can buy and sell them from **your own wallet**. It runs on its own, or inside another python-telegram-bot application.
 
 > **Use at your own risk.** This is not financial advice. Trading new tokens is extremely risky: most fail, many are scams, and you can lose everything you put in. The software comes with no warranty (see [LICENSE](LICENSE)). Only use a separate wallet holding money you can afford to lose. You're responsible for your own trades, and for any tax or legal rules where you live.
 >
@@ -47,8 +47,8 @@ There's no telemetry: nothing is sent to the authors. The bot itself talks to:
 You need Python 3.12+, a MySQL database and a bot token from [@BotFather](https://t.me/BotFather).
 
 ```bash
-pip install crypto-token-scanner
-python -m crypto_token_scanner
+pip install crypto-scanner-bot
+python -m crypto_scanner
 ```
 
 Run it from a folder with a `.env` file holding the settings below. [.env.example](.env.example) is a starting point. To find your Telegram user ID for `OWNER_ID`, message [@userinfobot](https://t.me/userinfobot). Then send `/start` to your bot to open the dashboard.
@@ -79,7 +79,7 @@ Upgrading from 1.0 or 1.1: start 1.2 once first. It converts the old switches to
 ## Use it inside another bot
 
 ```python
-from crypto_token_scanner import start_scanner_bot, stop_scanner_bot
+from crypto_scanner import start_scanner_bot, stop_scanner_bot
 
 await start_scanner_bot(
     share_with=application,
@@ -104,7 +104,7 @@ Inside a host, the bot token is optional. Without it, the scanner uses the host'
 
 The website needs a public address with HTTPS: Telegram's login only works on a real domain, never on `localhost` or a bare IP. Hosts like Heroku give you one.
 
-- **On its own:** set `PORT` and `python -m crypto_token_scanner` serves the website on that port as well as running the bot. Heroku sets `PORT` for you. The site is at `/scanner`, and `/` goes there.
+- **On its own:** set `PORT` and `python -m crypto_scanner` serves the website on that port as well as running the bot. Heroku sets `PORT` for you. The site is at `/scanner`, and `/` goes there.
 - **Inside a host:** call `add_web_routes(app)` on the host's own `aiohttp` app. The site is at `/scanner` on the host's address; pass `prefix=` to move it.
 - **Behind a proxy:** the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its login cookie is only sent over HTTPS. Heroku and most proxies set it.
 

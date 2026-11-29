@@ -1,7 +1,7 @@
 import pytest
 
-import crypto_token_scanner.db as db
-from crypto_token_scanner.settings import OPTION_DEFAULTS, OPTIONS
+import crypto_scanner.db as db
+from crypto_scanner.settings import OPTION_DEFAULTS, OPTIONS
 
 
 def fake_db(make_cursor, tables=(), stored=(), host=None, columns=()):
@@ -56,7 +56,7 @@ async def test_a_new_database_gets_its_tables_and_safe_defaults(
 
     assert cur.tables == {"pairs", "positions", "scanner_settings"}
     assert capsys.readouterr().out.splitlines() == [
-        f"✅ Token scanner database ready: 12 tokens, 3 positions, "
+        f"✅ Crypto scanner database ready: 12 tokens, 3 positions, "
         f"{len(OPTION_DEFAULTS)} settings"
     ]
     assert OPTIONS == OPTION_DEFAULTS

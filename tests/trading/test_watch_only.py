@@ -2,10 +2,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-import crypto_token_scanner.trading.strategy as strategy
-import crypto_token_scanner.w3.audit as audit
-import crypto_token_scanner.w3.trade as trade
-from crypto_token_scanner.settings import OPTIONS, SETTINGS
+import crypto_scanner.trading.strategy as strategy
+import crypto_scanner.w3.audit as audit
+import crypto_scanner.w3.trade as trade
+from crypto_scanner.settings import OPTIONS, SETTINGS
 
 PAIR = {
     "target_address": "0x" + "aa" * 20,
@@ -337,7 +337,7 @@ async def test_an_unchecked_sale_is_retried_not_called_a_honeypot(
 
 
 def test_an_unchecked_sale_is_always_retried():
-    from crypto_token_scanner.constants import PAIR_RETRY_ALWAYS
+    from crypto_scanner.constants import PAIR_RETRY_ALWAYS
 
     assert "sell-unchecked" in PAIR_RETRY_ALWAYS
 
