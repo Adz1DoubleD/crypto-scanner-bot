@@ -159,6 +159,7 @@ async def run_sell_monitor(
             dead_hours = float(s.get("dead_token_hours", 1))
             dead_threshold = float(s.get("dead_token_threshold", 2.0))
             half_at = float(s.get("half_sell_percent", 0) or 0)
+            max_hold = float(s.get("max_hold_hours", 0) or 0)
 
             should_sell = False
             is_rug = False
@@ -245,6 +246,8 @@ async def run_sell_monitor(
                 reason = "break-even"
             elif peak_pnl >= trailing_start and (peak_pnl - pnl) >= trailing_sl:
                 reason = "trailing-stop"
+            elif 0 < max_hold <= age_hours:
+                reason = "max hold"
             should_sell = reason is not None
 
             if is_paper:

@@ -67,6 +67,7 @@ GROUPS = {
             "rug_liq_threshold",
             "dead_token_threshold",
             "dead_token_hours",
+            "max_hold_hours",
         ],
     ),
     "schedule": (
@@ -110,6 +111,7 @@ LABELS = {
     "rug_liq_threshold": ("Rug Liquidity Drop", "%"),
     "dead_token_threshold": ("Dead Token Move", "%"),
     "dead_token_hours": ("Dead Token After", "h"),
+    "max_hold_hours": ("Max Hold", "h"),
     "new_monitor_interval": ("New Monitor", "min"),
     "sell_monitor_interval": ("Sell Monitor", "min"),
     "trending_monitor_interval": ("Trending Monitor", "min"),
@@ -140,6 +142,7 @@ LIMITS = {
     "rug_liq_threshold": (1, 100),
     "dead_token_threshold": (0.1, 10),
     "dead_token_hours": (1, 168),
+    "max_hold_hours": (0, 720),
     "new_monitor_interval": (1, 10080),
     "sell_monitor_interval": (1, 10080),
     "trending_monitor_interval": (1, 10080),
