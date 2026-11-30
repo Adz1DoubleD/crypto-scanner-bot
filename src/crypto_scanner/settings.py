@@ -89,6 +89,7 @@ OPTION_DEFAULTS = {
     "rug_liq_threshold": 30,
     "dead_token_threshold": 2.0,
     "dead_token_hours": 1.0,
+    "max_hold_hours": 24.0,
     "health_check_interval": 60,
     "db_cleanup_mb": 4.0,
     "eth_bal_snapshot": 0.0,

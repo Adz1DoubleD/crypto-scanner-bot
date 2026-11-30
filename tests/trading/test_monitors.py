@@ -645,6 +645,24 @@ async def test_monitor_young_flat_position_is_not_dead(mon):
     mon.completed.assert_not_awaited()
 
 
+@pytest.mark.parametrize(
+    "max_hold, hours, sold",
+    [(24, 25, True), (24, 23, False), (0, 500, False)],
+    ids=["past-max-hold", "under-max-hold", "max-hold-off"],
+)
+@pytest.mark.asyncio
+async def test_monitor_sells_positions_held_too_long(
+    mon, monkeypatch, max_hold, hours, sold
+):
+    monkeypatch.setitem(auto.OPTIONS, "max_hold_hours", max_hold)
+    pos = make_position(tracked_at=utc(2026, 10, 18, 9) - timedelta(hours=hours))
+
+    lines = await run_monitor(mon, pos, price=1.1)
+
+    assert mon.sell.await_count == int(sold)
+    assert any("max hold" in line for line in lines) is sold
+
+
 @pytest.mark.asyncio
 async def test_monitor_hold_updates_position_with_fresh_values(mon):
     await run_monitor(mon, make_position(), price=1.1, liq=9.0)
