@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.1.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v2.0.0...v2.1.0) (2026-11-30)
+
+
+### Features
+
+* sell positions held longer than a max hold time ([#110](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/110)) ([bb99a5a](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/bb99a5a3a60d47d38111e155d1107144c19e394d))
+
+
+### Bug Fixes
+
+* only count tokens past their audit cooldown as a backlog ([#108](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/108)) ([733b62c](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/733b62c91e3b80bb13cebd428155284dc2c44cea))
+
+
+### Dependencies
+
+* **deps-dev:** bump ruff from 0.17.5 to 0.17.6 in the python group ([#73](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/73)) ([543a44d](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/543a44df1c965c510926a350192802618f4b3822))
+
 ## [2.0.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.9.3...v2.0.0) (2026-11-29)
 
 
