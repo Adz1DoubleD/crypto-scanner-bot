@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v2.1.0...v2.1.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **deps:** allow sentry-sdk 3 ([#111](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/111)) ([d9f9bfc](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/d9f9bfc9488476dc29c973ea703cf0ff2d072115))
+
 ## [2.1.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v2.0.0...v2.1.0) (2026-11-30)
 
 
