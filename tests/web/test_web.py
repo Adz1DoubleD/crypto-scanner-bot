@@ -174,6 +174,20 @@ async def test_unknown_pages_are_styled(client):
     assert r.status == 404 and "<h1>Page Not Found</h1>" in await r.text()
 
 
+async def test_the_triangle_turns_yellow_on_a_health_problem(client, monkeypatch):
+    from crypto_scanner import jobs
+
+    headers = await signed_in(client)
+    r = await client.get("/scanner/tokens", headers=headers)
+    text = await r.text()
+    assert "<a class='problems' href='/scanner/health' aria-label='Health'" in text
+    assert "icon warn" not in text
+    monkeypatch.setitem(jobs.REPORTED, "Low ETH", {"since": None, "reminded": False})
+    r = await client.get("/scanner/tokens", headers=headers)
+    text = await r.text()
+    assert "aria-label='Health problems'" in text and "icon warn" in text
+
+
 async def test_overview_shows_stats_and_charts(client):
     headers = await signed_in(client)
     r = await client.get("/scanner/?days=7", headers=headers)

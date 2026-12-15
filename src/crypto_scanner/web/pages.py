@@ -5,6 +5,7 @@ import html
 import re
 
 from ..helpers import EMOJI, TREE
+from ..jobs import REPORTED
 
 PATHS = {
     "logo": "M12 8V4H8 M4 8h16v12H4z M2 14h2 M20 14h2 M9 13v2 M15 13v2",
@@ -149,6 +150,9 @@ header {
 }
 header a { color: var(--text); text-decoration: none; font-weight: 700; font-size: 22px; }
 header a.home { font-size: 15px; font-weight: 600; color: var(--muted); }
+header .icons { display: flex; align-items: center; gap: 14px; }
+header a.problems { color: var(--muted); }
+header a.problems svg.icon { width: 24px; height: 24px; margin: 0; }
 header form { margin: 0; }
 nav {
   display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 4px;
@@ -449,14 +453,22 @@ def page(
         )
         + ""
         "</head><body><div class='top'><header>"
-        f"<a href='{home}'>{icon('logo')}Crypto Scanner</a>"
+        f"<a href='{home}'>{icon('logo')}Crypto Scanner</a><span class='icons'>"
+        + (
+            f"<a class='problems' href='{home}health' "
+            f"aria-label='{'Health problems' if REPORTED else 'Health'}' "
+            f"title='{'Health problems' if REPORTED else 'Health'}'>"
+            f"{icon('alert', 'warn' if REPORTED else '')}</a>"
+            if token
+            else ""
+        )
         + (
             f"<a class='home' href='{html.escape(host[0])}'>{icon('prev')}"
             f"{html.escape(host[1])}</a>"
             if host and token
             else logout
         )
-        + f"</header>{nav}</div><main>{body}</main>{CONFIRM_SCRIPT}"
+        + f"</span></header>{nav}</div><main>{body}</main>{CONFIRM_SCRIPT}"
         + (
             DEVICE_SCRIPT.replace(
                 "<script>",
