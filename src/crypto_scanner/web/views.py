@@ -202,9 +202,10 @@ async def overview(request: web.Request) -> web.Response:
             format_timestamp(last_scan["found_at"])[1] if last_scan else "Never",
         ),
     ] + [
-        (f"Next {name}", "{} ({})".format(*jobs.job_status(name)))
+        (name, f"Next at {when}, in {wait}" if wait else when)
         for name in ("New Token Monitor", "Trending Token Monitor", "Sell Monitor")
-        if name != "Sell Monitor" or stats.get("active_positions")
+        for when, wait in [jobs.job_status(name)]
+        if when != "Off" and (name != "Sell Monitor" or stats.get("active_positions"))
     ]
     tabs = "".join(
         f"<a href='{home}?days={d}'{' class=on' if d == days else ''}>{label}</a>"

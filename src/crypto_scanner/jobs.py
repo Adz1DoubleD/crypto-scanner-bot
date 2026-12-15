@@ -289,23 +289,24 @@ async def stop_jobs() -> None:
 
 
 def job_status(job_name: str) -> tuple[str, str]:
-    """When the job runs next, as ("14:05", "0h 3m"), or why it doesn't."""
+    """When the job runs next, as ("14:05", "3m"), or why it doesn't, as
+    ("Off", "")."""
     next_run = NEXT_RUN.get(job_name)
     if job_name not in TASKS or next_run is None:
         monitor = JOBS.get(job_name, {}).get("monitor")
         if monitor and current_mode(monitor) == MODE_OFF:
-            return "⏸️ Off", "--"
+            return "Off", ""
         if JOBS.get(job_name, {}).get("kind") == "loop" and job_name in TASKS:
-            return "Running", "--"
-        return "Not Scheduled", "--"
+            return "Running", ""
+        return "Not Scheduled", ""
 
     tz = ZoneInfo(SETTINGS.timezone)
     when = next_run.astimezone(tz)
     seconds = (when - datetime.now(tz)).total_seconds()
     if seconds < 0:
-        return when.strftime("%H:%M"), "Soon..."
+        return when.strftime("%H:%M"), "soon"
     hours, minutes = divmod(math.ceil(seconds / 60), 60)
-    return when.strftime("%H:%M"), f"{hours}h {minutes}m"
+    return when.strftime("%H:%M"), f"{hours}h {minutes}m" if hours else f"{minutes}m"
 
 
 def _set_job(

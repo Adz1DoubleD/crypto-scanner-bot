@@ -293,7 +293,7 @@ async def test_start_schedules_only_what_is_switched_on():
         "Sell Monitor",
         "Trending Token Monitor",
     ]
-    assert jobs.job_status("Trending Token Monitor")[1] == "0h 8m"
+    assert jobs.job_status("Trending Token Monitor")[1] == "8m"
 
 
 @pytest.mark.asyncio
@@ -307,7 +307,7 @@ async def test_changing_an_interval_reschedules_its_job():
     )
     await asyncio_tick()
     assert old.cancelled() and jobs.TASKS["New Token Monitor"] is not old
-    assert jobs.job_status("New Token Monitor")[1] == "0h 1m"
+    assert jobs.job_status("New Token Monitor")[1] == "1m"
 
 
 async def asyncio_tick():
@@ -319,8 +319,8 @@ async def asyncio_tick():
 def test_job_status_when_switched_off():
     OPTIONS["new_mode"] = 0
 
-    assert jobs.job_status("New Token Monitor") == ("⏸️ Off", "--")
-    assert jobs.job_status("Scanner Health") == ("Not Scheduled", "--")
+    assert jobs.job_status("New Token Monitor") == ("Off", "")
+    assert jobs.job_status("Scanner Health") == ("Not Scheduled", "")
 
 
 @pytest.mark.asyncio

@@ -239,7 +239,8 @@ async def test_overview_shows_stats_and_charts(client):
     assert "Watch Picks: Would Have Made (%)" in text
     assert text.count("<svg class='chart'") == 3
     assert "class=on>7 Days" in text
-    assert "Next Sell Monitor" in text
+    assert "<td>Sell Monitor</td>" in text and "Next Sell" not in text
+    assert "⏸" not in text and "(--)" not in text
 
 
 async def test_positions_and_watch_picks(client):
