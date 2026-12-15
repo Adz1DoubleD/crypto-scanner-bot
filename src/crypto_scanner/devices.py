@@ -10,8 +10,6 @@ from typing import Any
 
 from aiohttp import web
 
-from ..db.access import access_save
-from ..settings import ACCESS, SETTINGS
 from .core import (
     DEVICE,
     HOME,
@@ -21,7 +19,9 @@ from .core import (
     form,
     signature,
 )
+from .db.access import access_save
 from .pages import heading
+from .settings import ACCESS, SETTINGS
 
 DEVICE_COOKIE = "crypto_scanner_device"
 SYSTEMS = (

@@ -4,8 +4,8 @@ and the scanner's messages shown as headings and lists, or as plain text."""
 import html
 import re
 
-from ..helpers import EMOJI, TREE
-from ..jobs import REPORTED
+from .helpers import EMOJI, TREE
+from .jobs import REPORTED
 
 PATHS = {
     "logo": "M12 8V4H8 M4 8h16v12H4z M2 14h2 M20 14h2 M9 13v2 M15 13v2",

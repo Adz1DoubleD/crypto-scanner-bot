@@ -12,8 +12,8 @@ from aiohttp import web
 from dotenv import find_dotenv, load_dotenv
 
 from crypto_scanner import add_web_routes, start_scanner, stop_scanner
+from crypto_scanner.auth import hash_password
 from crypto_scanner.push import new_key
-from crypto_scanner.web.auth import hash_password
 
 
 async def main() -> None:

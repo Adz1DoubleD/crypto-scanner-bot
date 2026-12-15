@@ -5,15 +5,15 @@ import html
 
 from aiohttp import web
 
-from ..db.alerts import alerts_clear as clear_alerts
-from ..db.alerts import alerts_get
-from ..health import scanner_health
-from ..helpers import format_timestamp
-from ..networks import NETWORKS
-from ..settings import SETTINGS
-from ..w3.tools import wallet_balances
 from .core import HOME, form, respond
+from .db.alerts import alerts_clear as clear_alerts
+from .db.alerts import alerts_get
+from .health import scanner_health
+from .helpers import format_timestamp
+from .networks import NETWORKS
 from .pages import heading, icon, message
+from .settings import SETTINGS
+from .w3.tools import wallet_balances
 
 
 async def health(request: web.Request) -> web.Response:

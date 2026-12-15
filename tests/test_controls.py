@@ -2,11 +2,11 @@ from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from test_web import client, form_token, position, signed_in, site  # noqa: F401
 
-import crypto_scanner.web.controls as controls
-import crypto_scanner.web.views as views
+import crypto_scanner.controls as controls
+import crypto_scanner.views as views
 from crypto_scanner.settings import OPTIONS, SETTINGS
+from test_website import client, form_token, position, signed_in, site  # noqa: F401
 
 WHEN = datetime(2026, 12, 15, 9, tzinfo=timezone.utc)
 

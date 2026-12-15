@@ -6,9 +6,9 @@ import html
 
 from aiohttp import web
 
-from ..push import public_key
-from ..settings import ACCESS, SETTINGS
 from .pages import page
+from .push import public_key
+from .settings import ACCESS, SETTINGS
 
 SESSION_COOKIE = "crypto_scanner_session"
 SESSION_DAYS = 30

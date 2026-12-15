@@ -12,7 +12,6 @@ from collections.abc import Awaitable, Callable
 import sentry_sdk
 from aiohttp import web
 
-from ..settings import ACCESS, SETTINGS
 from . import devices
 from .core import (
     DEVICE,
@@ -23,6 +22,7 @@ from .core import (
     respond,
     signature,
 )
+from .settings import ACCESS, SETTINGS
 
 TRIES = 5
 LOCKED_FOR = 15 * 60

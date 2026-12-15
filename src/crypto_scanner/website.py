@@ -3,8 +3,7 @@ host's login when a host runs it."""
 
 from aiohttp import web
 
-from .. import push
-from . import auth, controls, devices, passkeys, phone, status, views
+from . import auth, controls, devices, passkeys, phone, push, status, views
 from .core import HOME
 
 

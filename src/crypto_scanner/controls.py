@@ -9,18 +9,20 @@ from decimal import Decimal
 
 from aiohttp import web
 
-from .. import jobs
-from ..db.options import option_set
-from ..db.tokens import (
+from . import devices, jobs
+from .core import HOME, ask_button, form, respond
+from .db.options import option_set
+from .db.tokens import (
     clear_archive,
     tokens_get_by_id,
     tokens_get_by_status,
     tokens_mark_completed,
     tokens_reset_db,
 )
-from ..helpers import escape_markdown
-from ..networks import NETWORKS
-from ..settings import (
+from .helpers import escape_markdown
+from .networks import NETWORKS
+from .pages import heading, icon, message
+from .settings import (
     GROUPS,
     LABELS,
     LIMITS,
@@ -37,13 +39,10 @@ from ..settings import (
     current_mode,
     forced_mode,
 )
-from ..trading.monitors import run_sell_all
-from ..w3.audit import audit_pair
-from ..w3.tools import trade_result
-from ..w3.trade import execute_sell
-from . import devices
-from .core import HOME, ask_button, form, respond
-from .pages import heading, icon, message
+from .trading.monitors import run_sell_all
+from .w3.audit import audit_pair
+from .w3.tools import trade_result
+from .w3.trade import execute_sell
 
 GROUP_ICONS = {
     "trading": "coins",

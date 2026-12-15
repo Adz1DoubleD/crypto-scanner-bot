@@ -6,10 +6,10 @@ import json
 
 from aiohttp import web
 
-from ..db.access import access_save
-from ..settings import ACCESS
 from .core import DEVICE, HOME
+from .db.access import access_save
 from .pages import PATHS
+from .settings import ACCESS
 
 SERVICE_WORKER = (
     "self.addEventListener('install',()=>self.skipWaiting());"

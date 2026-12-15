@@ -6,16 +6,16 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-import crypto_scanner.web.auth as auth
-import crypto_scanner.web.controls as controls
-import crypto_scanner.web.devices as devices
-import crypto_scanner.web.passkeys as passkeys
-import crypto_scanner.web.phone as phone
-import crypto_scanner.web.status as status_page
-import crypto_scanner.web.views as views
+import crypto_scanner.auth as auth
+import crypto_scanner.controls as controls
+import crypto_scanner.devices as devices
+import crypto_scanner.passkeys as passkeys
+import crypto_scanner.phone as phone
+import crypto_scanner.status as status_page
+import crypto_scanner.views as views
 from crypto_scanner import add_web_routes
+from crypto_scanner.charts import bars, chart
 from crypto_scanner.settings import ACCESS, SETTINGS
-from crypto_scanner.web.charts import bars, chart
 
 PASSWORD = "right horse battery"
 WHEN = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)

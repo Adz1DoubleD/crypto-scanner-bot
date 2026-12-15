@@ -7,25 +7,24 @@ from typing import Any
 
 from aiohttp import web
 
-from .. import jobs
-from ..constants import PAIR_LABELS, PAIR_STATUS, STATS_PERIODS, STATUS_LABELS
-from ..db.core import get_neighbours
-from ..db.tokens import (
+from . import controls, jobs
+from .charts import bars, chart
+from .constants import PAIR_LABELS, PAIR_STATUS, STATS_PERIODS, STATUS_LABELS
+from .core import HOME, ask_button, form, respond
+from .db.core import get_neighbours
+from .db.tokens import (
     positions_list,
     tokens_get_by_id,
     tokens_get_rejection_counts,
     tokens_get_stats,
     tokens_list,
 )
-from ..helpers import format_timestamp
-from ..networks import NETWORKS
-from ..settings import OPTIONS
-from ..w3.tools import fetch_eth_usd_price
-from . import controls
-from .charts import bars, chart
-from .core import HOME, ask_button, form, respond
+from .helpers import format_timestamp
+from .networks import NETWORKS
 from .pages import heading, icon
+from .settings import OPTIONS
 from .status import balances
+from .w3.tools import fetch_eth_usd_price
 
 SOURCES = {"new": "New", "trending": "Trending", "v4": "New v4"}
 PAIR_FILTERS = {

@@ -21,7 +21,7 @@ from .settings import (
     setup,
 )
 from .w3 import close_w3
-from .web import add_web_routes
+from .website import add_web_routes
 
 try:
     __version__ = version("crypto-scanner-bot")
