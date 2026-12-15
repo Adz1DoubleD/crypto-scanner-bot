@@ -186,6 +186,7 @@ async def audit_pair(
                 buy_amount,
                 entry["pair_address"],
                 monitor="new",
+                buy_tax=(gp_data or {}).get("buy_tax"),
             )
             if not tx_hash:
                 entry["buy_error"] = buy_error

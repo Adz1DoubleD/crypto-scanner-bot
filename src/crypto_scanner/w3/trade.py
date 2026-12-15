@@ -61,13 +61,16 @@ async def execute_buy(
     amount_eth: float,
     pair_addr: str | None = None,
     monitor: str = "new",
+    buy_tax: float | None = None,
 ) -> tuple[str | None, str | None]:
+    """Buy the token with ETH. The least accepted is the quote less slippage and
+    the token's buy tax (a fraction, 0.05 for 5%)."""
     if current_mode(monitor) == MODE_OFF:
         return None, OFF
     if current_mode(monitor) != MODE_LIVE or not SETTINGS.private_key:
         return None, WATCH_ONLY
     private_key = SETTINGS.private_key
-    buffer = float(OPTIONS.get("slippage", 5.0))
+    buffer = float(OPTIONS.get("slippage", 5.0)) + float(buy_tax or 0) * 100
     w3 = await open_w3(conf)
 
     account = w3.eth.account.from_key(private_key)

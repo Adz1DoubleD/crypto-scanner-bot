@@ -173,7 +173,12 @@ async def run_trending_monitor() -> dict[str, Any]:
                 results.append(f"👀 {watched[-1]} · would buy")
                 continue
             tx_hash, buy_error = await execute_buy(
-                conf, token_addr, buy_amount, c["pair_addr"], monitor="trending"
+                conf,
+                token_addr,
+                buy_amount,
+                c["pair_addr"],
+                monitor="trending",
+                buy_tax=(gp_data or {}).get("buy_tax"),
             )
             if not tx_hash:
                 failed.append(f"❌ {symbol} — {escape_markdown(buy_error)}")
