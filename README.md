@@ -107,6 +107,7 @@ The host can also use:
 
 - `add_web_routes(app, prefix="/scanner")` adds the website to the host's `aiohttp` app; pass `prefix=` to move it.
 - `crypto_tile(prefix="/scanner")` returns a tile for the host's home page that opens the scanner: `{"title": "Crypto", "sub": "Scanner and balances", "href": "/scanner/"}`.
+- `await crypto_today()` returns a few lines for the host's daily briefing: the wallet's balance always, and while a monitor is on, the monitors' modes, how many positions are open and the last 24 hours (Live, and Pretend for Watch and v4 Beta). Each line is plain text, or `(text, "warn")` for one that needs a look.
 - `scanner_health()` returns the RPC, wallet and monitor status as text, plus its alerts, so a host can show them in its own health check if it wants. It only reads: it never changes settings or cleans the database.
 - `scanner_modes()` returns each monitor's mode for this run, such as `{"new": "watch", "trending": "off"}`, so a host can tell whether the scanner is doing anything.
 

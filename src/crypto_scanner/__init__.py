@@ -8,6 +8,7 @@ from . import jobs
 from .db import close_db, init_scanner_db
 from .health import scanner_health
 from .networks import refresh_networks
+from .overview import crypto_today
 from .settings import (
     ENV_VARS,
     MODE_LIVE,
@@ -32,6 +33,7 @@ __all__ = [
     "__version__",
     "add_web_routes",
     "crypto_tile",
+    "crypto_today",
     "scanner_health",
     "scanner_modes",
     "start_scanner",

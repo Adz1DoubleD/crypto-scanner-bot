@@ -13,9 +13,57 @@ from .core import HOME, respond
 from .db.tokens import positions_list, tokens_get_stats
 from .helpers import format_timestamp
 from .pages import heading
+from .settings import MODE_NAMES, MODE_OFF, MONITORS, current_mode
 from .status import balances
 from .views import SOURCES
-from .w3.tools import fetch_eth_usd_price
+from .w3.tools import fetch_eth_usd_price, wallet_balances
+
+
+async def crypto_today() -> list[str | tuple[str, str]]:
+    """A short summary for a host's daily briefing, as lines of plain text, or
+    (text, "warn") for one that needs a look: the wallet's balance always, and
+    while a monitor is on, what's open and the last 24 hours."""
+    wallet = await wallet_balances()
+    total, eth_usd, delta = wallet["total"], wallet["eth_usd"], wallet["delta"]
+    lines: list[str | tuple[str, str]] = [
+        f"Wallet {total:.4f} ETH (${total * eth_usd:.2f})"
+        + (f", {delta:+.2f}% in the last 24 hours" if delta is not None else "")
+    ]
+    lines += [
+        (f"Couldn't read the wallet on {name}", "warn")
+        for name, eth in wallet["networks"]
+        if eth is None
+    ]
+    modes = {m: current_mode(m) for m in MONITORS}
+    if all(mode == MODE_OFF for mode in modes.values()):
+        return lines
+    stats, *_ = await tokens_get_stats(days=1)
+    each = stats["monitors"]
+    live = [each[m] for m in MONITORS]
+    pretend = [each[m] for m in (*MONITORS, "v4")]
+    bought, sold = sum(m["bought"] for m in live), sum(m["closed"] for m in live)
+    eth_pnl = sum(m["eth_pnl"] for m in live)
+    closed = sum(m["would_closed"] for m in pretend)
+    lines.append(
+        "Monitors: "
+        + ", ".join(
+            f"{'New' if m == 'new' else 'Trending'} {MODE_NAMES[mode]}"
+            for m, mode in modes.items()
+        )
+        + f" · {stats['active_positions']} open"
+    )
+    if bought or sold:
+        lines.append(
+            f"Live, last 24 hours: {bought} bought, {sold} sold"
+            + (f", P&L {eth_pnl:+.6f} ETH" if sold else "")
+        )
+    if closed:
+        made = sum(m["would_avg"] * m["would_closed"] for m in pretend) / closed
+        lines.append(
+            f"Pretend, last 24 hours: {closed} closed, would have made {made:+.1f}% "
+            "each"
+        )
+    return lines
 
 
 async def overview(request: web.Request) -> web.Response:
