@@ -253,6 +253,10 @@ label input, label select {
 .row.stack { flex-direction: column; align-items: stretch; }
 .row .sub { display: block; color: var(--muted); font-size: 0.85rem; }
 .row form, .row .button { flex: none; }
+label.row { margin: 0; color: var(--text); font-size: inherit; }
+label.row input { display: inline-block; margin: 0; flex: none; }
+label.row.bad input { border-color: var(--bad); }
+form.card > button[type=submit] { margin-top: 12px; }
 .row input { width: 110px; padding: 7px 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; text-align: right; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .actions form, .actions .button { margin: 0; }

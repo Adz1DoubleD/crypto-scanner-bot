@@ -230,26 +230,32 @@ async def settings(request: web.Request) -> web.Response:
             await option_set(name, target)
             jobs.apply_modes()
             raise web.HTTPFound(f"{home}?saved={name}#monitors")
-        elif name in LIMITS:
+        group = str(sent.get("group", ""))
+        if group not in GROUPS:
+            raise web.HTTPBadRequest(text="That isn't a setting.")
+        amounts = {}
+        for name in GROUPS[group][1]:
             low, high = LIMITS[name]
             try:
-                amount = float(value)
+                amount = float(str(sent.get(name, "")).replace(",", "").strip())
             except ValueError:
                 amount = None
             if amount is None or amount < low or (high is not None and amount > high):
-                raise web.HTTPFound(f"{home}settings?bad={name}#{name}")
+                raise web.HTTPFound(f"{home}settings?bad={name}#{group}")
+            amounts[name] = amount
+        for name, amount in amounts.items():
+            if number(amount) == number(OPTIONS.get(name, 0)):
+                continue
             kept = await option_set(name, amount)
             if name.endswith("_interval"):
                 jobs.apply_interval(name, float(kept))
-        else:
-            raise web.HTTPBadRequest(text="That isn't a setting.")
-        raise web.HTTPFound(f"{home}settings?saved={name}#{name}")
+        raise web.HTTPFound(f"{home}settings?saved={group}#{group}")
 
     saved = request.query.get("saved", "")
     bad = request.query.get("bad", "")
     note = ""
-    if saved in LABELS:
-        note = f"{LABELS[saved][0]} saved."
+    if saved in GROUPS:
+        note = f"{GROUPS[saved][0]} saved."
     elif request.query.get("cleared") in CLEARS:
         cleared = CLEARS[request.query["cleared"]][2].removeprefix("Clear ")
         note = f"{cleared.capitalize()} cleared."
@@ -271,31 +277,25 @@ async def settings(request: web.Request) -> web.Response:
             else f"{number(low)}+"
         )
         return (
-            f"<div class='row' id='{name}'><span class='grow'>{label}"
-            f"<span class='sub'>{allowed}{unit if unit in ('', '%') else f' {unit}'}</span></span>"
-            + form(
-                request,
-                "settings",
-                f"<input type='hidden' name='name' value='{name}'>"
-                f"<input name='value' inputmode='decimal' aria-label='{label}' "
-                f"value='{number(OPTIONS.get(name, 0))}'>",
-                "Save",
-            )
-            .replace("<form ", "<form class='actions' ", 1)
-            .replace("<button type='submit'>", "<button type='submit' class='small'>")
-            + "</div>"
+            f"<label class='row{' bad' if name == bad else ''}' id='{name}'>"
+            f"<span class='grow'>{label}"
+            f"<span class='sub'>{allowed}{unit if unit in ('', '%') else f' {unit}'}"
+            "</span></span>"
+            f"<input name='{name}' inputmode='decimal' "
+            f"value='{number(OPTIONS.get(name, 0))}'></label>"
         )
 
     body = heading("settings", "Settings") + (
         f"<div class='card note'>{html.escape(note)}</div>" if note else ""
     )
     for group, (title, names) in GROUPS.items():
-        body += (
-            heading(GROUP_ICONS[group], title, 2)
-            + "<div class='card'>"
-            + "".join(map(row, names))
-            + "</div>"
-        )
+        body += heading(GROUP_ICONS[group], title, 2) + form(
+            request,
+            "settings",
+            f"<input type='hidden' name='group' value='{group}'>"
+            + "".join(map(row, names)),
+            "Save",
+        ).replace("<form ", f"<form class='card' id='{group}' ", 1)
     body += devices.section(request)
     body += (
         heading("overview", "Appearance", 2)

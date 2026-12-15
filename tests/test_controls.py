@@ -98,15 +98,26 @@ async def test_the_v4_monitor_is_only_on_or_off(client, saved):  # noqa: F811
 
 
 async def test_a_number_is_checked_against_its_limits(client, saved):  # noqa: F811
-    bad = await post(client, "settings", {"name": "max_positions", "value": "80"})
-    good = await post(
-        client, "settings", {"name": "new_monitor_interval", "value": "7"}
-    )
+    from crypto_scanner.settings import GROUPS
 
-    assert "Max Positions must be between 1 and 50." in await bad.text()
+    def section(group, **changed):
+        return {
+            "group": group,
+            **{n: str(OPTIONS[n]) for n in GROUPS[group][1]},
+            **changed,
+        }
+
+    bad = await post(client, "settings", section("trading", max_positions="80"))
+    good = await post(client, "settings", section("schedule", new_monitor_interval="7"))
+
+    bad_text = await bad.text()
+    assert "Max Positions must be between 1 and 50." in bad_text
+    assert "<label class='row bad' id='max_positions'>" in bad_text
     assert saved == [("new_monitor_interval", 7.0)]
     controls.jobs.apply_interval.assert_called_once_with("new_monitor_interval", 7.0)
-    assert "New Token Monitor saved." in await good.text()
+    good_text = await good.text()
+    assert "Schedule &amp; Upkeep saved." in good_text
+    assert good_text.count(">Save</button>") == 5
 
 
 async def test_old_alert_switches_are_gone(client, saved):  # noqa: F811
