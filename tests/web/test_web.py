@@ -230,7 +230,13 @@ async def test_overview_shows_stats_and_charts(client):
     r = await client.get("/scanner/?days=7", headers=headers)
     text = await r.text()
     assert r.status == 200
-    assert text.index("Balances</h2>") < text.index("Monitors</h2>")
+    assert (
+        text.index("Balances</h2>")
+        < text.index("Monitors</h2>")
+        < text.index("Activity</h2>")
+        < text.index("Stats</h2>")
+    )
+    assert "<td>Open positions</td>" in text and "Monitoring" not in text
     assert "0.2500 ETH" in text and "$750.00" in text and "Connection error" in text
     assert "+1.50% in the last 24 hours" in text
     assert ">Total</th>" in text
@@ -318,10 +324,48 @@ async def test_health_page(client, monkeypatch):
             }
         ),
     )
+    monkeypatch.setattr(
+        status_page,
+        "alerts_get",
+        AsyncMock(
+            return_value=[
+                {
+                    "sent_at": datetime(2026, 1, 2, 9, 30, tzinfo=timezone.utc),
+                    "text": "⚠️ *Health Problem*\n\n• 🗄️ *Database*: read-only",
+                    "links": [["Open Database Dashboard", "https://db.example/x"]],
+                }
+            ]
+        ),
+    )
     headers = await signed_in(client)
     text = await (await client.get("/scanner/health", headers=headers)).text()
     assert "<b>Base RPC</b>" in text
     assert text.count("class='card text'") == 2
+    assert "<h2 id='alerts'>" in text and "<b>Health Problem</b>" in text
+    assert "href='https://db.example/x'" in text
+    assert "data-confirm='Clear the recent alerts?'" in text
+
+
+async def test_clearing_alerts_empties_the_list(client, monkeypatch):
+    cleared = AsyncMock()
+    monkeypatch.setattr(status_page, "clear_alerts", cleared)
+    monkeypatch.setattr(
+        status_page,
+        "scanner_health",
+        AsyncMock(return_value={"alerts": [], "text": "", "db_problem": False}),
+    )
+    monkeypatch.setattr(status_page, "alerts_get", AsyncMock(return_value=[]))
+    headers = await signed_in(client)
+    token = await form_token(client, headers)
+
+    r = await client.post(
+        "/scanner/alerts/clear", data={"csrf": token}, headers=headers
+    )
+
+    cleared.assert_awaited_once()
+    text = await r.text()
+    assert "Alerts cleared." in text and "No alerts." in text
+    assert (await client.get("/scanner/alerts", headers=headers)).status == 404
 
 
 async def test_logout_needs_the_form_token(client):

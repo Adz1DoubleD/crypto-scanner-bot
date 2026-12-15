@@ -1,4 +1,4 @@
-"""The alerts the monitors and health check send, kept for the website."""
+"""The alerts the scanner sends, kept for the Health page."""
 
 import json
 from typing import Any
@@ -33,3 +33,8 @@ async def alerts_get(limit: int = 50) -> list[dict[str, Any]]:
     for row in rows:
         row["links"] = json.loads(row["links"]) if row["links"] else []
     return rows
+
+
+async def alerts_clear() -> None:
+    async with db_session() as cur:
+        await cur.execute("DELETE FROM scanner_alerts")

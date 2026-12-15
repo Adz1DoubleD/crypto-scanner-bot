@@ -1,14 +1,18 @@
-"""The health check, and the wallet's balances for the Overview."""
+"""The health check with the recent alerts, and the wallet's balances for the
+Overview."""
 
 import html
 
 from aiohttp import web
 
+from ..db.alerts import alerts_clear as clear_alerts
+from ..db.alerts import alerts_get
 from ..health import scanner_health
+from ..helpers import format_timestamp
 from ..networks import NETWORKS
 from ..settings import SETTINGS
 from ..w3.tools import wallet_balances
-from .core import respond
+from .core import HOME, ask_button, respond
 from .pages import heading, icon, message
 
 
@@ -18,7 +22,7 @@ async def health(request: web.Request) -> web.Response:
     alerts = report["alerts"]
     top = (
         "<div class='card alert'><h3>"
-        + icon("alert", "bad")
+        + icon("alert", "warn")
         + "Needs a Look</h3>"
         + message("\n".join(f"• {a}" for a in alerts))
         + "</div>"
@@ -36,12 +40,54 @@ async def health(request: web.Request) -> web.Response:
         f"<div class='card text'>{message(part)}</div>"
         for part in report["text"].split("\n\n")
     )
+    sent = await alerts_get(20)
+    recent = (
+        "".join(
+            "<div class='card'><p class='muted'>"
+            + " · ".join(format_timestamp(row["sent_at"]))
+            + f"</p>{message(row['text'])}"
+            + "".join(
+                f"<a class='button quiet small' href='{html.escape(url)}' "
+                f"rel='noopener noreferrer' target='_blank'>{html.escape(label)}</a>"
+                for label, url in row["links"]
+            )
+            + "</div>"
+            for row in sent
+        )
+        + ask_button(
+            request,
+            "alerts/clear",
+            "Clear Alerts",
+            "Clear the recent alerts?",
+            "Clear",
+            "Removes every alert from this list. Problems still being found come "
+            "back at the next health check.",
+            danger=True,
+            small=False,
+        )
+        if sent
+        else "<div class='card muted'>No alerts. Failed buys and health problems "
+        "show here, and on your phone, as they happen.</div>"
+    )
     return respond(
         request,
         "Health",
         heading("health", "Health")
-        + f"{top}{dashboard}<div class='grid'>{sections}</div>",
+        + (
+            "<div class='card note'>Alerts cleared.</div>"
+            if request.query.get("cleared")
+            else ""
+        )
+        + f"{top}{dashboard}<div class='grid'>{sections}</div>"
+        + heading("alerts", "Recent Alerts", 2).replace("<h2", "<h2 id='alerts'", 1)
+        + recent,
     )
+
+
+async def alerts_clear(request: web.Request) -> web.Response:
+    """Empty the Recent Alerts list."""
+    await clear_alerts()
+    raise web.HTTPFound(f"{request.app[HOME]}health?cleared=1#alerts")
 
 
 async def balances() -> str:

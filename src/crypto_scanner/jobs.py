@@ -61,108 +61,52 @@ def _branches(lines: list[str]) -> str:
     )
 
 
-def _charts(result: dict[str, Any]) -> list[tuple[str, str]]:
-    return [
-        (f"{symbol} Chart", f"https://dexscreener.com/base/{pair}")
-        for symbol, pair in result.get("charts", [])
-    ]
-
-
 async def _send_buys(name: str) -> None:
+    """Run a buying monitor. Buys show on Positions and Watch Picks; only a
+    failed buy is an alert."""
     if name == "New Token Monitor":
         result = await run_pairs_monitor()
         if isinstance(result, str):
             return
-        source = "🆕 New"
     else:
         result = await run_trending_monitor()
-        source = "📈 Trending"
-
-    result = result or {}
-    buys, failed = result.get("buys", []), result.get("failed", [])
-    watched = (
-        result.get("watched", []) if int(OPTIONS.get("watch_alerts_enabled", 0)) else []
-    )
-    if not int(OPTIONS.get("buy_alerts_enabled", 1)):
-        buys = []
-        result["charts"] = []
-    if not (buys or failed or watched):
-        return
-
-    text = "\n\n".join(
-        f"{title}\n{_branches(lines)}"
-        for title, lines in (
-            (f"🛒 *{source}: Bought*", buys),
-            (f"👀 *{source}: Would Buy* (watch only)", watched),
-            (f"⚠️ *{source}: Buy Failed*", failed),
-        )
-        if lines
-    )
-    if result.get("positions") and buys:
-        held, max_positions = result["positions"]
-        text += f"\n\n💼 Positions: {held}/{max_positions}"
-    await send_alert(text, _charts(result))
+    failed = (result or {}).get("failed", [])
+    if failed:
+        await send_alert(f"⚠️ *Buy Failed* ({name})\n{_branches(failed)}")
 
 
 async def _send_sells(name: str) -> None:
-    result = await run_sell_monitor() or {}
-    sells = (
-        result.get("sells", []) if int(OPTIONS.get("profit_alerts_enabled", 1)) else []
-    )
-    losses = (
-        result.get("losses", []) if int(OPTIONS.get("loss_alerts_enabled", 1)) else []
-    )
-    paper = (
-        result.get("paper", []) if int(OPTIONS.get("watch_alerts_enabled", 0)) else []
-    )
-    if not (sells or losses or paper):
-        return
-
-    text = "\n\n".join(
-        f"{title}\n{_branches(lines)}"
-        for title, lines in (
-            ("💰 *Sold*", sells),
-            ("🚨 *Lost*", losses),
-            ("👀 *Would Have Sold* (watch only)", paper),
-        )
-        if lines
-    )
-    if result.get("positions") and (sells or losses):
-        held, max_positions = result["positions"]
-        text += f"\n\n💼 Positions: {held}/{max_positions}"
-    await send_alert(text, _charts(result))
+    """Run the sell monitor. Sells show on Positions, and aren't alerts."""
+    await run_sell_monitor()
 
 
 async def _send_health(name: str) -> None:
-    cleaned = []
+    """Clean the database when it's near its limit, then alert on health
+    problems: when they start, after 12 hours, and when they're fixed."""
     try:
-        before = await db_total_mb()
         limit = float(OPTIONS.get("db_cleanup_mb") or 0)
-        if limit and before >= limit:
-            removed = await clear_archive()
-            after = await db_total_mb()
-            cleaned.append(
-                f"🧹 *Database Auto-cleaned* — {before:.2f} → {after:.2f} MB, "
-                f"{removed} rejected tokens and old trades removed "
-                f"(limit {limit:g} MB)"
-            )
+        if limit and await db_total_mb() >= limit:
+            await clear_archive()
     except Exception as e:
         sentry_sdk.capture_exception(e)
 
     report = await scanner_health()
 
-    events = list(cleaned)
+    events = []
     if report["low_eth"]:
-        for monitor in MONITORS:
-            if current_mode(monitor) != MODE_LIVE:
-                continue
+        switched = [m for m in MONITORS if current_mode(m) == MODE_LIVE]
+        for monitor in switched:
             try:
                 await option_set(f"{monitor}_mode", MODE_WATCH)
             except Exception as e:
                 sentry_sdk.capture_exception(e)
                 OPTIONS[f"{monitor}_mode"] = MODE_WATCH
         apply_modes()
-        events.append("👀 *Switched to Watch* — insufficient ETH balance")
+        if switched:
+            events.append(
+                "👀 *Switched to Watch*: the wallet is below the minimum balance, "
+                "so nothing more is bought"
+            )
 
     now = datetime.now(timezone.utc)
     current = {alert.split(":")[0]: alert for alert in report["alerts"]}
@@ -182,8 +126,7 @@ async def _send_health(name: str) -> None:
     sections = []
     if events or new:
         sections.append(
-            "🚨 *Scanner Health Alert*\n\n"
-            + "\n".join(f"• {alert}" for alert in events + new)
+            "⚠️ *Health Problem*\n\n" + "\n".join(f"• {alert}" for alert in events + new)
         )
     if reminders:
         sections.append(
@@ -192,7 +135,7 @@ async def _send_health(name: str) -> None:
         )
     if fixed:
         sections.append(
-            "✅ *Scanner Health Recovered*\n\n"
+            "✅ *Health Fixed*\n\n"
             + "\n".join(
                 f"• {key} is fine again, after "
                 f"{int(gone.total_seconds() // 3600)}h "

@@ -25,8 +25,7 @@ def last(alerts):
 
 
 @pytest.mark.asyncio
-async def test_buy_alert_lists_buys_watched_and_failures(monkeypatch, alerts):
-    OPTIONS["watch_alerts_enabled"] = 1
+async def test_only_failed_buys_are_alerts(monkeypatch, alerts):
     monkeypatch.setattr(
         jobs,
         "run_pairs_monitor",
@@ -43,14 +42,10 @@ async def test_buy_alert_lists_buys_watched_and_failures(monkeypatch, alerts):
 
     await jobs._send_buys("New Token Monitor")
 
-    text, links = last(alerts)
-    assert text == (
-        "🛒 *🆕 New: Bought*\n └ $AAA · 2.00 ETH liquidity\n\n"
-        "👀 *🆕 New: Would Buy* (watch only)\n └ $BBB · 3.00 ETH liquidity\n\n"
-        "⚠️ *🆕 New: Buy Failed*\n └ ❌ CCC — reverted\n\n"
-        "💼 Positions: 2/3"
+    assert last(alerts) == (
+        "⚠️ *Buy Failed* (New Token Monitor)\n └ ❌ CCC — reverted",
+        None,
     )
-    assert links == [("AAA Chart", "https://dexscreener.com/base/0xpair")]
 
 
 @pytest.mark.asyncio
@@ -58,13 +53,12 @@ async def test_a_host_gets_each_alert_too(monkeypatch, alerts):
     told = []
     monkeypatch.setattr(SETTINGS, "notify", AsyncMock(side_effect=told.append))
     monkeypatch.setattr(
-        jobs, "run_sell_monitor", AsyncMock(return_value={"sells": ["$A · +60%"]})
+        jobs, "run_trending_monitor", AsyncMock(return_value={"failed": ["❌ A — gas"]})
     )
 
-    await jobs._send_sells("Sell Monitor")
+    await jobs._send_buys("Trending Token Monitor")
 
-    assert told == ["Sold\n- $A · +60%"]
-    assert last(alerts)[0] == "💰 *Sold*\n └ $A · +60%"
+    assert told == ["Buy Failed (Trending Token Monitor)\n- A — gas"]
 
 
 @pytest.mark.asyncio
@@ -73,36 +67,23 @@ async def test_a_failing_host_notify_still_keeps_the_alert(monkeypatch, alerts):
     monkeypatch.setattr(jobs.sentry_sdk, "capture_exception", reported.append)
     monkeypatch.setattr(SETTINGS, "notify", lambda text: 1 / 0)
 
-    await jobs.send_alert("🚨 *Lost*")
+    await jobs.send_alert("⚠️ *Health Problem*")
 
-    assert last(alerts) == ("🚨 *Lost*", None)
+    assert last(alerts) == ("⚠️ *Health Problem*", None)
     assert isinstance(reported[0], ZeroDivisionError)
 
 
 @pytest.mark.asyncio
-async def test_watch_only_alerts_have_no_positions_line(monkeypatch, alerts):
-    OPTIONS["watch_alerts_enabled"] = 1
-    monkeypatch.setattr(
-        jobs,
-        "run_trending_monitor",
-        AsyncMock(return_value={"watched": ["$BBB"], "positions": (0, 3)}),
-    )
-
-    await jobs._send_buys("Trending Token Monitor")
-
-    text = last(alerts)[0]
-    assert text.startswith("👀 *📈 Trending: Would Buy*")
-    assert "Positions" not in text
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "result,alerts_on",
-    [("📭 No new tokens ready to audit", 1), ({}, 1), ({"buys": ["$A"]}, 0)],
-    ids=["nothing-to-audit", "empty", "alerts-off"],
+    "result",
+    [
+        "📭 No new tokens ready to audit",
+        {},
+        {"buys": ["$A"], "watched": ["$B"], "positions": (1, 3)},
+    ],
+    ids=["nothing-to-audit", "empty", "buys-and-would-buys"],
 )
-async def test_quiet_runs_send_nothing(monkeypatch, alerts, result, alerts_on):
-    OPTIONS["buy_alerts_enabled"] = alerts_on
+async def test_buys_and_would_buys_send_nothing(monkeypatch, alerts, result):
     monkeypatch.setattr(jobs, "run_pairs_monitor", AsyncMock(return_value=result))
 
     await jobs._send_buys("New Token Monitor")
@@ -111,88 +92,20 @@ async def test_quiet_runs_send_nothing(monkeypatch, alerts, result, alerts_on):
 
 
 @pytest.mark.asyncio
-async def test_sell_alert(monkeypatch, alerts):
-    monkeypatch.setattr(
-        jobs,
-        "run_sell_monitor",
-        AsyncMock(
-            return_value={
-                "sells": ["$A · take-profit · +60.00%"],
-                "losses": ["$B · stop-loss · -21.00%"],
-                "charts": [],
-                "positions": (1, 3),
-            }
-        ),
+async def test_sells_send_nothing(monkeypatch, alerts):
+    sell = AsyncMock(
+        return_value={
+            "sells": ["$A · take-profit · +60.00%"],
+            "losses": ["$B · stop-loss · -21.00%"],
+            "paper": ["$C · +5%"],
+        }
     )
+    monkeypatch.setattr(jobs, "run_sell_monitor", sell)
 
     await jobs._send_sells("Sell Monitor")
 
-    assert last(alerts)[0] == (
-        "💰 *Sold*\n └ $A · take-profit · +60.00%\n\n"
-        "🚨 *Lost*\n └ $B · stop-loss · -21.00%"
-        "\n\n💼 Positions: 1/3"
-    )
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "profit,loss,expected",
-    [
-        (0, 1, "🚨 *Lost*\n └ $B · rug · -40.00%"),
-        (1, 0, "💰 *Sold*\n └ $A · sold half · +31.00%"),
-        (0, 0, None),
-    ],
-)
-async def test_profit_and_loss_alerts_switch_off_separately(
-    monkeypatch, alerts, profit, loss, expected
-):
-    OPTIONS.update(profit_alerts_enabled=profit, loss_alerts_enabled=loss)
-    monkeypatch.setattr(
-        jobs,
-        "run_sell_monitor",
-        AsyncMock(
-            return_value={
-                "sells": ["$A · sold half · +31.00%"],
-                "losses": ["$B · rug · -40.00%"],
-                "charts": [],
-            }
-        ),
-    )
-
-    await jobs._send_sells("Sell Monitor")
-
-    if expected is None:
-        alerts.assert_not_awaited()
-    else:
-        assert last(alerts)[0] == expected
-
-
-@pytest.mark.asyncio
-async def test_with_buy_alerts_off_would_buys_and_failures_still_arrive(
-    monkeypatch, alerts
-):
-    OPTIONS.update(buy_alerts_enabled=0, watch_alerts_enabled=1)
-    monkeypatch.setattr(
-        jobs,
-        "run_pairs_monitor",
-        AsyncMock(
-            return_value={
-                "buys": ["$AAA"],
-                "watched": ["$BBB"],
-                "failed": ["❌ CCC — reverted"],
-                "charts": [("AAA", "0xpair")],
-                "positions": (2, 3),
-            }
-        ),
-    )
-
-    await jobs._send_buys("New Token Monitor")
-
-    assert last(alerts) == (
-        "👀 *🆕 New: Would Buy* (watch only)\n └ $BBB\n\n"
-        "⚠️ *🆕 New: Buy Failed*\n └ ❌ CCC — reverted",
-        [],
-    )
+    sell.assert_awaited_once()
+    alerts.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -230,7 +143,7 @@ def small_database(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "sizes,cleaned",
-    [([4.5, 1.2], True), ([3.9], False)],
+    [([4.5], True), ([3.9], False)],
     ids=["over-the-limit", "under-the-limit"],
 )
 async def test_the_health_job_cleans_the_database_near_its_limit(
@@ -246,12 +159,7 @@ async def test_the_health_job_cleans_the_database_near_its_limit(
     await jobs._send_health("Scanner Health")
 
     assert clear.await_count == int(cleaned)
-    assert (
-        alerts.await_args is not None
-        and "🧹 *Database Auto-cleaned* — 4.50 → 1.20 MB, 861 rejected tokens and old "
-        "trades removed (limit 4 MB)"
-        in last(alerts)[0]
-    ) is cleaned
+    alerts.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -356,7 +264,7 @@ async def test_health_alerts_once_then_says_when_it_is_fixed(monkeypatch, alerts
 
     monkeypatch.setattr(jobs, "scanner_health", health_report([rpc]))
     await jobs._send_health("Scanner Health")
-    assert last(alerts)[0] == "🚨 *Scanner Health Alert*\n\n• " + rpc
+    assert last(alerts)[0] == "⚠️ *Health Problem*\n\n• " + rpc
 
     alerts.reset_mock()
     await jobs._send_health("Scanner Health")
@@ -365,7 +273,7 @@ async def test_health_alerts_once_then_says_when_it_is_fixed(monkeypatch, alerts
     monkeypatch.setattr(jobs, "scanner_health", health_report([]))
     await jobs._send_health("Scanner Health")
     text = last(alerts)[0]
-    assert text.startswith("✅ *Scanner Health Recovered*")
+    assert text.startswith("✅ *Health Fixed*")
     assert "🔥 *Base RPC* is fine again" in text
 
 
@@ -410,48 +318,15 @@ async def test_changing_a_mode_only_touches_the_jobs_it_affects():
 
 
 @pytest.mark.asyncio
-async def test_watch_results_are_sent_even_with_sell_alerts_off(monkeypatch, alerts):
-    OPTIONS.update(
-        profit_alerts_enabled=0, loss_alerts_enabled=0, watch_alerts_enabled=1
-    )
+async def test_low_eth_with_nothing_on_live_switches_nothing(monkeypatch, alerts):
+    OPTIONS.update(new_mode=1, trending_mode=0)
+    low = "⚠️ *Low ETH Balance*: 0.001 ETH"
     monkeypatch.setattr(
         jobs,
-        "run_sell_monitor",
-        AsyncMock(
-            return_value={
-                "sells": ["$A · take-profit · +60.00%"],
-                "losses": [],
-                "paper": ["$W · would sell half · +31.00%"],
-                "charts": [],
-                "positions": (0, 3),
-            }
-        ),
+        "scanner_health",
+        AsyncMock(return_value={"alerts": [low], "low_eth": True}),
     )
 
-    await jobs._send_sells("Sell Monitor")
+    await jobs._send_health("Scanner Health")
 
-    assert last(alerts)[0] == (
-        "👀 *Would Have Sold* (watch only)\n └ $W · would sell half · +31.00%"
-    )
-
-
-@pytest.mark.asyncio
-async def test_watch_alerts_are_off_unless_switched_on(monkeypatch, alerts):
-    monkeypatch.setattr(
-        jobs,
-        "run_pairs_monitor",
-        AsyncMock(return_value={"buys": ["$AAA"], "watched": ["$BBB"]}),
-    )
-    monkeypatch.setattr(
-        jobs,
-        "run_sell_monitor",
-        AsyncMock(return_value={"sells": [], "losses": [], "paper": ["$W"]}),
-    )
-
-    await jobs._send_buys("New Token Monitor")
-    text = last(alerts)[0]
-    alerts.reset_mock()
-    await jobs._send_sells("Sell Monitor")
-
-    assert "$AAA" in text and "Would Buy" not in text
-    alerts.assert_not_awaited()
+    assert last(alerts)[0] == "⚠️ *Health Problem*\n\n• " + low

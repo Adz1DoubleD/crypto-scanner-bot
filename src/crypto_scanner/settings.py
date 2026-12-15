@@ -67,10 +67,6 @@ MONITORS = ("new", "trending")
 OPTION_DEFAULTS = {
     "new_mode": MODE_WATCH,
     "trending_mode": MODE_OFF,
-    "buy_alerts_enabled": 1,
-    "profit_alerts_enabled": 1,
-    "loss_alerts_enabled": 1,
-    "watch_alerts_enabled": 0,
     "buy_amount_eth": 0.001,
     "max_positions": 3,
     "slippage": 5.0,
@@ -146,15 +142,6 @@ def current_mode(monitor: str) -> int:
 
 
 GROUPS = {
-    "monitors": (
-        "Alerts",
-        [
-            "buy_alerts_enabled",
-            "profit_alerts_enabled",
-            "loss_alerts_enabled",
-            "watch_alerts_enabled",
-        ],
-    ),
     "trading": (
         "Trading",
         ["buy_amount_eth", "max_positions", "slippage", "min_eth_balance"],
@@ -208,10 +195,6 @@ GROUPS = {
 LABELS = {
     "new_mode": ("New Token Monitor", ""),
     "trending_mode": ("Trending Token Monitor", ""),
-    "buy_alerts_enabled": ("Buy Alerts", ""),
-    "profit_alerts_enabled": ("Profit Sell Alerts", ""),
-    "loss_alerts_enabled": ("Loss Sell Alerts", ""),
-    "watch_alerts_enabled": ("Watch Alerts", ""),
     "buy_amount_eth": ("Buy Amount", "ETH"),
     "max_positions": ("Max Positions", ""),
     "slippage": ("Slippage", "%"),
@@ -273,12 +256,6 @@ LIMITS = {
     "db_cleanup_mb": (0.5, 1000),
 }
 
-TOGGLES = {
-    "buy_alerts_enabled",
-    "profit_alerts_enabled",
-    "loss_alerts_enabled",
-    "watch_alerts_enabled",
-}
 GROUP_OF = {name: g for g, (_, names) in GROUPS.items() for name in names}
 
 

@@ -42,9 +42,9 @@ async def test_settings_lists_every_group_and_the_data_tools(client, saved):  # 
     headers = await signed_in(client)
     text = await (await client.get("/scanner/settings", headers=headers)).text()
 
-    for title in ("Alerts", "Trading", "Token Audit", "Selling", "Data"):
+    for title in ("Trading", "Token Audit", "Selling", "Data"):
         assert title in text
-    assert "Turn New Token Monitor" not in text and "Monitors &amp;" not in text
+    assert "Turn New Token Monitor" not in text and "Alerts</h2>" not in text
     assert "data-confirm='Clear all tokens?' data-yes='Clear All Tokens'" in text
     assert "class='small danger'>Clear</button>" in text
     assert "href='/scanner/export/positions'>Download</a>" in text
@@ -93,10 +93,10 @@ async def test_a_number_is_checked_against_its_limits(client, saved):  # noqa: F
     assert "New Token Monitor saved." in await good.text()
 
 
-async def test_alert_switches_turn_on_and_off(client, saved):  # noqa: F811
-    await post(client, "settings", {"name": "watch_alerts_enabled", "value": "1"})
+async def test_old_alert_switches_are_gone(client, saved):  # noqa: F811
+    r = await post(client, "settings", {"name": "watch_alerts_enabled", "value": "1"})
 
-    assert saved == [("watch_alerts_enabled", 1)]
+    assert r.status == 400 and saved == []
 
 
 async def test_selling_a_position_records_the_trade(client, monkeypatch):  # noqa: F811
@@ -192,34 +192,3 @@ async def test_remove_clear_and_export(client, monkeypatch):  # noqa: F811
     assert "Archive cleared." in await cleared.text()
     assert csv.headers["Content-Type"].startswith("text/csv")
     assert (await csv.read()).decode("utf-8-sig") == "id,symbol\r\n1,A\r\n"
-
-
-async def test_alerts_show_newest_first_with_their_links(client, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(
-        controls,
-        "alerts_get",
-        AsyncMock(
-            return_value=[
-                {
-                    "sent_at": WHEN,
-                    "text": "💰 *Sell*\n └ $A",
-                    "links": [["A Chart", "https://dexscreener.com/base/0xp"]],
-                }
-            ]
-        ),
-    )
-    headers = await signed_in(client)
-
-    text = await (await client.get("/scanner/alerts", headers=headers)).text()
-
-    assert "<b>Sell</b>" in text
-    assert "href='https://dexscreener.com/base/0xp'" in text and ">A Chart</a>" in text
-
-
-async def test_no_alerts_says_so(client, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(controls, "alerts_get", AsyncMock(return_value=[]))
-    headers = await signed_in(client)
-
-    text = await (await client.get("/scanner/alerts", headers=headers)).text()
-
-    assert "No alerts yet." in text

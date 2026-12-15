@@ -11,7 +11,7 @@ from .core import HOME
 def add_web_routes(app: web.Application, prefix: str = "/scanner") -> None:
     """Add the scanner's website to a host's aiohttp app, under prefix."""
     prefix = "/" + prefix.strip("/")
-    push.ALERTS["path"] = prefix + "/alerts"
+    push.ALERTS["path"] = prefix + "/health#alerts"
     site = web.Application(middlewares=[auth.signed_in])
     site[HOME] = prefix + "/"
     site.router.add_get("/", views.overview)
@@ -27,7 +27,6 @@ def add_web_routes(app: web.Application, prefix: str = "/scanner") -> None:
     site.router.add_get(r"/tokens/{id:\d+}", views.pair)
     site.router.add_post(r"/tokens/{id:\d+}/{how:buy|preview}", controls.buy)
     site.router.add_post(r"/{table:tokens|positions}/{id:\d+}/remove", controls.remove)
-    site.router.add_get("/alerts", controls.alerts)
     site.router.add_get("/settings", controls.settings)
     site.router.add_post("/settings", controls.settings)
     site.router.add_post("/clear/{what}", controls.clear)
@@ -44,6 +43,7 @@ def add_web_routes(app: web.Application, prefix: str = "/scanner") -> None:
     site.router.add_post("/devices/{id}/remove", devices.remove)
     site.router.add_post("/devices/{id}/rename", devices.rename)
     site.router.add_get("/health", status.health)
+    site.router.add_post("/alerts/clear", status.alerts_clear)
     site.on_response_prepare.append(auth.headers)
 
     async def to_home(request: web.Request) -> web.Response:

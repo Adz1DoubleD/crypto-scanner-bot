@@ -188,7 +188,7 @@ async def overview(request: web.Request) -> web.Response:
         )
 
     activity = [
-        ("Monitoring", str(stats.get("active_positions", 0))),
+        ("Open positions", str(stats.get("active_positions", 0))),
         (
             "Last buy",
             format_timestamp(last_buy["found_at"])[1] if last_buy else "Never",
@@ -218,17 +218,17 @@ async def overview(request: web.Request) -> web.Response:
         heading("overview", "Overview")
         + await wallet
         + modes
-        + heading("overview", "Stats", 2).replace("<h2", "<h2 id='stats'", 1)
-        + f"<div class='tabs'>{tabs}</div>{table}"
-        + heading("chart", "Charts", 2)
-        + charts
         + heading("clock", "Activity", 2)
         + "<div class='card'><table>"
         + "".join(
             f"<tr><td>{label}</td><td class='num'>{html.escape(value)}</td></tr>"
             for label, value in activity
         )
-        + "</table></div>",
+        + "</table></div>"
+        + heading("overview", "Stats", 2).replace("<h2", "<h2 id='stats'", 1)
+        + f"<div class='tabs'>{tabs}</div>{table}"
+        + heading("chart", "Charts", 2)
+        + charts,
     )
 
 

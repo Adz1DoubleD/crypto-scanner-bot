@@ -10,7 +10,6 @@ from decimal import Decimal
 from aiohttp import web
 
 from .. import jobs
-from ..db.alerts import alerts_get
 from ..db.options import option_set
 from ..db.tokens import (
     clear_archive,
@@ -19,7 +18,7 @@ from ..db.tokens import (
     tokens_mark_completed,
     tokens_reset_db,
 )
-from ..helpers import escape_markdown, format_timestamp
+from ..helpers import escape_markdown
 from ..networks import NETWORKS
 from ..settings import (
     GROUPS,
@@ -35,7 +34,6 @@ from ..settings import (
     OPTIONS,
     SELLING_NOTE,
     SETTINGS,
-    TOGGLES,
     current_mode,
     forced_mode,
 )
@@ -48,7 +46,6 @@ from .core import HOME, ask_button, form, respond
 from .pages import heading, icon, message
 
 GROUP_ICONS = {
-    "monitors": "alerts",
     "trading": "coins",
     "audit": "check",
     "trending": "trending",
@@ -82,32 +79,6 @@ def result(
         title,
         f"<h1>{html.escape(title)}</h1><div class='card'>{message(text)}</div>"
         f"<a class='button' href='{request.app[HOME]}{back}'>{back_label}</a>",
-    )
-
-
-async def alerts(request: web.Request) -> web.Response:
-    """The alerts the monitors and health check sent, newest first."""
-    rows = await alerts_get()
-    return respond(
-        request,
-        "Alerts",
-        heading("alerts", "Alerts")
-        + (
-            "".join(
-                "<div class='card'><p class='muted'>"
-                + " · ".join(format_timestamp(row["sent_at"]))
-                + f"</p>{message(row['text'])}"
-                + "".join(
-                    f"<a class='button quiet small' href='{html.escape(url)}' "
-                    f"rel='noopener noreferrer' target='_blank'>{html.escape(label)}</a>"
-                    for label, url in row["links"]
-                )
-                + "</div>"
-                for row in rows
-            )
-            or "<div class='card muted'>No alerts yet. Buys, sells and health "
-            "problems show here as they happen.</div>"
-        ),
     )
 
 
@@ -217,8 +188,6 @@ async def settings(request: web.Request) -> web.Response:
             await option_set(name, target)
             jobs.apply_modes()
             raise web.HTTPFound(f"{home}?saved={name}#monitors")
-        elif name in TOGGLES:
-            await option_set(name, 1 if value == "1" else 0)
         elif name in LIMITS:
             low, high = LIMITS[name]
             try:
@@ -253,23 +222,6 @@ async def settings(request: web.Request) -> web.Response:
 
     def row(name: str) -> str:
         label, unit = LABELS[name]
-        if name in TOGGLES:
-            on = bool(int(OPTIONS.get(name, 0)))
-            return (
-                f"<div class='row' id='{name}'><span class='grow'>{label}</span>"
-                f"<span class='muted'>{'On' if on else 'Off'}</span>"
-                + form(
-                    request,
-                    "settings",
-                    f"<input type='hidden' name='name' value='{name}'>"
-                    f"<input type='hidden' name='value' value='{0 if on else 1}'>",
-                    "Turn Off" if on else "Turn On",
-                ).replace(
-                    "<button type='submit'>",
-                    f"<button type='submit' class='small{' ghost' if on else ''}'>",
-                )
-                + "</div>"
-            )
         low, high = LIMITS[name]
         allowed = (
             f"{number(low)} to {number(high)}"

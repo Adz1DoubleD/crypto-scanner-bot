@@ -136,6 +136,10 @@ async def init_scanner_db() -> None:
             "'strategy_mode', 'strategy_monitor_interval', 'strat_min_liq_usd', "
             "'strat_min_momentum_h1', 'strat_min_pool_age_hours')"
         )
+        await cur.execute(
+            "DELETE FROM scanner_settings WHERE name IN ('buy_alerts_enabled', "
+            "'profit_alerts_enabled', 'loss_alerts_enabled', 'watch_alerts_enabled')"
+        )
         await cur.execute("SELECT name, value FROM scanner_settings")
         rows = list(await cur.fetchall() or [])
 
