@@ -61,8 +61,7 @@ async def crypto_today() -> list[str | tuple[str, str]]:
     if closed:
         made = sum(m["would_avg"] * m["would_closed"] for m in unbought) / closed
         lines.append(
-            f"Watch & Beta, last 24 hours: {closed} closed, would have made {made:+.1f}% "
-            "each"
+            f"Watch & Beta, last 24 hours: {closed} closed, avg return {made:+.1f}%"
         )
     return lines
 
@@ -127,7 +126,7 @@ async def overview(request: web.Request) -> web.Response:
         ("Watch & Beta", None, False),
         ("Picks", lambda m: m["watched"], False),
         (
-            "Would have made",
+            "Avg return",
             lambda m: (
                 f"{m['would_avg']:+.2f}% ({m['would_wins']}/{m['would_closed']} up)"
                 if m["would_closed"]
@@ -179,8 +178,8 @@ async def overview(request: web.Request) -> web.Response:
     unbought = [
         (title, [p for p in paper if (p["source"] == "v4") == beta], group)
         for title, beta, group in (
-            ("Watch: Would Have Made (%)", False, "watch"),
-            ("v4 Beta: Would Have Made (%)", True, "beta"),
+            ("Watch: Return per Pick (%)", False, "watch"),
+            ("v4 Beta: Return per Pick (%)", True, "beta"),
         )
     ]
     for title, items, group, kind, link in (

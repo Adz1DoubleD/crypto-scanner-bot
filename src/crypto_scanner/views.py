@@ -159,7 +159,7 @@ async def position(request: web.Request) -> web.Response:
         ("Network", p["network"] or "Base"),
         ("Uniswap", "v4" if p["pool_key"] else "v2 / v3"),
         (
-            "Would have made" if paper else "P&L",
+            "P&L",
             f"{float(p['pnl_percent'] or 0):+.2f}%",
         ),
         ("Peak", f"{float(p['peak_pnl_percent'] or 0):+.2f}%"),

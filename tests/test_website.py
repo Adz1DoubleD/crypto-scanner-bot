@@ -250,9 +250,9 @@ async def test_overview_shows_stats_and_charts(client):
     assert "<td>Picks</td>" in text and "<td class='num'>9</td>" in text
     assert "+0.001000 ETH (+$3.00)" in text
     assert "Live: Running P&amp;L (ETH)" in text
-    assert "v4 Beta: Would Have Made (%)" in text
+    assert "v4 Beta: Return per Pick (%)" in text
     assert "href='/scanner/positions?group=beta&show=closed'" in text
-    assert "Watch: Would Have Made" not in text
+    assert "Would have made" not in text.lower()
     assert text.count("<svg class='chart'") == 3
     assert "href='/scanner/?days=7#stats' class=on>7 Days" in text
     assert "<h2 id='stats'>" in text
