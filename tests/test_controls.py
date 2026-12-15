@@ -81,6 +81,22 @@ async def test_live_needs_the_private_key(client, saved, monkeypatch):  # noqa: 
     assert "Live needs the wallet&#x27;s private key" in await r.text()
 
 
+async def test_the_v4_monitor_is_only_on_or_off(client, saved):  # noqa: F811
+    live = await post(client, "settings", {"name": "v4_mode", "value": "2"})
+    headers = await signed_in(client)
+    token = await form_token(client, headers)
+    on = await client.post(
+        "/scanner/settings",
+        data={"csrf": token, "name": "v4_mode", "value": "1"},
+        headers=headers,
+        allow_redirects=False,
+    )
+
+    assert live.status == 400
+    assert saved == [("v4_mode", 1)]
+    assert on.headers["Location"] == "/scanner/?saved=v4_mode#monitors"
+
+
 async def test_a_number_is_checked_against_its_limits(client, saved):  # noqa: F811
     bad = await post(client, "settings", {"name": "max_positions", "value": "80"})
     good = await post(

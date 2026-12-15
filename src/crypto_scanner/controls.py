@@ -23,6 +23,8 @@ from .helpers import escape_markdown
 from .networks import NETWORKS
 from .pages import heading, icon, message
 from .settings import (
+    BETA,
+    BETA_HELP,
     GROUPS,
     LABELS,
     LIMITS,
@@ -34,6 +36,7 @@ from .settings import (
     MODE_WATCH,
     MONITORS,
     OPTIONS,
+    SCANS,
     SELLING_NOTE,
     SETTINGS,
     current_mode,
@@ -87,7 +90,13 @@ async def monitors(request: web.Request) -> str:
     saved = request.query.get("saved", "")
     held = len(await tokens_get_by_status("monitoring", "positions") or [])
     note = ""
-    if saved.endswith("_mode") and saved.removesuffix("_mode") in MONITORS:
+    if saved == f"{BETA}_mode":
+        note = f"{LABELS[saved][0]}: " + (
+            f"On. It {BETA_HELP}"
+            if current_mode(BETA) != MODE_OFF
+            else "Off. Its test picks so far stay in Positions."
+        )
+    elif saved.endswith("_mode") and saved.removesuffix("_mode") in MONITORS:
         mode = current_mode(saved.removesuffix("_mode"))
         note = f"{LABELS[saved][0]}: {MODE_NAMES[mode]}. It {MODE_HELP[mode]}"
         if held and all(current_mode(m) == MODE_OFF for m in MONITORS):
@@ -154,6 +163,36 @@ async def monitors(request: web.Request) -> str:
             f"<p class='muted'>{MODE_NAMES[mode]}: it {MODE_HELP[mode]}</p>"
             f"<div class='modes'>{buttons}</div></div>"
         )
+    name, on = f"{BETA}_mode", current_mode(BETA) != MODE_OFF
+    label = LABELS[name][0]
+    cards += (
+        f"<div class='card' id='{name}'><h3>{icon('web')}{label}"
+        "<span class='tag'>Beta</span></h3>"
+        f"<p class='muted'>{f'On: it {BETA_HELP}' if on else 'Off: it doesn’t run.'}"
+        "</p><div class='modes'>"
+        + "".join(
+            f"<button type='button' class='small on' aria-pressed='true'>"
+            f"{icon(shape)}{text}</button>"
+            if wanted == on
+            else ask_button(
+                request,
+                "settings",
+                icon(shape) + text,
+                f"Turn {'on' if wanted else 'off'} the {label}?",
+                f"Turn {text}",
+                (
+                    f"It's in Beta: it {BETA_HELP}"
+                    if wanted
+                    else "It stops checking v4 pools. Its test picks so far stay in "
+                    "Positions."
+                ),
+                fields=f"<input type='hidden' name='name' value='{name}'>"
+                f"<input type='hidden' name='value' value='{int(wanted)}'>",
+            )
+            for wanted, text, shape in ((False, "Off", "pause"), (True, "On", "check"))
+        )
+        + "</div></div>"
+    )
     return (
         heading("pause", "Monitors", 2).replace("<h2", "<h2 id='monitors'", 1)
         + (f"<div class='card note'>{html.escape(note)}</div>" if note else "")
@@ -176,8 +215,12 @@ async def settings(request: web.Request) -> web.Response:
         name = str(sent.get("name", ""))
         value = str(sent.get("value", "")).replace(",", "").strip()
         monitor = name.removesuffix("_mode")
-        if name.endswith("_mode") and monitor in MONITORS:
-            target = int(value) if value in ("0", "1", "2") else None
+        if name.endswith("_mode") and monitor in SCANS:
+            target = (
+                int(value)
+                if value in (("0", "1") if monitor == BETA else ("0", "1", "2"))
+                else None
+            )
             if target is None:
                 raise web.HTTPBadRequest(text="That isn't a mode.")
             if target == MODE_LIVE and not SETTINGS.private_key:

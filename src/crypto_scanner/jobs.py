@@ -21,10 +21,11 @@ from .settings import (
     MODE_WATCH,
     MONITORS,
     OPTIONS,
+    SCANS,
     SETTINGS,
     current_mode,
 )
-from .trading.monitors import run_pairs_monitor, run_sell_monitor
+from .trading.monitors import run_pairs_monitor, run_sell_monitor, run_v4_monitor
 from .trading.trending import run_trending_monitor
 from .trading.watchers import watch_new_pairs, watch_pair_metadata
 
@@ -73,6 +74,12 @@ async def _send_buys(name: str) -> None:
     failed = (result or {}).get("failed", [])
     if failed:
         await send_alert(f"⚠️ *Buy Failed* ({name})\n{_branches(failed)}")
+
+
+async def _run_v4(name: str) -> None:
+    """Run the Uniswap v4 Monitor (Beta). Its picks show on Positions, under v4
+    Beta; it never buys, so it has nothing to alert."""
+    await run_v4_monitor()
 
 
 async def _send_sells(name: str) -> None:
@@ -157,36 +164,45 @@ JOBS: dict[str, dict[str, Any]] = {
     "New Tokens Watcher": {
         "kind": "loop",
         "callback": watch_new_pairs,
-        "monitor": "new",
+        "monitor": ("new", "v4"),
     },
     "Token Details Watcher": {
         "kind": "loop",
         "callback": watch_pair_metadata,
-        "monitor": "new",
+        "monitor": ("new", "v4"),
     },
     "New Token Monitor": {
         "kind": "repeating",
         "callback": _send_buys,
-        "monitor": "new",
+        "monitor": ("new",),
         "interval": "new_monitor_interval",
         "first": 240,
+    },
+    "Uniswap v4 Monitor": {
+        "kind": "repeating",
+        "callback": _run_v4,
+        "monitor": ("v4",),
+        "interval": "new_monitor_interval",
+        "first": 300,
     },
     "Sell Monitor": {
         "kind": "repeating",
         "callback": _send_sells,
+        "monitor": SCANS,
         "interval": "sell_monitor_interval",
         "first": 360,
     },
     "Trending Token Monitor": {
         "kind": "repeating",
         "callback": _send_buys,
-        "monitor": "trending",
+        "monitor": ("trending",),
         "interval": "trending_monitor_interval",
         "first": 480,
     },
     "Scanner Health": {
         "kind": "repeating",
         "callback": _send_health,
+        "monitor": SCANS,
         "interval": "health_check_interval",
         "first": 600,
     },
@@ -194,11 +210,8 @@ JOBS: dict[str, dict[str, Any]] = {
 
 
 def _wanted(name: str) -> bool:
-    cfg = JOBS[name]
-    return any(
-        current_mode(m) != MODE_OFF
-        for m in ((cfg["monitor"],) if cfg.get("monitor") else MONITORS)
-    )
+    """A job runs while any of its monitors is on."""
+    return any(current_mode(m) != MODE_OFF for m in JOBS[name]["monitor"])
 
 
 def apply_modes() -> None:
@@ -209,12 +222,14 @@ def apply_modes() -> None:
 
 
 def apply_interval(interval_setting: str, minutes: float) -> tuple[str, bool] | None:
-    """Restart the job that uses this interval setting. Returns its name and
-    whether it's running."""
-    for name, cfg in JOBS.items():
-        if cfg.get("interval") == interval_setting:
-            return name, _set_job(name, minutes=minutes, first=LIVE_FIRST_RUN_SECONDS)
-    return None
+    """Restart every job that uses this interval setting. Returns the first
+    one's name and whether it's running."""
+    restarted = [
+        (name, _set_job(name, minutes=minutes, first=LIVE_FIRST_RUN_SECONDS))
+        for name, cfg in JOBS.items()
+        if cfg.get("interval") == interval_setting
+    ]
+    return restarted[0] if restarted else None
 
 
 def start_jobs() -> None:
@@ -236,8 +251,8 @@ def job_status(job_name: str) -> tuple[str, str]:
     ("Off", "")."""
     next_run = NEXT_RUN.get(job_name)
     if job_name not in TASKS or next_run is None:
-        monitor = JOBS.get(job_name, {}).get("monitor")
-        if monitor and current_mode(monitor) == MODE_OFF:
+        watched = JOBS.get(job_name, {}).get("monitor", ())
+        if watched and all(current_mode(m) == MODE_OFF for m in watched):
             return "Off", ""
         if JOBS.get(job_name, {}).get("kind") == "loop" and job_name in TASKS:
             return "Running", ""

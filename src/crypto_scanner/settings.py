@@ -63,10 +63,13 @@ MODE_NAMES = {MODE_OFF: "Off", MODE_WATCH: "Watch", MODE_LIVE: "Live"}
 MODE_ICONS = {MODE_OFF: "pause", MODE_WATCH: "watch", MODE_LIVE: "coins"}
 
 MONITORS = ("new", "trending")
+BETA = "v4"
+SCANS = (*MONITORS, BETA)
 
 OPTION_DEFAULTS = {
     "new_mode": MODE_WATCH,
     "trending_mode": MODE_OFF,
+    "v4_mode": MODE_OFF,
     "buy_amount_eth": 0.001,
     "max_positions": 3,
     "slippage": 5.0,
@@ -195,6 +198,7 @@ GROUPS = {
 LABELS = {
     "new_mode": ("New Token Monitor", ""),
     "trending_mode": ("Trending Token Monitor", ""),
+    "v4_mode": ("Uniswap v4 Monitor", ""),
     "buy_amount_eth": ("Buy Amount", "ETH"),
     "max_positions": ("Max Positions", ""),
     "slippage": ("Slippage", "%"),
@@ -265,6 +269,10 @@ MODE_HELP = {
     MODE_LIVE: "buys with your wallet.",
 }
 SELLING_NOTE = (
-    "Open positions keep selling on your rules while either monitor is on "
-    "Watch or Live. With both Off, nothing runs."
+    "Open positions keep selling on your rules while the New or Trending Token "
+    "Monitor is on Watch or Live. With both Off, nothing is bought or sold."
+)
+BETA_HELP = (
+    "checks new Uniswap v4 pools and follows the ones that pass as test picks, "
+    "under v4 Beta in Positions. It never buys."
 )

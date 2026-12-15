@@ -196,6 +196,9 @@ a { color: var(--accent); }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .grid .card { margin: 0; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.tag { font-size: 12px; border: 1px solid var(--line); border-radius: 6px;
+  padding: 1px 6px; margin-left: 6px; color: var(--muted); white-space: nowrap;
+  display: inline-block; font-weight: 400; }
 tr.group th {
   text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
   color: var(--muted); padding-top: 14px;

@@ -1,4 +1,5 @@
-"""The New Token Monitor and the position monitor that sells on your rules."""
+"""The New Token Monitor, the Uniswap v4 Monitor (Beta) and the position
+monitor that sells on your rules."""
 
 import asyncio
 import time
@@ -18,7 +19,7 @@ from ..helpers import escape_markdown
 from ..networks import (
     NETWORKS,
 )
-from ..settings import OPTIONS
+from ..settings import MODE_OFF, MONITORS, OPTIONS, current_mode
 from ..w3.audit import (
     audit_pair,
     check_honeypot,
@@ -55,21 +56,24 @@ async def run_pairs_monitor() -> dict[str, Any] | str:
                 active_count + len(result["charts"]),
                 max_positions,
             )
-
-    v4_ready = await tokens_get_for_audit(source="v4")
-    if not v4_ready:
-        return result
-    v4 = await audit_v4(v4_ready)
-    if not isinstance(result, dict):
-        result = {"text": result, "charts": [], "buys": [], "failed": []}
-    result["text"] += "\n\n🦄 *Uniswap v4* (watch-only)\n" + v4["text"]
-    result["watched"] = list(result.get("watched") or []) + v4["watched"]
     return result
 
 
+async def run_v4_monitor() -> dict[str, Any]:
+    """The Uniswap v4 Monitor (Beta): check new v4 pools; the ones that pass
+    become v4 Beta test picks. It never buys."""
+    ready = await tokens_get_for_audit(source="v4")
+    return await audit_v4(ready) if ready else {"text": "", "watched": []}
+
+
 async def run_sell_monitor() -> dict[str, Any]:
-    active_positions = await tokens_get_by_status(
-        status="monitoring", table="positions"
+    """Follow every open position and sell on your rules. Real positions only
+    while the New or Trending Token Monitor is on; pretend ones (Watch and v4
+    Beta) whenever the sell monitor runs."""
+    active_positions = (
+        await tokens_get_by_status(status="monitoring", table="positions")
+        if any(current_mode(m) != MODE_OFF for m in MONITORS)
+        else []
     )
     s = OPTIONS
     sells: list[str] = []

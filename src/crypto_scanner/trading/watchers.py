@@ -21,6 +21,7 @@ from ..networks import (
     V4_HOOKS,
     V4_INITIALIZE_TOPIC,
 )
+from ..settings import MODE_OFF, current_mode
 from ..w3 import open_w3
 from ..w3.audit import parse_pair_created
 
@@ -75,6 +76,8 @@ async def watch_new_pairs() -> None:
                     for log in logs or []:
                         topic = "0x" + log["topics"][0].hex().removeprefix("0x")
                         if topic.lower() == V4_INITIALIZE_TOPIC:
+                            if current_mode("v4") == MODE_OFF:
+                                continue
                             c0 = "0x" + log["topics"][2].hex()[-40:]
                             c1 = "0x" + log["topics"][3].hex()[-40:]
                             sides = {c0.lower(), c1.lower()}
@@ -96,6 +99,8 @@ async def watch_new_pairs() -> None:
                             )
                             continue
 
+                        if current_mode("new") == MODE_OFF:
+                            continue
                         t0, t1, pair = parse_pair_created(log)
 
                         weth = conf["weth"].lower()

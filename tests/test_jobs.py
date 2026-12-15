@@ -192,7 +192,7 @@ async def test_healthy_runs_send_nothing(monkeypatch, alerts):
 
 @pytest.mark.asyncio
 async def test_start_schedules_only_what_is_switched_on():
-    OPTIONS.update(new_mode=0, trending_mode=1, trending_monitor_interval=30)
+    OPTIONS.update(new_mode=0, v4_mode=0, trending_mode=1, trending_monitor_interval=30)
 
     jobs.start_jobs()
 
@@ -294,7 +294,7 @@ async def test_a_long_problem_gets_one_reminder(monkeypatch, alerts):
 
 @pytest.mark.asyncio
 async def test_both_off_schedules_nothing():
-    OPTIONS.update(new_mode=0, trending_mode=0)
+    OPTIONS.update(new_mode=0, v4_mode=0, trending_mode=0)
 
     jobs.start_jobs()
 
@@ -302,8 +302,43 @@ async def test_both_off_schedules_nothing():
 
 
 @pytest.mark.asyncio
+async def test_v4_on_its_own_runs_its_monitor_and_follows_its_picks():
+    OPTIONS.update(new_mode=0, trending_mode=0, v4_mode=1)
+
+    jobs.start_jobs()
+
+    assert sorted(jobs.TASKS) == [
+        "New Tokens Watcher",
+        "Scanner Health",
+        "Sell Monitor",
+        "Token Details Watcher",
+        "Uniswap v4 Monitor",
+    ]
+    assert jobs.job_status("New Token Monitor") == ("Off", "")
+    assert jobs.job_status("Uniswap v4 Monitor")[1] == "5m"
+
+
+@pytest.mark.asyncio
+async def test_with_only_v4_on_real_positions_are_left_alone(monkeypatch):
+    from crypto_scanner.trading import monitors
+
+    OPTIONS.update(new_mode=0, trending_mode=0, v4_mode=1)
+    looked = []
+
+    async def by_status(status, table):
+        looked.append(status)
+        return []
+
+    monkeypatch.setattr(monitors, "tokens_get_by_status", by_status)
+
+    await monitors.run_sell_monitor()
+
+    assert looked == ["paper"]
+
+
+@pytest.mark.asyncio
 async def test_changing_a_mode_only_touches_the_jobs_it_affects():
-    OPTIONS.update(new_mode=0, trending_mode=1)
+    OPTIONS.update(new_mode=0, v4_mode=0, trending_mode=1)
     jobs.start_jobs()
     sell, trending = jobs.TASKS["Sell Monitor"], jobs.TASKS["Trending Token Monitor"]
 

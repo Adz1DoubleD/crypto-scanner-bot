@@ -13,7 +13,7 @@ from .core import HOME, respond
 from .db.tokens import positions_list, tokens_get_stats
 from .helpers import format_timestamp
 from .pages import heading
-from .settings import MODE_NAMES, MODE_OFF, MONITORS, current_mode
+from .settings import MODE_NAMES, MODE_OFF, MONITORS, SCANS, current_mode
 from .status import balances
 from .views import SOURCES
 from .w3.tools import fetch_eth_usd_price, wallet_balances
@@ -34,20 +34,21 @@ async def crypto_today() -> list[str | tuple[str, str]]:
         for name, eth in wallet["networks"]
         if eth is None
     ]
-    modes = {m: current_mode(m) for m in MONITORS}
+    modes = {m: current_mode(m) for m in SCANS}
     if all(mode == MODE_OFF for mode in modes.values()):
         return lines
     stats, *_ = await tokens_get_stats(days=1)
     each = stats["monitors"]
     live = [each[m] for m in MONITORS]
-    pretend = [each[m] for m in (*MONITORS, "v4")]
+    pretend = [each[m] for m in SCANS]
     bought, sold = sum(m["bought"] for m in live), sum(m["closed"] for m in live)
     eth_pnl = sum(m["eth_pnl"] for m in live)
     closed = sum(m["would_closed"] for m in pretend)
     lines.append(
         "Monitors: "
         + ", ".join(
-            f"{'New' if m == 'new' else 'Trending'} {MODE_NAMES[mode]}"
+            f"{SOURCES[m]} "
+            + (("On" if mode else "Off") if m == "v4" else MODE_NAMES[mode])
             for m, mode in modes.items()
         )
         + f" · {stats['active_positions']} open"
@@ -255,7 +256,12 @@ async def overview(request: web.Request) -> web.Response:
         ),
     ] + [
         (name, f"Next at {when}, in {wait}" if wait else when)
-        for name in ("New Token Monitor", "Trending Token Monitor", "Sell Monitor")
+        for name in (
+            "New Token Monitor",
+            "Trending Token Monitor",
+            "Uniswap v4 Monitor",
+            "Sell Monitor",
+        )
         for when, wait in [jobs.job_status(name)]
         if when != "Off" and (name != "Sell Monitor" or stats.get("active_positions"))
     ]

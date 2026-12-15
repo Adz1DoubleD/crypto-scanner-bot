@@ -181,6 +181,7 @@ async def scanner_health() -> dict:
                 if TRENDING_RUN
                 else ""
             ),
+            f"🌐 Uniswap v4 (Beta): {'Off' if current_mode('v4') == MODE_OFF else 'On'}",
         ]
         + (
             [f"Capped at {MODE_NAMES[forced]} for this run"]

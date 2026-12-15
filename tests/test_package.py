@@ -64,7 +64,7 @@ async def test_crypto_today_is_just_the_balance_with_the_monitors_off(monkeypatc
     from crypto_scanner import crypto_today, overview
     from crypto_scanner.settings import OPTIONS
 
-    OPTIONS.update(new_mode=0, trending_mode=0)
+    OPTIONS.update(new_mode=0, trending_mode=0, v4_mode=0)
     monkeypatch.setattr(overview, "wallet_balances", AsyncMock(return_value=WALLET))
     stats = AsyncMock()
     monkeypatch.setattr(overview, "tokens_get_stats", stats)
@@ -83,7 +83,7 @@ async def test_crypto_today_adds_the_monitors_and_last_24_hours(monkeypatch):
     from crypto_scanner import crypto_today, overview
     from crypto_scanner.settings import OPTIONS
 
-    OPTIONS.update(new_mode=2, trending_mode=1)
+    OPTIONS.update(new_mode=2, trending_mode=1, v4_mode=1)
     monkeypatch.setattr(overview, "wallet_balances", AsyncMock(return_value=WALLET))
     stats = {
         "active_positions": 2,
@@ -98,7 +98,7 @@ async def test_crypto_today_adds_the_monitors_and_last_24_hours(monkeypatch):
     )
 
     assert (await crypto_today())[2:] == [
-        "Monitors: New Live, Trending Watch · 2 open",
+        "Monitors: New Live, Trending Watch, v4 Beta On · 2 open",
         "Live, last 24 hours: 3 bought, 1 sold, P&L +0.000400 ETH",
         "Pretend, last 24 hours: 4 closed, would have made -12.5% each",
     ]

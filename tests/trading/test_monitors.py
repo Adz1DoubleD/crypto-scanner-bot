@@ -415,44 +415,27 @@ async def test_auditor_errors_propagate(auditor):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "count,ready,audited",
-    [
-        (5, [], "⏸️ Max positions reached (5/5)"),
-        (2, [], "📭 No new tokens ready to audit"),
-    ],
-    ids=["positions-full", "nothing-else-ready"],
-)
-async def test_v4_pools_are_checked_even_when_nothing_else_is(
-    auditor, count, ready, audited
-):
-    auditor.count.return_value = count
-    auditor.ready.return_value = ready
+async def test_the_v4_monitor_checks_v4_pools_on_its_own(auditor):
+    auditor.count.return_value = 5
     auditor.v4_ready.return_value = [{"id": 9}]
 
-    result = await auto.run_pairs_monitor()
+    result = await auto.run_v4_monitor()
 
     auditor.v4.assert_awaited_once_with([{"id": 9}])
-    assert result["text"] == (
-        f"{audited}\n\n🦄 *Uniswap v4* (watch-only)\n👀 $V · Doppler v4"
-    )
     assert result["watched"] == ["$V"]
-    assert result["buys"] == [] and result["failed"] == []
+    auditor.count.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_v4_results_join_the_pairs_audit(auditor):
-    auditor.audit.return_value = {"text": "🎯", "charts": [], "watched": ["$A"]}
+async def test_the_v4_monitor_with_nothing_ready_does_nothing(auditor):
+    assert await auto.run_v4_monitor() == {"text": "", "watched": []}
+    auditor.v4.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_the_new_token_monitor_leaves_v4_alone(auditor):
     auditor.v4_ready.return_value = [{"id": 9}]
 
-    result = await auto.run_pairs_monitor()
-
-    assert result["watched"] == ["$A", "$V"]
-    assert result["positions"] == (2, 5)
-
-
-@pytest.mark.asyncio
-async def test_no_v4_pools_leaves_the_pairs_result_alone(auditor):
     assert await auto.run_pairs_monitor() == "audited"
 
     auditor.v4.assert_not_awaited()

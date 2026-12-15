@@ -213,7 +213,7 @@ async def test_the_triangle_turns_yellow_on_a_health_problem(client, monkeypatch
 async def test_overview_switches_the_monitors_with_popups(client):
     from crypto_scanner.settings import OPTIONS
 
-    OPTIONS.update(new_mode=1, trending_mode=0)
+    OPTIONS.update(new_mode=1, trending_mode=0, v4_mode=0)
     headers = await signed_in(client)
     text = await (await client.get("/scanner/", headers=headers)).text()
     assert "<h2 id='monitors'>" in text
@@ -221,7 +221,10 @@ async def test_overview_switches_the_monitors_with_popups(client):
     assert "data-confirm='Turn New Token Monitor Off?' data-yes='Turn Off'" in text
     assert "your 1 open position stop selling" in text
     assert "data-confirm='Turn Trending Token Monitor to Watch?'" in text
-    assert text.count("class='small on' aria-pressed='true'") == 2
+    assert text.count("class='small on' aria-pressed='true'") == 3
+    assert "Uniswap v4 Monitor<span class='tag'>Beta</span>" in text
+    assert "data-confirm='Turn on the Uniswap v4 Monitor?' data-yes='Turn On'" in text
+    assert "Off: it doesn’t run." in text
 
     after = await client.get("/scanner/?saved=new_mode", headers=headers)
     assert "New Token Monitor: Watch. It finds and checks tokens" in await after.text()
