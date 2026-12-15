@@ -172,7 +172,7 @@ async def execute_sell(
         return None, NO_KEY
     private_key = SETTINGS.private_key
 
-    total_slippage = float(pos.get("sell_tax") or 0) + float(
+    total_slippage = float(pos.get("sell_tax") or 0) * 100 + float(
         OPTIONS.get("slippage", 2.0)
     )
 
