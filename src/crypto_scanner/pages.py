@@ -153,10 +153,13 @@ header {
 }
 header a { color: var(--text); text-decoration: none; font-weight: 700; font-size: 22px; }
 header a.home { font-size: 15px; font-weight: 600; color: var(--muted); }
-header .icons { display: flex; align-items: center; gap: 14px; }
+header .icons { display: flex; align-items: center; gap: 20px; }
 [id] { scroll-margin-top: 16px; }
-header a.bar { color: var(--muted); display: inline-flex; }
-header a.bar:hover { color: var(--text); }
+header a.bar {
+  display: flex; padding: 8px; margin: -8px; border-radius: 10px; color: var(--text);
+  transition: background-color .15s;
+}
+@media (hover: hover) { header a.bar:hover { background: var(--line); } }
 header a.bar svg.icon { width: 24px; height: 24px; margin: 0; }
 header form { margin: 0; }
 nav {
