@@ -421,10 +421,10 @@ async def test_positions_list_for_all_time_has_no_window(make_cursor, patch_sess
 async def test_pairs_list_filters(make_cursor, patch_session):
     cur = patch_session(tokens, make_cursor())
 
-    await tokens.tokens_list(("pending", "awaiting"), "v4", limit=5)
+    await tokens.tokens_list(("pending", "awaiting"), ("new", "trending"), limit=5)
     sql, args = cur.execute.call_args.args
-    assert "status IN (%s,%s) AND source = %s" in sql
-    assert args == ("pending", "awaiting", "v4", 5)
+    assert "status IN (%s,%s) AND source IN (%s,%s)" in sql
+    assert args == ("pending", "awaiting", "new", "trending", 5)
 
     await tokens.tokens_list()
     sql, args = cur.execute.call_args.args

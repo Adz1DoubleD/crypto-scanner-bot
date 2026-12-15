@@ -325,11 +325,16 @@ async def test_pairs_filters_and_reasons(client, monkeypatch):
     text = await (
         await client.get("/scanner/tokens?status=rejected&source=v4", headers=headers)
     ).text()
-    assert found.await_args.args[1] == "v4"
+    assert found.await_args.args[1] == ("v4",)
+    assert views.tokens_get_rejection_counts.await_args.args == (("v4",),)
     assert "spam" in found.await_args.args[0]
     assert "&lt;b&gt;X&lt;/b&gt;" in text
     assert "Why Tokens Were Rejected" in text
-    assert "Spam Name: 4" in text
+    assert "Spam Name: 4" in text and "Every rejected v4 Beta token" in text
+    assert ">Passed</a>" in text and "Would Buy</a>" not in text
+
+    await client.get("/scanner/tokens", headers=headers)
+    assert found.await_args.args == ((), ("new", "trending"))
 
 
 async def test_health_page(client, monkeypatch):

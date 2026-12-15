@@ -116,12 +116,15 @@ async def tokens_get_for_audit(source: str = "new") -> list[dict[str, Any]]:
         return combined if combined else []
 
 
-async def tokens_get_rejection_counts() -> dict[str, int]:
+async def tokens_get_rejection_counts(sources: tuple[str, ...] = ()) -> dict[str, int]:
+    """How many tokens were rejected for each reason, from these sources or all."""
+    marks = ",".join(["%s"] * len(PAIR_STATUS))
+    only = f" AND source IN ({','.join(['%s'] * len(sources))})" if sources else ""
     async with db_session() as cur:
-        placeholders = ",".join(["%s"] * len(PAIR_STATUS))
         await cur.execute(
-            f"SELECT status, COUNT(*) as count FROM tokens WHERE status IN ({placeholders}) GROUP BY status",
-            tuple(PAIR_STATUS),
+            f"SELECT status, COUNT(*) as count FROM tokens WHERE status IN ({marks})"
+            f"{only} GROUP BY status",
+            (*PAIR_STATUS, *sources),
         )
         rows = await cur.fetchall()
         return {row["status"]: row["count"] for row in rows} if rows else {}
@@ -574,17 +577,17 @@ async def positions_list(
 
 
 async def tokens_list(
-    statuses: tuple[str, ...] = (), source: str | None = None, limit: int = 200
+    statuses: tuple[str, ...] = (), sources: tuple[str, ...] = (), limit: int = 200
 ) -> list[dict[str, Any]]:
-    """The newest pairs, optionally only these statuses or one source."""
+    """The newest pairs, optionally only these statuses or sources."""
     where: list[str] = []
     args: list[Any] = []
     if statuses:
         where.append(f"status IN ({','.join(['%s'] * len(statuses))})")
         args += statuses
-    if source:
-        where.append("source = %s")
-        args.append(source)
+    if sources:
+        where.append(f"source IN ({','.join(['%s'] * len(sources))})")
+        args += sources
     async with db_session() as cur:
         await cur.execute(
             "SELECT * FROM tokens"

@@ -37,9 +37,14 @@ POSITION_GROUPS = {
 PAIR_FILTERS = {
     "": ("All", ()),
     "waiting": ("Waiting", ("pending", "awaiting")),
-    "watched": ("Would Buy", ("watched",)),
-    "bought": ("Bought", ("monitoring", "completed")),
+    "passed": ("Passed", ("watched", "monitoring", "completed")),
     "rejected": ("Rejected", tuple(PAIR_STATUS)),
+}
+TOKEN_SOURCES = {
+    "": ("New & Trending", ("new", "trending")),
+    "new": ("New", ("new",)),
+    "trending": ("Trending", ("trending",)),
+    "v4": ("v4 Beta", ("v4",)),
 }
 
 
@@ -260,9 +265,10 @@ async def tokens(request: web.Request) -> web.Response:
     status = request.query.get("status", "")
     status = status if status in PAIR_FILTERS else ""
     source = request.query.get("source", "")
-    source = source if source in SOURCES else ""
-    found = await tokens_list(PAIR_FILTERS[status][1], source or None)
-    reasons = await tokens_get_rejection_counts()
+    source = source if source in TOKEN_SOURCES else ""
+    sources = TOKEN_SOURCES[source][1]
+    found = await tokens_list(PAIR_FILTERS[status][1], sources)
+    reasons = await tokens_get_rejection_counts(sources)
 
     def link(s: str, src: str) -> str:
         query = "&".join(f"{k}={v}" for k, v in (("status", s), ("source", src)) if v)
@@ -277,14 +283,15 @@ async def tokens(request: web.Request) -> web.Response:
         + "</div><div class='tabs'>"
         + "".join(
             f"<a href='{link(status, key)}'{' class=on' if key == source else ''}>{label}</a>"
-            for key, label in (("", "Every Monitor"), *SOURCES.items())
+            for key, (label, _) in TOKEN_SOURCES.items()
         )
         + "</div>"
     )
     chart_card = (
         "<div class='card'><h3>Why Tokens Were Rejected</h3>"
         + bars([(PAIR_LABELS.get(s, s), c) for s, c in reasons.items() if c])
-        + "<p class='muted'>Every rejected token still in the database.</p></div>"
+        + f"<p class='muted'>Every rejected {TOKEN_SOURCES[source][0]} token still "
+        "in the database.</p></div>"
         if any(reasons.values())
         else ""
     )
