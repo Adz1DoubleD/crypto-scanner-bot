@@ -42,7 +42,7 @@ __all__ = [
 
 
 def scanner_modes() -> dict[str, str]:
-    """Each monitor's mode for this run, as {"new": "watch", "trending": "off"}.
+    """Each monitor's mode for this run, as {"trending": "watch"}.
 
     Values are "off", "watch" or "live", after any cap set at start-up.
     """
@@ -85,8 +85,8 @@ async def start_scanner(env_prefix: str | None = None, **options: Any) -> None:
     await init_scanner_db()
     jobs.start_jobs()
     print(
-        f"🚀 Crypto scanner running (New {MODE_NAMES[current_mode('new')]}, "
-        f"Trending {MODE_NAMES[current_mode('trending')]}"
+        f"🚀 Crypto scanner running "
+        f"(Trending {MODE_NAMES[current_mode('trending')]}"
         + (", for this run" if forced_mode() is not None else "")
         + ")"
     )
