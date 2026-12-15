@@ -1,7 +1,7 @@
-"""Checking tokens before buying: liquidity, security, honeypots and pool data."""
+"""Finding Trending candidates and checking them before a buy: security,
+honeypots and pool data."""
 
 import asyncio
-import unicodedata
 from decimal import Decimal, getcontext
 from typing import Any
 
@@ -9,245 +9,17 @@ import httpx
 import sentry_sdk
 from web3 import Web3
 
-from ..constants import PAIR_LABELS
-from ..db.tokens import (
-    tokens_mark_audit_complete,
-    tokens_mark_for_retry,
-    tokens_position_add,
-)
-from ..helpers import GECKO_POOLS, escape_markdown, fetch, to_float
+from ..helpers import GECKO_POOLS, fetch, to_float
 from ..networks import (
     ERC20_ABI,
     NETWORKS,
-    POOL_CREATED_TOPIC,
     V3_POOL_ABI,
     V4_STATE_VIEW_ABI,
     WETH_ABI,
 )
-from ..settings import MODE_LIVE, MODE_NAMES, OPTIONS, current_mode
 from . import open_w3, pool_kind
-from .tools import dex_name, trade_result
-from .trade import execute_buy, simulate_sell
 
 getcontext().prec = 50
-
-
-async def audit_pair(
-    entries: dict[str, Any] | list[dict[str, Any]],
-    preview: bool = False,
-    force_buy: bool = False,
-    max_buys: int | None = None,
-) -> Any:
-    targets = [entries] if isinstance(entries, dict) else entries
-    passed = 0
-    bought = 0
-    results = []
-    charts = []
-    buys = []
-    watched = []
-    failed = []
-
-    for entry in targets:
-        if max_buys is not None and bought >= max_buys:
-            break
-
-        symbol = escape_markdown(entry.get("symbol") or "???")
-        try:
-            token_addr = entry["target_address"]
-            conf = NETWORKS[entry.get("network") or "Base"]
-
-            min_liq_eth = Decimal(str(OPTIONS.get("min_liquidity_eth", 0.5)))
-            min_liq = int(min_liq_eth * 10**18)
-            min_ratio = float(OPTIONS.get("min_ratio_percent", 15.0))
-            min_lp_locked = float(OPTIONS.get("min_lp_locked_pct", 70))
-            max_holder = float(OPTIONS.get("max_top_holder_pct", 10))
-
-            is_spam = bool(entry.get("repeat_name")) or any(
-                unicodedata.category(ch) in ("Cf", "Zs") and ch != " "
-                for ch in entry.get("symbol") or ""
-            )
-            if is_spam and not (preview or force_buy):
-                await tokens_mark_audit_complete(token_addr, "spam")
-                results.append(f"🚫 {symbol} — {PAIR_LABELS['spam']}")
-                continue
-
-            w3 = await open_w3(conf)
-            pair = Web3.to_checksum_address(entry["pair_address"])
-            weth_addr = Web3.to_checksum_address(conf["weth"])
-            weth_contract = w3.eth.contract(address=weth_addr, abi=WETH_ABI)
-            balance = await weth_contract.functions.balanceOf(pair).call()
-            if balance < min_liq and not (preview or force_buy):
-                await tokens_mark_audit_complete(token_addr, "low-liquidity")
-                label = PAIR_LABELS["low-liquidity"]
-                results.append(f"🚫 {symbol} — {escape_markdown(label)}")
-                continue
-
-            sec_status, is_renounced, gp_data = await get_security_audit(
-                token_addr, conf["chain_id"]
-            )
-            is_safe, can_sell = await asyncio.gather(
-                check_honeypot(token_addr, conf["chain_id"]),
-                simulate_sell(conf, token_addr, entry["pair_address"]),
-            )
-            metrics = await get_token_metrics(entry, conf)
-            m_ratio = float(metrics.get("ratio", 0)) if metrics.get("success") else 0
-            lp_locked_pct = gp_data.get("lp_locked_pct", 0) if gp_data else 0
-            _, fee = await pool_kind(w3, conf, pair)
-            is_v3 = fee is not None
-
-            reasons = ["spam"] if is_spam else []
-            if balance < min_liq:
-                reasons.append("low-liquidity")
-            if gp_data is None:
-                reasons.append("no-data")
-            elif sec_status != "clear":
-                reasons.append(sec_status)
-            if can_sell is False or is_safe is False:
-                reasons.append("honey-pot")
-            elif can_sell is None or is_safe is None:
-                reasons.append("sell-unchecked")
-            if gp_data and not metrics.get("success"):
-                reasons.append("metrics-rejected")
-            elif gp_data and m_ratio < min_ratio:
-                reasons.append("low-ratio")
-            if gp_data and not is_v3 and lp_locked_pct < min_lp_locked:
-                reasons.append("lp-unlocked")
-            top_holder = gp_data.get("top_holder_pct", 0) if gp_data else 0
-            if top_holder > max_holder:
-                reasons.append("whale")
-
-            if preview:
-                buy_tax = gp_data.get("buy_tax") if gp_data else None
-                sell_tax = gp_data.get("sell_tax") if gp_data else None
-                buy_str = f"{buy_tax * 100:.0f}%" if buy_tax is not None else "unknown"
-                sell_str = (
-                    f"{sell_tax * 100:.0f}%" if sell_tax is not None else "unknown"
-                )
-                return (
-                    ("✅ *Would Pass*" if not reasons else "❌ *Would Reject*")
-                    + (
-                        "\nReasons: "
-                        + ", ".join(PAIR_LABELS.get(x, x) for x in reasons)
-                        if reasons
-                        else ""
-                    )
-                    + "\n\n• "
-                    + "\n• ".join(
-                        [
-                            f"Liquidity: {balance / 10**18:.4f} ETH "
-                            f"(at least {float(min_liq_eth):g})",
-                            f"Liquidity ratio: {m_ratio:.1f}% (at least {min_ratio:g}%)",
-                            "LP locked: not needed on Uniswap v3"
-                            if is_v3
-                            else f"LP locked: {lp_locked_pct:.0f}% "
-                            f"(at least {min_lp_locked:g}%)",
-                            f"Top holder: {top_holder:.0f}% (at most {max_holder:g}%)",
-                            f"Owner renounced: {'yes' if is_renounced else 'no'}",
-                            f"Security: {sec_status if gp_data else 'no data'}",
-                            f"Tax: buy {buy_str}, sell {sell_str}",
-                            "Honeypot check: "
-                            + {True: "passed", False: "failed", None: "no answer"}[
-                                is_safe
-                            ],
-                            "Test sale: "
-                            + {
-                                True: "went through",
-                                False: "failed",
-                                None: "no answer",
-                            }[can_sell],
-                            "Source verified: "
-                            + (
-                                "yes"
-                                if gp_data and gp_data.get("is_verified")
-                                else "no"
-                            ),
-                        ]
-                    )
-                )
-
-            if reasons and not force_buy:
-                await tokens_mark_audit_complete(token_addr, reasons[0])
-                label = PAIR_LABELS.get(reasons[0], reasons[0])
-                results.append(f"🚫 {symbol} — {escape_markdown(label)}")
-                continue
-
-            passed += 1
-            if current_mode("new") != MODE_LIVE:
-                if force_buy:
-                    results.append(
-                        f"👀 {symbol} — the New Token Monitor is on "
-                        f"{MODE_NAMES[current_mode('new')]}. Switch it to "
-                        "Live under Monitors on the Overview to buy."
-                    )
-                    continue
-                await tokens_mark_audit_complete(token_addr, "watched")
-                if metrics.get("success"):
-                    await tokens_position_add(
-                        {
-                            **entry,
-                            "eth_spent": OPTIONS.get("buy_amount_eth", 0.0001),
-                            "status": "paper",
-                        },
-                        metrics,
-                        sec_status,
-                        is_renounced,
-                        gp_data,
-                    )
-                watched.append(f"${symbol} · {balance / 10**18:.2f} ETH liquidity")
-                results.append(f"👀 {watched[-1]} · would buy")
-                continue
-            buy_amount = OPTIONS.get("buy_amount_eth", 0.0001)
-            tx_hash, buy_error = await execute_buy(
-                conf,
-                token_addr,
-                buy_amount,
-                entry["pair_address"],
-                monitor="new",
-                buy_tax=(gp_data or {}).get("buy_tax"),
-            )
-            if not tx_hash:
-                entry["buy_error"] = buy_error
-                await tokens_mark_for_retry(token_addr)
-                failed.append(f"❌ {symbol} — {escape_markdown(buy_error)}")
-                results.append(failed[-1])
-                continue
-
-            entry["buy_tx"] = tx_hash
-            entry["eth_spent"] = ((await trade_result(conf, tx_hash)) or {}).get(
-                "eth_spent"
-            )
-            await tokens_position_add(entry, metrics, sec_status, is_renounced, gp_data)
-            await tokens_mark_audit_complete(token_addr, "monitoring")
-            bought += 1
-            charts.append((entry.get("symbol") or "???", entry["pair_address"]))
-            forced = " · forced" if reasons else ""
-            dex = await dex_name(conf, entry["pair_address"], short=True)
-            dex = f" · {dex}" if dex else ""
-            buys.append(
-                f"${symbol} · {balance / 10**18:.2f} ETH liquidity{dex}{forced}"
-            )
-            results.append(f"✅ {buys[-1]}")
-
-        except Exception as e:
-            sentry_sdk.capture_exception(e)
-            if preview:
-                return f"⚠️ Preview failed: `{e}`"
-            failed.append(f"⚠️ {symbol} — {escape_markdown(e)}")
-            results.append(failed[-1])
-
-    scan = [
-        "🎯 *Token Audit*\n",
-        f"🔎 Audited: `{len(results)}`",
-        f"🛡️ Passed: `{passed}`",
-        f"🛒 Bought: `{bought}`",
-    ]
-    return {
-        "text": "\n".join(scan + [""] + results),
-        "charts": charts,
-        "buys": buys,
-        "watched": watched,
-        "failed": failed,
-    }
 
 
 async def check_honeypot(token_addr: str, chain_id: int = 8453) -> bool | None:
@@ -534,12 +306,3 @@ async def get_token_metrics(
         sentry_sdk.capture_exception(e)
 
     return stats
-
-
-def parse_pair_created(log: Any) -> tuple[str, str, str]:
-    t0 = "0x" + log["topics"][1].hex()[-40:]
-    t1 = "0x" + log["topics"][2].hex()[-40:]
-    topic = "0x" + log["topics"][0].hex().removeprefix("0x")
-    start = 44 if topic.lower() == POOL_CREATED_TOPIC else 12
-    pair = "0x" + log["data"][start : start + 20].hex().removeprefix("0x")
-    return t0, t1, pair

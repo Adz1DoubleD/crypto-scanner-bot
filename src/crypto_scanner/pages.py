@@ -221,9 +221,9 @@ a.button {
 a.button.quiet { background: transparent; color: var(--text); border: 1px solid var(--line); }
 .muted { color: var(--muted); }
 .text { white-space: pre-wrap; }
-.grid.three { grid-template-columns: repeat(3, 1fr); }
-.grid.three .card { padding: 12px; }
-.grid.three p { margin: 2px 0 0; font-size: 0.85rem; }
+.grid.two { grid-template-columns: repeat(2, 1fr); }
+.grid.two .card { padding: 12px; }
+.grid.two p { margin: 2px 0 0; font-size: 0.85rem; }
 .result { font-size: 22px; font-weight: 700; }
 .up { color: var(--good); }
 .down { color: var(--bad); }

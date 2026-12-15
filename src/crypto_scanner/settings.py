@@ -62,26 +62,15 @@ MODE_OFF, MODE_WATCH, MODE_LIVE = 0, 1, 2
 MODE_NAMES = {MODE_OFF: "Off", MODE_WATCH: "Watch", MODE_LIVE: "Live"}
 MODE_ICONS = {MODE_OFF: "pause", MODE_WATCH: "watch", MODE_LIVE: "coins"}
 
-MONITORS = ("new", "trending")
-BETA = "v4"
-SCANS = (*MONITORS, BETA)
+MONITORS = ("trending",)
 
 OPTION_DEFAULTS = {
-    "new_mode": MODE_WATCH,
     "trending_mode": MODE_OFF,
-    "v4_mode": MODE_OFF,
     "buy_amount_eth": 0.001,
     "max_positions": 3,
     "slippage": 5.0,
     "min_eth_balance": 0.01,
-    "new_monitor_interval": 5,
-    "audit_cooldown": 120,
-    "min_liquidity_eth": 2.0,
-    "min_ratio_percent": 15.0,
-    "min_lp_locked_pct": 80,
     "max_top_holder_pct": 10.0,
-    "auto_audit_max": 20,
-    "max_audits": 3,
     "trending_monitor_interval": 60,
     "trending_min_liq_usd": 250000.0,
     "trending_min_momentum_h1": 3.0,
@@ -149,24 +138,13 @@ GROUPS = {
         "Trading",
         ["buy_amount_eth", "max_positions", "slippage", "min_eth_balance"],
     ),
-    "audit": (
-        "Token Audit",
-        [
-            "min_liquidity_eth",
-            "min_ratio_percent",
-            "min_lp_locked_pct",
-            "max_top_holder_pct",
-            "audit_cooldown",
-            "auto_audit_max",
-            "max_audits",
-        ],
-    ),
     "trending": (
-        "Trending",
+        "What to Buy",
         [
             "trending_min_liq_usd",
             "trending_min_momentum_h1",
             "trending_min_pool_age_hours",
+            "max_top_holder_pct",
         ],
     ),
     "selling": (
@@ -186,7 +164,6 @@ GROUPS = {
     "schedule": (
         "Schedule & Upkeep",
         [
-            "new_monitor_interval",
             "sell_monitor_interval",
             "trending_monitor_interval",
             "health_check_interval",
@@ -196,20 +173,12 @@ GROUPS = {
 }
 
 LABELS = {
-    "new_mode": ("New Token Monitor", ""),
     "trending_mode": ("Trending Token Monitor", ""),
-    "v4_mode": ("Uniswap v4 Monitor", ""),
     "buy_amount_eth": ("Buy Amount", "ETH"),
     "max_positions": ("Max Positions", ""),
     "slippage": ("Slippage", "%"),
     "min_eth_balance": ("Minimum Balance", "ETH"),
-    "min_liquidity_eth": ("Min Liquidity", "ETH"),
-    "min_ratio_percent": ("Min Liquidity Ratio", "%"),
-    "min_lp_locked_pct": ("Min LP Locked", "%"),
     "max_top_holder_pct": ("Max Top Holder", "%"),
-    "audit_cooldown": ("Audit Delay", "min"),
-    "auto_audit_max": ("Audits per Run", ""),
-    "max_audits": ("Max Retries", ""),
     "trending_min_liq_usd": ("Min Liquidity", "USD"),
     "trending_min_momentum_h1": ("Min 1h Momentum", "%"),
     "trending_min_pool_age_hours": ("Min Pool Age", "h"),
@@ -222,7 +191,6 @@ LABELS = {
     "dead_token_threshold": ("Dead Token Move", "%"),
     "dead_token_hours": ("Dead Token After", "h"),
     "max_hold_hours": ("Max Hold", "h"),
-    "new_monitor_interval": ("New Token Monitor", "min"),
     "sell_monitor_interval": ("Sell Monitor", "min"),
     "trending_monitor_interval": ("Trending Token Monitor", "min"),
     "health_check_interval": ("Health Check", "min"),
@@ -234,13 +202,7 @@ LIMITS = {
     "max_positions": (1, 50),
     "slippage": (0, 50),
     "min_eth_balance": (0, 10),
-    "min_liquidity_eth": (0, 1000),
-    "min_ratio_percent": (1, 100),
-    "min_lp_locked_pct": (0, 100),
     "max_top_holder_pct": (1, 100),
-    "audit_cooldown": (1, 10080),
-    "auto_audit_max": (1, 100),
-    "max_audits": (1, 100),
     "trending_min_liq_usd": (0, None),
     "trending_min_momentum_h1": (0, 100),
     "trending_min_pool_age_hours": (0, 8760),
@@ -253,7 +215,6 @@ LIMITS = {
     "dead_token_threshold": (0.1, 10),
     "dead_token_hours": (1, 168),
     "max_hold_hours": (0, 720),
-    "new_monitor_interval": (1, 10080),
     "sell_monitor_interval": (1, 10080),
     "trending_monitor_interval": (1, 10080),
     "health_check_interval": (1, 10080),
@@ -267,10 +228,6 @@ MODE_HELP = {
     MODE_LIVE: "buys with your wallet.",
 }
 SELLING_NOTE = (
-    "Open positions keep selling on your rules while the New or Trending Token "
-    "Monitor is on Watch or Live. With both Off, nothing is bought or sold."
-)
-BETA_HELP = (
-    "checks new Uniswap v4 pools and follows the ones that pass as test picks, "
-    "under v4 Beta in Positions. It never buys."
+    "Open positions keep selling on your rules while the monitor is on Watch or "
+    "Live. With it Off, nothing is bought or sold."
 )

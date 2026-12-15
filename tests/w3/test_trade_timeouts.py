@@ -82,7 +82,7 @@ async def test_a_buy_allows_for_the_tokens_buy_tax_on_top_of_slippage(
 ):
     from crypto_scanner.settings import OPTIONS
 
-    OPTIONS["new_mode"] = 2
+    OPTIONS["trending_mode"] = 2
     w3 = fake_w3()
     monkeypatch.setattr(trade, "open_w3", AsyncMock(return_value=w3))
 

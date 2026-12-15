@@ -229,24 +229,25 @@ async def test_the_triangle_turns_yellow_on_a_health_problem(client, monkeypatch
     assert "aria-label='Health problems'" in text and "icon warn" in text
 
 
-async def test_overview_switches_the_monitors_with_popups(client):
+async def test_overview_switches_the_monitor_with_popups(client):
     from crypto_scanner.settings import OPTIONS
 
-    OPTIONS.update(new_mode=1, trending_mode=0, v4_mode=0)
+    OPTIONS.update(trending_mode=1)
     headers = await signed_in(client)
     text = await (await client.get("/scanner/", headers=headers)).text()
-    assert "<h2 id='monitors'>" in text
-    assert "data-confirm='Turn New Token Monitor to Live?' data-yes='Go Live'" in text
-    assert "data-confirm='Turn New Token Monitor Off?' data-yes='Turn Off'" in text
-    assert "your 1 open position stop selling" in text
-    assert "data-confirm='Turn Trending Token Monitor to Watch?'" in text
-    assert text.count("class='small on' aria-pressed='true'") == 3
-    assert "Uniswap v4 Monitor<span class='tag'>Beta</span>" in text
-    assert "data-confirm='Turn on the Uniswap v4 Monitor?' data-yes='Turn On'" in text
-    assert "Off: it doesn’t run." in text
+    assert "<h2 id='monitors'>" in text and "Monitor</h2>" in text
+    assert (
+        "data-confirm='Turn Trending Token Monitor to Live?' data-yes='Go Live'" in text
+    )
+    assert "data-confirm='Turn Trending Token Monitor Off?' data-yes='Turn Off'" in text
+    assert "Your 1 open position stop selling" in text
+    assert text.count("class='small on' aria-pressed='true'") == 1
+    assert "New Token Monitor" not in text and "Uniswap v4 Monitor" not in text
 
-    after = await client.get("/scanner/?saved=new_mode", headers=headers)
-    assert "New Token Monitor: Watch. It finds and checks tokens" in await after.text()
+    after = await client.get("/scanner/?saved=trending_mode", headers=headers)
+    assert "Trending Token Monitor: Watch. It finds and checks tokens" in (
+        await after.text()
+    )
 
 
 async def test_overview_shows_stats_and_charts(client):
@@ -257,26 +258,27 @@ async def test_overview_shows_stats_and_charts(client):
     assert (
         text.index("Balances</h2>")
         < text.index("Results So Far</h2>")
-        < text.index("Monitors</h2>")
+        < text.index("Monitor</h2>")
         < text.index("Activity</h2>")
         < text.index("Stats</h2>")
     )
     assert "<h3>Live</h3><div class='result up'>+5.0%</div>" in text
-    assert "Avg return, 4 closed" in text
+    assert "Avg return, 2 closed" in text
     assert "<h3>Watch</h3><div class='result up'>+12.0%</div>" in text
-    assert "<h3>v4 Beta</h3><div class='result down'>-23.5%</div>" in text
+    assert "<h3>v4 Beta</h3>" not in text
     assert "<td>Open positions</td>" in text and "Monitoring" not in text
     assert "0.2500 ETH" in text and "$750.00" in text and "Connection error" in text
     assert "+1.50% in the last 24 hours" in text
-    assert ">v4 Beta</th>" in text and ">Total</th>" not in text
+    assert ">Trending</th>" in text and ">v4 Beta</th>" in text
+    assert "before the scanner was Trending-only" in text
     assert "<tr class='group'><th colspan='4'>Live</th></tr>" in text
-    assert "<tr class='group'><th colspan='4'>Watch &amp; Beta</th></tr>" in text
+    assert "<tr class='group'><th colspan='4'>Watch</th></tr>" in text
     assert "<td>Picks</td>" in text and "<td class='num'>9</td>" in text
     assert "+0.001000 ETH (+$3.00)" in text
     assert "Live: Running P&amp;L (ETH)" in text
-    assert "v4 Beta: Return per Pick (%)" in text
-    assert "href='/scanner/positions?group=beta&show=closed'" in text
-    assert "Would have made" not in text.lower()
+    assert "Watch: Return per Pick (%)" in text
+    assert "href='/scanner/positions?group=watch&show=closed'" in text
+    assert "Would have made" not in text.lower() and "Pretend" not in text
     assert text.count("<svg class='chart'") == 3
     assert "href='/scanner/?days=7#stats' class=on>7 Days" in text
     assert "<h2 id='stats'>" in text
@@ -284,28 +286,22 @@ async def test_overview_shows_stats_and_charts(client):
     assert "⏸" not in text and "(--)" not in text
 
 
-async def test_positions_has_live_watch_and_v4_beta(client):
+async def test_positions_has_live_and_watch(client):
     headers = await signed_in(client)
     text = await (await client.get("/scanner/positions", headers=headers)).text()
     views.positions_list.assert_awaited_with(("monitoring",))
     assert "ETH in / out" in text and "Real positions" in text
     assert "group=live&show=open' class=on>Live" in text
-    assert ">Watch</a>" in text and ">v4 Beta</a>" in text
-
-    text = await (
-        await client.get("/scanner/positions?group=beta&show=closed", headers=headers)
-    ).text()
-    views.positions_list.assert_awaited_with(("paper-closed",))
-    assert "buying on v4 isn" in text and "ETH in / out" not in text
-    assert "href='/scanner/positions/3'" in text
-    assert "<th>Closed</th>" in text and ">Peak</th>" not in text
-    assert "<th>Found by</th>" not in text and "<td title='" in text
+    assert ">Watch</a>" in text and ">v4 Beta</a>" not in text
 
     text = await (
         await client.get("/scanner/positions?group=watch&show=closed", headers=headers)
     ).text()
-    assert "Not real money" in text and "Pretend" not in text
-    assert "href='/scanner/positions/3'" not in text
+    views.positions_list.assert_awaited_with(("paper-closed",))
+    assert "Not real money" in text and "ETH in / out" not in text
+    assert "href='/scanner/positions/3'" in text and "<td>v4 Beta</td>" in text
+    assert "<th>Closed</th>" in text and ">Peak</th>" not in text
+    assert "<td title='" in text
     assert (await client.get("/scanner/watch", headers=headers)).status == 404
 
 
@@ -331,13 +327,13 @@ async def test_a_missing_position_is_404(client, monkeypatch):
     assert r.status == 404
 
 
-async def test_pairs_filters_and_reasons(client, monkeypatch):
+async def test_tokens_shows_what_trending_checked(client, monkeypatch):
     found = AsyncMock(
         return_value=[
             {
                 "id": 8,
                 "symbol": "<b>X</b>",
-                "source": "v4",
+                "source": "trending",
                 "status": "spam",
                 "found_at": WHEN,
             }
@@ -349,18 +345,15 @@ async def test_pairs_filters_and_reasons(client, monkeypatch):
     )
     headers = await signed_in(client)
     text = await (
-        await client.get("/scanner/tokens?status=rejected&source=v4", headers=headers)
+        await client.get("/scanner/tokens?status=rejected", headers=headers)
     ).text()
-    assert found.await_args.args[1] == ("v4",)
-    assert views.tokens_get_rejection_counts.await_args.args == (("v4",),)
+    assert found.await_args.args[1] == ("trending",)
+    assert views.tokens_get_rejection_counts.await_args.args == (("trending",),)
     assert "spam" in found.await_args.args[0]
     assert "&lt;b&gt;X&lt;/b&gt;" in text
-    assert "Why Tokens Were Rejected" in text
-    assert "Spam Name: 4" in text and "Every rejected v4 Beta token" in text
-    assert ">Passed</a>" in text and "Would Buy</a>" not in text
-
-    await client.get("/scanner/tokens", headers=headers)
-    assert found.await_args.args == ((), ("new", "trending"))
+    assert "Why Tokens Were Rejected" in text and "Spam Name: 4" in text
+    assert ">Passed</a>" in text and ">Waiting</a>" not in text
+    assert "New &amp; Trending" not in text and "Preview Buy" not in text
 
 
 async def test_health_page(client, monkeypatch):

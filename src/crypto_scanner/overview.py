@@ -1,4 +1,5 @@
-"""The Overview: balances, the monitors, what runs next, stats and charts."""
+"""The Overview: balances, results so far, the monitor, what runs next, stats
+and charts."""
 
 import asyncio
 import html
@@ -13,7 +14,7 @@ from .core import HOME, respond
 from .db.tokens import positions_list, tokens_get_stats
 from .helpers import format_timestamp
 from .pages import heading
-from .settings import MODE_NAMES, MODE_OFF, MONITORS, SCANS, current_mode
+from .settings import MODE_NAMES, MODE_OFF, current_mode
 from .status import balances
 from .views import SOURCES
 from .w3.tools import fetch_eth_usd_price, wallet_balances
@@ -34,34 +35,24 @@ async def crypto_today() -> list[str | tuple[str, str]]:
         for name, eth in wallet["networks"]
         if eth is None
     ]
-    modes = {m: current_mode(m) for m in SCANS}
-    if all(mode == MODE_OFF for mode in modes.values()):
+    mode = current_mode("trending")
+    if mode == MODE_OFF:
         return lines
     stats, *_ = await tokens_get_stats(days=1)
-    each = stats["monitors"]
-    live = [each[m] for m in MONITORS]
-    unbought = [each[m] for m in SCANS]
-    bought, sold = sum(m["bought"] for m in live), sum(m["closed"] for m in live)
-    eth_pnl = sum(m["eth_pnl"] for m in live)
-    closed = sum(m["would_closed"] for m in unbought)
+    trending = stats["monitors"]["trending"]
     lines.append(
-        "Monitors: "
-        + ", ".join(
-            f"{SOURCES[m]} "
-            + (("On" if mode else "Off") if m == "v4" else MODE_NAMES[mode])
-            for m, mode in modes.items()
-        )
-        + f" · {stats['active_positions']} open"
+        f"Trending Token Monitor: {MODE_NAMES[mode]} · {stats['active_positions']} open"
     )
-    if bought or sold:
+    if trending["bought"] or trending["closed"]:
         lines.append(
-            f"Live, last 24 hours: {bought} bought, {sold} sold"
-            + (f", P&L {eth_pnl:+.6f} ETH" if sold else "")
+            f"Live, last 24 hours: {trending['bought']} bought, "
+            f"{trending['closed']} sold"
+            + (f", P&L {trending['eth_pnl']:+.6f} ETH" if trending["closed"] else "")
         )
-    if closed:
-        made = sum(m["would_avg"] * m["would_closed"] for m in unbought) / closed
+    if trending["would_closed"]:
         lines.append(
-            f"Watch & Beta, last 24 hours: {closed} closed, avg return {made:+.1f}%"
+            f"Watch, last 24 hours: {trending['would_closed']} closed, avg return "
+            f"{trending['would_avg']:+.1f}%"
         )
     return lines
 
@@ -79,9 +70,15 @@ async def overview(request: web.Request) -> web.Response:
         key=lambda p: p["last_updated"],
     )
     columns = [
-        ("New", stats["monitors"]["new"], True),
-        ("Trending", stats["monitors"]["trending"], True),
-        ("v4 Beta", stats["monitors"]["v4"], False),
+        (title, figures, source != "v4")
+        for title, source in (
+            ("Trending", "trending"),
+            ("New", "new"),
+            ("v4 Beta", "v4"),
+        )
+        for figures in [stats["monitors"][source]]
+        if source == "trending"
+        or any(figures[k] for k in ("found", "bought", "watched", "would_closed"))
     ]
     eth_usd = (
         await fetch_eth_usd_price()
@@ -123,7 +120,7 @@ async def overview(request: web.Request) -> web.Response:
             ),
             True,
         ),
-        ("Watch & Beta", None, False),
+        ("Watch", None, False),
         ("Picks", lambda m: m["watched"], False),
         (
             "Avg return",
@@ -153,8 +150,14 @@ async def overview(request: web.Request) -> web.Response:
             for label, show, live in rows
         )
         + "</table></div>"
-        + "<p class='muted'>Live is real money. Watch & Beta is what Watch mode and v4 "
-        "Beta would have done.</p>"
+        + "<p class='muted'>Live is real money. Watch is what Watch mode would have "
+        "done."
+        + (
+            " New and v4 Beta are from before the scanner was Trending-only."
+            if len(columns) > 1
+            else ""
+        )
+        + "</p>"
     )
 
     sold = [p for p in closed if p["status"] == "completed"]
@@ -175,13 +178,6 @@ async def overview(request: web.Request) -> web.Response:
                 running,
             )
         )
-    unbought = [
-        (title, [p for p in paper if (p["source"] == "v4") == beta], group)
-        for title, beta, group in (
-            ("Watch: Return per Pick (%)", False, "watch"),
-            ("v4 Beta: Return per Pick (%)", True, "beta"),
-        )
-    ]
     for title, items, group, kind, link in (
         ("Live: Running P&L (ETH)", points, counted, "line", "positions?show=closed"),
         (
@@ -198,24 +194,21 @@ async def overview(request: web.Request) -> web.Response:
             "columns",
             "positions?show=closed",
         ),
-        *(
-            (
-                title,
-                [
-                    (
-                        f"${p['symbol'] or '?'} #{p['id']} · "
-                        f"{SOURCES.get(p['source'], '')} · "
-                        f"{float(p['pnl_percent']):+.1f}% · "
-                        f"{format_timestamp(p['last_updated'])[0]}",
-                        float(p["pnl_percent"]),
-                    )
-                    for p in picks
-                ],
-                picks,
-                "columns",
-                f"positions?group={kind}&show=closed",
-            )
-            for title, picks, kind in unbought
+        (
+            "Watch: Return per Pick (%)",
+            [
+                (
+                    f"${p['symbol'] or '?'} #{p['id']} · "
+                    f"{SOURCES.get(p['source'], '')} · "
+                    f"{float(p['pnl_percent']):+.1f}% · "
+                    f"{format_timestamp(p['last_updated'])[0]}",
+                    float(p["pnl_percent"]),
+                )
+                for p in paper
+            ],
+            paper,
+            "columns",
+            "positions?group=watch&show=closed",
         ),
     ):
         if not items:
@@ -256,12 +249,7 @@ async def overview(request: web.Request) -> web.Response:
         ),
     ] + [
         (name, f"Next at {when}, in {wait}" if wait else when)
-        for name in (
-            "New Token Monitor",
-            "Trending Token Monitor",
-            "Uniswap v4 Monitor",
-            "Sell Monitor",
-        )
+        for name in ("Trending Token Monitor", "Sell Monitor")
         for when, wait in [jobs.job_status(name)]
         if when != "Off" and (name != "Sell Monitor" or stats.get("active_positions"))
     ]
@@ -272,18 +260,12 @@ async def overview(request: web.Request) -> web.Response:
     modes = await controls.monitors(request)
     ever = stats if days == 0 else (await tokens_get_stats(days=0))[0]
     results = ""
-    for title, picked, count, avg in (
-        ("Live", MONITORS, "closed", "avg_pnl"),
-        ("Watch", MONITORS, "would_closed", "would_avg"),
-        ("v4 Beta", ("v4",), "would_closed", "would_avg"),
+    trending = ever["monitors"]["trending"]
+    for title, count, avg in (
+        ("Live", "closed", "avg_pnl"),
+        ("Watch", "would_closed", "would_avg"),
     ):
-        done = sum(ever["monitors"][m][count] for m in picked)
-        made = (
-            sum(ever["monitors"][m][avg] * ever["monitors"][m][count] for m in picked)
-            / done
-            if done
-            else 0.0
-        )
+        done, made = trending[count], trending[avg]
         results += (
             f"<div class='card'><h3>{title}</h3>"
             + (
@@ -300,7 +282,7 @@ async def overview(request: web.Request) -> web.Response:
         heading("overview", "Overview")
         + await wallet
         + heading("chart", "Results So Far", 2)
-        + f"<div class='grid three'>{results}</div>"
+        + f"<div class='grid two'>{results}</div>"
         + modes
         + heading("clock", "Activity", 2)
         + "<div class='card'><table>"

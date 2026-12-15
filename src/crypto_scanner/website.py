@@ -23,7 +23,6 @@ def add_web_routes(app: web.Application, prefix: str = "/scanner") -> None:
     site.router.add_post(r"/positions/{id:\d+}/sell", controls.sell)
     site.router.add_get("/tokens", views.tokens)
     site.router.add_get(r"/tokens/{id:\d+}", views.pair)
-    site.router.add_post(r"/tokens/{id:\d+}/{how:buy|preview}", controls.buy)
     site.router.add_post(r"/{table:tokens|positions}/{id:\d+}/remove", controls.remove)
     site.router.add_get("/settings", controls.settings)
     site.router.add_post("/settings", controls.settings)

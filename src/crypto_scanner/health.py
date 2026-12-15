@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import sentry_sdk
 
 from .db.core import db_session
-from .db.tokens import db_total_mb, tokens_get_by_status, tokens_get_stats
+from .db.tokens import db_total_mb, tokens_get_by_status
 from .networks import NETWORKS
 from .settings import (
     MODE_LIVE,
@@ -23,7 +23,6 @@ from .trading.trending import TRENDING_RUN
 from .w3 import get_w3_service
 from .w3.tools import fetch_network_bal
 
-PAIRS_BACKLOG_LIMIT = 10
 STARTED_AT = datetime.now(timezone.utc)
 
 
@@ -119,37 +118,6 @@ async def scanner_health() -> dict:
             f"(minimum {minimum:g})"
         )
 
-    if current_mode("new") != MODE_OFF:
-        try:
-            stats, _, _, last_scan = await tokens_get_stats(days=1)
-        except Exception as e:
-            sentry_sdk.capture_exception(e)
-        else:
-            waiting = stats.get("due", 0)
-            if waiting > PAIRS_BACKLOG_LIMIT:
-                batch = int(OPTIONS.get("auto_audit_max") or 20)
-                minutes = float(OPTIONS.get("new_monitor_interval") or 5)
-                hours = waiting / batch * minutes / 60
-                new = stats.get("monitors", {}).get("new", {}).get("found", 0)
-                alerts.append(
-                    f"📦 *New Tokens Backlog*: `{waiting}` overdue to be checked, "
-                    f"{new} found in the last 24h. Checking {batch} every "
-                    f"{minutes:g} min, "
-                    + (f"about {hours:.0f}h to clear" if hours >= 1 else "under 1h")
-                )
-            interval = timedelta(
-                minutes=float(OPTIONS.get("health_check_interval") or 60)
-            )
-            found = (last_scan or {}).get("found_at")
-            if found is not None and found.tzinfo is None:
-                found = found.replace(tzinfo=timezone.utc)
-            age = datetime.now(timezone.utc) - max(found or STARTED_AT, STARTED_AT)
-            if age >= interval and found is None:
-                alerts.append("📉 *No New Tokens*: none found")
-            elif age >= interval:
-                hours, minutes = divmod(int(age.total_seconds() // 60), 60)
-                alerts.append(f"📉 *No New Tokens*: none for {hours}h {minutes}m")
-
     if current_mode("trending") != MODE_OFF:
         every = timedelta(minutes=float(OPTIONS.get("trending_monitor_interval") or 60))
         if TRENDING_RUN.get("error"):
@@ -173,7 +141,6 @@ async def scanner_health() -> dict:
     forced = forced_mode()
     monitors = (
         [
-            f"🆕 New: {MODE_NAMES[current_mode('new')]}",
             f"📈 Trending: {MODE_NAMES[current_mode('trending')]}"
             + (
                 f" · last run {TRENDING_RUN['at'].astimezone(ZoneInfo(SETTINGS.timezone)):%H:%M}, "
@@ -181,7 +148,6 @@ async def scanner_health() -> dict:
                 if TRENDING_RUN
                 else ""
             ),
-            f"🌐 Uniswap v4 (Beta): {'Off' if current_mode('v4') == MODE_OFF else 'On'}",
         ]
         + (
             [f"Capped at {MODE_NAMES[forced]} for this run"]
@@ -201,7 +167,7 @@ async def scanner_health() -> dict:
         ("🌐 *Web3*", rpc_lines),
         ("💰 *Wallet*", wallet),
         ("🗄️ *Database*", [db_line]),
-        ("🛰️ *Token Monitors*", monitors),
+        ("🛰️ *Monitor*", monitors),
     )
     text = "\n\n".join(
         title

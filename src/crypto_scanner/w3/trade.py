@@ -61,7 +61,7 @@ async def execute_buy(
     token_addr: str,
     amount_eth: float,
     pair_addr: str | None = None,
-    monitor: str = "new",
+    monitor: str = "trending",
     buy_tax: float | None = None,
 ) -> tuple[str | None, str | None]:
     """Buy the token with ETH. The least accepted is the quote less slippage and

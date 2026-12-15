@@ -1,5 +1,5 @@
-"""The New Token Monitor, the Uniswap v4 Monitor (Beta) and the position
-monitor that sells on your rules."""
+"""The position monitor: it follows every open position, real or a Watch pick,
+and sells on your rules."""
 
 import asyncio
 import time
@@ -10,28 +10,15 @@ import sentry_sdk
 
 from ..db.tokens import (
     tokens_get_by_status,
-    tokens_get_for_audit,
-    tokens_get_status_count,
     tokens_mark_completed,
     tokens_position_update,
 )
 from ..helpers import escape_markdown
-from ..networks import (
-    NETWORKS,
-)
-from ..settings import MODE_OFF, MONITORS, OPTIONS, current_mode
-from ..w3.audit import (
-    audit_pair,
-    check_honeypot,
-    get_security_audit,
-    get_token_metrics,
-)
-from ..w3.tools import (
-    dex_name,
-    trade_result,
-)
+from ..networks import NETWORKS
+from ..settings import OPTIONS
+from ..w3.audit import check_honeypot, get_security_audit, get_token_metrics
+from ..w3.tools import dex_name, trade_result
 from ..w3.trade import execute_sell
-from ..w3.v4 import audit_v4
 
 _NO_ENTRY_WARNED: set[int] = set()
 
@@ -40,40 +27,11 @@ PAPER_CHECK_SECONDS = 270
 _PAPER_CHECKED: dict[int, float] = {}
 
 
-async def run_pairs_monitor() -> dict[str, Any] | str:
-    max_positions = int(OPTIONS.get("max_positions", 5))
-    active_count = await tokens_get_status_count("monitoring", "positions")
-    slots = max_positions - active_count
-    result: dict[str, Any] | str
-    if slots <= 0:
-        result = f"⏸️ Max positions reached ({active_count}/{max_positions})"
-    elif not (ready_to_audit := await tokens_get_for_audit()):
-        result = "📭 No new tokens ready to audit"
-    else:
-        result = await audit_pair(ready_to_audit, max_buys=slots)
-        if isinstance(result, dict):
-            result["positions"] = (
-                active_count + len(result["charts"]),
-                max_positions,
-            )
-    return result
-
-
-async def run_v4_monitor() -> dict[str, Any]:
-    """The Uniswap v4 Monitor (Beta): check new v4 pools; the ones that pass
-    become v4 Beta test picks. It never buys."""
-    ready = await tokens_get_for_audit(source="v4")
-    return await audit_v4(ready) if ready else {"text": "", "watched": []}
-
-
 async def run_sell_monitor() -> dict[str, Any]:
-    """Follow every open position and sell on your rules. Real positions only
-    while the New or Trending Token Monitor is on; Watch and v4 Beta picks (not
-    Beta) whenever the sell monitor runs."""
-    active_positions = (
-        await tokens_get_by_status(status="monitoring", table="positions")
-        if any(current_mode(m) != MODE_OFF for m in MONITORS)
-        else []
+    """Follow every open position, real or a Watch pick, and sell on your
+    rules. It runs while the Trending Token Monitor is on."""
+    active_positions = await tokens_get_by_status(
+        status="monitoring", table="positions"
     )
     s = OPTIONS
     sells: list[str] = []

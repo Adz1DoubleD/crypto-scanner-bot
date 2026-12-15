@@ -31,7 +31,7 @@ def chain(monkeypatch, database):
         {"at": datetime.now(timezone.utc), "fetched": 120, "error": None},
     )
 
-    def setup(rpcs=((["A 🟢 5ms"], []),), balances=(0.5,), stats=None):
+    def setup(rpcs=((["A 🟢 5ms"], []),), balances=(0.5,)):
         monkeypatch.setattr(
             health, "NETWORKS", {f"Net{i}": {} for i in range(len(balances))}
         )
@@ -44,14 +44,6 @@ def chain(monkeypatch, database):
             health,
             "fetch_network_bal",
             AsyncMock(side_effect=[(f"Net{i}", b) for i, b in enumerate(balances)]),
-        )
-        found = datetime.now(timezone.utc) - timedelta(minutes=5)
-        monkeypatch.setattr(
-            health,
-            "tokens_get_stats",
-            AsyncMock(
-                return_value=stats or ({"awaiting": 0}, None, None, {"found_at": found})
-            ),
         )
 
     return setup
@@ -67,7 +59,7 @@ async def test_all_well(chain):
     assert report["low_eth"] is False
     assert report["eth"] == 0.5
     assert "Net0: 🟢 1/1 up" in report["text"]
-    assert "🆕 New: Live" in report["text"]
+    assert "New:" not in report["text"]
     assert "📈 Trending: Live" in report["text"]
 
 
@@ -78,7 +70,7 @@ async def test_low_eth_is_flagged_only_while_a_monitor_is_live(chain):
     assert report["low_eth"] is True
     assert any("Low ETH Balance" in a for a in report["alerts"])
 
-    OPTIONS.update(new_mode=1, trending_mode=0)
+    OPTIONS.update(trending_mode=1)
     chain(balances=(0.001,))
     report = await health.scanner_health()
     assert report["low_eth"] is False
@@ -96,35 +88,22 @@ async def test_unknown_balance_is_not_treated_as_low(chain):
 
 
 @pytest.mark.asyncio
-async def test_rpc_outage_and_quiet_pairs_are_reported(chain):
-    old = datetime.now(timezone.utc) - timedelta(hours=3)
-    chain(
-        rpcs=((["A ❌ Timeout", "B ❌ Offline"], ["A ❌ Timeout", "B ❌ Offline"]),),
-        stats=(
-            {"awaiting": 300, "due": 50},
-            None,
-            None,
-            {"found_at": old.replace(tzinfo=None)},
-        ),
-    )
+async def test_an_rpc_outage_is_reported(chain):
+    chain(rpcs=((["A ❌ Timeout", "B ❌ Offline"], ["A ❌ Timeout", "B ❌ Offline"]),))
 
     report = await health.scanner_health()
 
     assert "🔥 *Net0 RPC*: all 2 nodes down" in report["alerts"]
-    assert (
-        "📦 *New Tokens Backlog*: `50` overdue to be checked, 0 found in the "
-        "last 24h. Checking 20 every 5 min, under 1h"
-    ) in report["alerts"]
-    assert any("none for 3h" in a for a in report["alerts"])
+    assert not any("New Tokens" in a for a in report["alerts"])
 
 
 @pytest.mark.asyncio
 async def test_watch_only_is_shown(chain):
-    OPTIONS.update(new_mode=1, trending_mode=0)
+    OPTIONS.update(trending_mode=1)
     chain()
 
     text = (await health.scanner_health())["text"]
-    assert "🆕 New: Watch" in text and "📈 Trending: Off" in text
+    assert "📈 Trending: Watch" in text
 
 
 @pytest.mark.asyncio
@@ -142,7 +121,7 @@ async def test_checking_health_never_cleans_the_database(monkeypatch, chain):
 
 @pytest.mark.asyncio
 async def test_watch_only_never_alerts_about_eth(chain):
-    OPTIONS.update(new_mode=1, trending_mode=1)
+    OPTIONS.update(trending_mode=1)
     chain(balances=(0.001,))
 
     report = await health.scanner_health()
@@ -150,49 +129,6 @@ async def test_watch_only_never_alerts_about_eth(chain):
     assert report["low_eth"] is False
     assert not any("ETH" in a for a in report["alerts"])
     assert "ETH: 0.0010" in report["text"]
-
-
-@pytest.mark.asyncio
-async def test_a_fresh_start_gets_time_to_find_pairs(chain, database, monkeypatch):
-    chain(stats=({"awaiting": 0}, None, None, None))
-    monkeypatch.setattr(health, "STARTED_AT", datetime.now(timezone.utc))
-
-    assert (await health.scanner_health())["alerts"] == []
-
-    monkeypatch.setattr(
-        health, "STARTED_AT", datetime.now(timezone.utc) - timedelta(days=1)
-    )
-    chain(stats=({"awaiting": 0}, None, None, None))
-    database()
-    alerts = (await health.scanner_health())["alerts"]
-    assert alerts == ["📉 *No New Tokens*: none found"]
-
-
-@pytest.mark.asyncio
-async def test_old_pairs_count_from_the_start_not_before_it(chain, monkeypatch):
-    long_ago = datetime.now(timezone.utc) - timedelta(days=13)
-    chain(stats=({"awaiting": 0}, None, None, {"found_at": long_ago}))
-    monkeypatch.setattr(health, "STARTED_AT", datetime.now(timezone.utc))
-
-    assert (await health.scanner_health())["alerts"] == []
-
-
-@pytest.mark.asyncio
-async def test_tokens_still_in_their_cooldown_are_not_a_backlog(chain):
-    found = datetime.now(timezone.utc).replace(tzinfo=None)
-    chain(stats=({"awaiting": 353, "due": 0}, None, None, {"found_at": found}))
-
-    alerts = (await health.scanner_health())["alerts"]
-
-    assert not any("Backlog" in a for a in alerts)
-
-
-@pytest.mark.asyncio
-async def test_test_mode_skips_the_pairs_checks(chain, monkeypatch):
-    monkeypatch.setattr(health.SETTINGS, "test_mode", True)
-    chain(stats=({"awaiting": 99, "due": 99}, None, None, None))
-
-    assert (await health.scanner_health())["alerts"] == []
 
 
 @pytest.mark.asyncio

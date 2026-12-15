@@ -1,4 +1,5 @@
-"""Running the monitors and watchers on timers, and sending their alerts."""
+"""Running the Trending Token Monitor, the sell monitor and the health check on
+timers, and sending their alerts."""
 
 import asyncio
 import inspect
@@ -21,13 +22,11 @@ from .settings import (
     MODE_WATCH,
     MONITORS,
     OPTIONS,
-    SCANS,
     SETTINGS,
     current_mode,
 )
-from .trading.monitors import run_pairs_monitor, run_sell_monitor, run_v4_monitor
+from .trading.monitors import run_sell_monitor
 from .trading.trending import run_trending_monitor
-from .trading.watchers import watch_new_pairs, watch_pair_metadata
 
 DEFAULT_INTERVAL_MINUTES = 60
 LIVE_FIRST_RUN_SECONDS = 60
@@ -63,23 +62,11 @@ def _branches(lines: list[str]) -> str:
 
 
 async def _send_buys(name: str) -> None:
-    """Run a buying monitor. Buys and picks show on Positions; only a failed
-    buy is an alert."""
-    if name == "New Token Monitor":
-        result = await run_pairs_monitor()
-        if isinstance(result, str):
-            return
-    else:
-        result = await run_trending_monitor()
-    failed = (result or {}).get("failed", [])
+    """Run the Trending Token Monitor. Buys and picks show on Positions; only a
+    failed buy is an alert."""
+    failed = ((await run_trending_monitor()) or {}).get("failed", [])
     if failed:
         await send_alert(f"⚠️ *Buy Failed* ({name})\n{_branches(failed)}")
-
-
-async def _run_v4(name: str) -> None:
-    """Run the Uniswap v4 Monitor (Beta). Its picks show on Positions, under v4
-    Beta; it never buys, so it has nothing to alert."""
-    await run_v4_monitor()
 
 
 async def _send_sells(name: str) -> None:
@@ -161,48 +148,21 @@ async def _send_health(name: str) -> None:
 
 
 JOBS: dict[str, dict[str, Any]] = {
-    "New Tokens Watcher": {
-        "kind": "loop",
-        "callback": watch_new_pairs,
-        "monitor": ("new", "v4"),
-    },
-    "Token Details Watcher": {
-        "kind": "loop",
-        "callback": watch_pair_metadata,
-        "monitor": ("new", "v4"),
-    },
-    "New Token Monitor": {
-        "kind": "repeating",
+    "Trending Token Monitor": {
         "callback": _send_buys,
-        "monitor": ("new",),
-        "interval": "new_monitor_interval",
+        "monitor": MONITORS,
+        "interval": "trending_monitor_interval",
         "first": 240,
     },
-    "Uniswap v4 Monitor": {
-        "kind": "repeating",
-        "callback": _run_v4,
-        "monitor": ("v4",),
-        "interval": "new_monitor_interval",
-        "first": 300,
-    },
     "Sell Monitor": {
-        "kind": "repeating",
         "callback": _send_sells,
-        "monitor": SCANS,
+        "monitor": MONITORS,
         "interval": "sell_monitor_interval",
         "first": 360,
     },
-    "Trending Token Monitor": {
-        "kind": "repeating",
-        "callback": _send_buys,
-        "monitor": ("trending",),
-        "interval": "trending_monitor_interval",
-        "first": 480,
-    },
     "Scanner Health": {
-        "kind": "repeating",
         "callback": _send_health,
-        "monitor": SCANS,
+        "monitor": MONITORS,
         "interval": "health_check_interval",
         "first": 600,
     },
@@ -254,8 +214,6 @@ def job_status(job_name: str) -> tuple[str, str]:
         watched = JOBS.get(job_name, {}).get("monitor", ())
         if watched and all(current_mode(m) == MODE_OFF for m in watched):
             return "Off", ""
-        if JOBS.get(job_name, {}).get("kind") == "loop" and job_name in TASKS:
-            return "Running", ""
         return "Not Scheduled", ""
 
     tz = ZoneInfo(SETTINGS.timezone)
@@ -283,25 +241,6 @@ def _set_job(
         enabled = _wanted(name)
     if not enabled:
         return False
-
-    if cfg["kind"] == "loop":
-        callback = cfg["callback"]
-
-        async def keep_running() -> None:
-            while True:
-                try:
-                    await callback()
-                except asyncio.CancelledError:
-                    raise
-                except Exception as e:
-                    print(f"❌ Task Crashed: {name} - Error: {e} — restarting in 30s")
-                    sentry_sdk.capture_exception(e)
-                    await asyncio.sleep(30)
-                else:
-                    await asyncio.sleep(1)
-
-        TASKS[name] = asyncio.create_task(keep_running(), name=name)
-        return True
 
     if minutes is None:
         minutes = float(OPTIONS.get(cfg["interval"]) or DEFAULT_INTERVAL_MINUTES)

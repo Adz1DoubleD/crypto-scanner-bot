@@ -10,6 +10,22 @@ from ..settings import (
 )
 from .core import db_session
 
+RETIRED_OPTIONS = (
+    "buy_alerts_enabled",
+    "profit_alerts_enabled",
+    "loss_alerts_enabled",
+    "watch_alerts_enabled",
+    "new_mode",
+    "v4_mode",
+    "new_monitor_interval",
+    "audit_cooldown",
+    "auto_audit_max",
+    "max_audits",
+    "min_liquidity_eth",
+    "min_ratio_percent",
+    "min_lp_locked_pct",
+)
+
 
 async def init_scanner_db() -> None:
     async with db_session() as cur:
@@ -124,21 +140,16 @@ async def init_scanner_db() -> None:
 
         await cur.execute(
             "UPDATE IGNORE scanner_settings SET name = CASE name "
-            "WHEN 'pairs_mode' THEN 'new_mode' "
-            "WHEN 'pairs_monitor_interval' THEN 'new_monitor_interval' "
-            "WHEN 'new_tokens_mode' THEN 'new_mode' "
-            "WHEN 'new_tokens_monitor_interval' THEN 'new_monitor_interval' "
             "WHEN 'strategy_mode' THEN 'trending_mode' "
             "WHEN 'strategy_monitor_interval' THEN 'trending_monitor_interval' "
             "ELSE REPLACE(name, 'strat_', 'trending_') END "
-            "WHERE name IN ('pairs_mode', 'pairs_monitor_interval', 'new_tokens_mode', "
-            "'new_tokens_monitor_interval', "
-            "'strategy_mode', 'strategy_monitor_interval', 'strat_min_liq_usd', "
-            "'strat_min_momentum_h1', 'strat_min_pool_age_hours')"
+            "WHERE name IN ('strategy_mode', 'strategy_monitor_interval', "
+            "'strat_min_liq_usd', 'strat_min_momentum_h1', 'strat_min_pool_age_hours')"
         )
         await cur.execute(
-            "DELETE FROM scanner_settings WHERE name IN ('buy_alerts_enabled', "
-            "'profit_alerts_enabled', 'loss_alerts_enabled', 'watch_alerts_enabled')"
+            f"DELETE FROM scanner_settings WHERE name IN "
+            f"({', '.join(['%s'] * len(RETIRED_OPTIONS))})",
+            RETIRED_OPTIONS,
         )
         await cur.execute("SELECT name, value FROM scanner_settings")
         rows = list(await cur.fetchall() or [])

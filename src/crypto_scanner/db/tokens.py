@@ -2,118 +2,9 @@
 
 from typing import Any
 
-from ..constants import PAIR_RETRY_ALWAYS, PAIR_RETRY_LIMITED, PAIR_STATUS
+from ..constants import PAIR_STATUS
 from ..settings import OPTIONS
 from .core import db_session
-
-
-async def tokens_add(
-    target_address: str,
-    pair_address: str,
-    network: str,
-    decimals: int = 18,
-    source: str = "new",
-    pool_key: str | None = None,
-    status: str = "pending",
-) -> bool:
-    async with db_session() as cur:
-        await cur.execute(
-            """
-            INSERT IGNORE INTO tokens
-            (target_address, pair_address, network, decimals, status, source,
-             pool_key, audit_done)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-        """,
-            (
-                target_address,
-                pair_address,
-                network,
-                decimals,
-                status,
-                source,
-                pool_key,
-                status != "pending",
-            ),
-        )
-        return True
-
-
-async def tokens_update_metadata(address: str, symbol: str, decimals: int) -> None:
-    async with db_session() as cur:
-        await cur.execute(
-            """
-            UPDATE tokens
-            SET symbol = %s, decimals = %s, status = 'awaiting'
-            WHERE target_address = %s
-        """,
-            (symbol, decimals, address),
-        )
-
-
-async def tokens_mark_as_invalid(address: str) -> None:
-    async with db_session() as cur:
-        await cur.execute(
-            "UPDATE tokens SET status = 'invalid' WHERE target_address = %s", (address,)
-        )
-
-
-async def tokens_get_for_audit(source: str = "new") -> list[dict[str, Any]]:
-    cooldown = float(OPTIONS.get("audit_cooldown", 120))
-    audit_limit = int(OPTIONS.get("auto_audit_max", 20))
-    max_retries = int(OPTIONS.get("max_audits", 3))
-
-    async with db_session() as cur:
-        statuses = ["awaiting"] + PAIR_RETRY_LIMITED
-        placeholders = ",".join(["%s"] * len(statuses))
-
-        await cur.execute(
-            f"""
-            SELECT id, target_address, pair_address, network, symbol, decimals,
-                pool_key,
-                EXISTS (
-                    SELECT 1 FROM tokens q
-                    WHERE q.symbol = p.symbol
-                    AND q.target_address != p.target_address
-                    AND q.found_at < p.found_at
-                    AND q.found_at > p.found_at - INTERVAL 1 DAY
-                ) AS repeat_name
-            FROM tokens p
-            WHERE status IN ({placeholders})
-            AND source = %s
-            AND found_at <= (NOW() - INTERVAL %s MINUTE)
-            AND retry_count < %s
-            ORDER BY found_at ASC
-            LIMIT %s
-        """,
-            (*statuses, source, cooldown, max_retries, audit_limit),
-        )
-        res = await cur.fetchall()
-
-        always_placeholders = ",".join(["%s"] * len(PAIR_RETRY_ALWAYS))
-        await cur.execute(
-            f"""
-            SELECT id, target_address, pair_address, network, symbol, decimals,
-                pool_key,
-                EXISTS (
-                    SELECT 1 FROM tokens q
-                    WHERE q.symbol = p.symbol
-                    AND q.target_address != p.target_address
-                    AND q.found_at < p.found_at
-                    AND q.found_at > p.found_at - INTERVAL 1 DAY
-                ) AS repeat_name
-            FROM tokens p
-            WHERE status IN ({always_placeholders})
-            AND source = %s
-            AND found_at <= (NOW() - INTERVAL %s MINUTE)
-            ORDER BY found_at ASC
-            LIMIT %s
-        """,
-            (*PAIR_RETRY_ALWAYS, source, cooldown, audit_limit),
-        )
-        always_res = await cur.fetchall()
-
-        combined = list(res or []) + list(always_res or [])
-        return combined if combined else []
 
 
 async def tokens_get_rejection_counts(sources: tuple[str, ...] = ()) -> dict[str, int]:
@@ -128,30 +19,6 @@ async def tokens_get_rejection_counts(sources: tuple[str, ...] = ()) -> dict[str
         )
         rows = await cur.fetchall()
         return {row["status"]: row["count"] for row in rows} if rows else {}
-
-
-async def tokens_mark_audit_complete(address: str, final_status: str) -> None:
-    async with db_session() as cur:
-        if final_status in PAIR_RETRY_LIMITED or final_status in PAIR_RETRY_ALWAYS:
-            await cur.execute(
-                """
-                UPDATE tokens
-                SET audit_done = TRUE,
-                    retry_count = retry_count + 1,
-                    status = %s
-                WHERE target_address = %s
-                """,
-                (final_status, address),
-            )
-        else:
-            await cur.execute(
-                """
-                UPDATE tokens
-                SET audit_done = TRUE, status = %s
-                WHERE target_address = %s
-                """,
-                (final_status, address),
-            )
 
 
 async def clear_archive() -> int:
@@ -192,15 +59,6 @@ async def tokens_reset_db() -> None:
     async with db_session() as cur:
         await cur.execute("TRUNCATE TABLE tokens")
         await cur.execute("TRUNCATE TABLE positions")
-
-
-async def tokens_get_status_count(status: str, table: str) -> int:
-    async with db_session() as cur:
-        await cur.execute(
-            f"SELECT COUNT(*) as cnt FROM {table} WHERE status = %s", (status,)
-        )
-        res = await cur.fetchone()
-        return int(res["cnt"] or 0) if res else 0
 
 
 async def tokens_get_by_id(row_id: int | str, table_name: str) -> dict[str, Any] | None:
@@ -513,18 +371,6 @@ async def tokens_mark_completed(
             "eth_received = COALESCE(%s, eth_received) "
             "WHERE target_address = %s",
             (status, pnl, sell_tx, eth_spent, eth_received, address),
-        )
-
-
-async def tokens_mark_for_retry(address: str) -> None:
-    async with db_session() as cur:
-        await cur.execute(
-            """
-            UPDATE tokens
-            SET retry_count = retry_count + 1, status = 'awaiting'
-            WHERE target_address = %s
-            """,
-            (address,),
         )
 
 

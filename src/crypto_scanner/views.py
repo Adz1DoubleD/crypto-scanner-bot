@@ -1,4 +1,5 @@
-"""The website's pages: positions (Live, Watch and v4 Beta) and pairs."""
+"""The website's pages: positions (Live and Watch) and the tokens the
+Trending Token Monitor checked."""
 
 import html
 from typing import Any
@@ -7,7 +8,7 @@ from aiohttp import web
 
 from .charts import bars
 from .constants import PAIR_LABELS, PAIR_STATUS, STATUS_LABELS
-from .core import HOME, ask_button, form, respond
+from .core import HOME, ask_button, respond
 from .db.core import get_neighbours
 from .db.tokens import (
     positions_list,
@@ -18,39 +19,26 @@ from .db.tokens import (
 from .helpers import format_timestamp
 from .networks import NETWORKS
 from .pages import heading, icon
-from .settings import OPTIONS
 
 SOURCES = {"new": "New", "trending": "Trending", "v4": "v4 Beta"}
 POSITION_GROUPS = {
     "live": ("Live", "Real positions, bought with your wallet."),
     "watch": (
         "Watch",
-        "Not real money: what the New and Trending Token Monitors would have "
-        "bought on Watch, followed as if they had.",
-    ),
-    "beta": (
-        "v4 Beta",
-        "Test picks from new Uniswap v4 pools, followed as if bought. Beta: they're "
-        "checked and followed, but buying on v4 isn't built yet.",
+        "Not real money: what the monitor would have bought on Watch, followed as "
+        "if it had.",
     ),
 }
 PAIR_FILTERS = {
     "": ("All", ()),
-    "waiting": ("Waiting", ("pending", "awaiting")),
     "passed": ("Passed", ("watched", "monitoring", "completed")),
     "rejected": ("Rejected", tuple(PAIR_STATUS)),
-}
-TOKEN_SOURCES = {
-    "": ("New & Trending", ("new", "trending")),
-    "new": ("New", ("new",)),
-    "trending": ("Trending", ("trending",)),
-    "v4": ("v4 Beta", ("v4",)),
 }
 
 
 async def positions(request: web.Request) -> web.Response:
-    """Positions, open or closed, in three groups: Live (real money), Watch
-    (what Watch mode would have bought) and v4 Beta (v4 test picks)."""
+    """Positions, open or closed, in two groups: Live (real money) and Watch
+    (what Watch mode would have bought)."""
     home = request.app[HOME]
     group = request.query.get("group", "live")
     group = group if group in POSITION_GROUPS else "live"
@@ -62,11 +50,7 @@ async def positions(request: web.Request) -> web.Response:
         (True, "open"): ("paper",),
         (True, "closed"): ("paper-closed",),
     }[(watch, show)]
-    found = [
-        p
-        for p in await positions_list(statuses)
-        if not watch or (p["source"] == "v4") == (group == "beta")
-    ]
+    found = await positions_list(statuses)
     groups = "".join(
         f"<a href='{home}positions?group={g}&show={show}'"
         f"{' class=on' if g == group else ''}>{label}</a>"
@@ -82,9 +66,8 @@ async def positions(request: web.Request) -> web.Response:
         body = f"<div class='card muted'>No {show} {'picks' if watch else 'positions'}.</div>"
     else:
         body = (
-            "<div class='card wide'><table><tr><th>Token</th>"
-            + ("<th>Found by</th>" if group != "beta" else "")
-            + f"<th>{'Opened' if show == 'open' else 'Closed'}</th>"
+            "<div class='card wide'><table><tr><th>Token</th><th>Found by</th>"
+            f"<th>{'Opened' if show == 'open' else 'Closed'}</th>"
             "<th class='num'>P&L</th>"
             + ("" if watch else "<th class='num'>ETH in / out</th>")
             + "</tr>"
@@ -98,12 +81,9 @@ async def positions(request: web.Request) -> web.Response:
             body += (
                 f"<tr><td><a href='{home}positions/{p['id']}'>"
                 f"${html.escape(p['symbol'] or '?')}</a></td>"
-                + (
-                    f"<td>{SOURCES.get(p['source'], '')}</td>"
-                    if group != "beta"
-                    else ""
-                )
-                + f"<td title='{when[0]}'>{when[1]}</td>"
+                + f"<td>{SOURCES.get(p['source'], '')}"
+                + (" · v4" if p["pool_key"] and p["source"] == "trending" else "")
+                + f"</td><td title='{when[0]}'>{when[1]}</td>"
                 f"<td class='num {'up' if pnl >= 0 else 'down'}'>{pnl:+.1f}%</td>"
                 + (
                     ""
@@ -155,7 +135,7 @@ async def position(request: web.Request) -> web.Response:
     explorer = conf["scan"].replace("/tx/", "/address/")
     prev_id, next_id = await get_neighbours(row_id, "positions")
     paper = p["status"].startswith("paper")
-    back = ("beta" if p.get("pool_key") else "watch") if paper else "live"
+    back = "watch" if paper else "live"
 
     def eth(v: Any) -> str:
         return f"{float(v):.8f} ETH" if v is not None else "–"
@@ -261,38 +241,26 @@ async def position(request: web.Request) -> web.Response:
 
 
 async def tokens(request: web.Request) -> web.Response:
-    """The newest pairs, filtered by status and monitor, and why pairs get rejected."""
+    """The tokens the Trending Token Monitor checked, newest first, filtered by
+    whether they passed, and why tokens get rejected."""
     home = request.app[HOME]
     status = request.query.get("status", "")
     status = status if status in PAIR_FILTERS else ""
-    source = request.query.get("source", "")
-    source = source if source in TOKEN_SOURCES else ""
-    sources = TOKEN_SOURCES[source][1]
-    found = await tokens_list(PAIR_FILTERS[status][1], sources)
-    reasons = await tokens_get_rejection_counts(sources)
-
-    def link(s: str, src: str) -> str:
-        query = "&".join(f"{k}={v}" for k, v in (("status", s), ("source", src)) if v)
-        return f"{home}tokens" + (f"?{query}" if query else "")
-
+    found = await tokens_list(PAIR_FILTERS[status][1], ("trending",))
+    reasons = await tokens_get_rejection_counts(("trending",))
     tabs = (
         "<div class='tabs'>"
         + "".join(
-            f"<a href='{link(key, source)}'{' class=on' if key == status else ''}>{label}</a>"
+            f"<a href='{home}tokens" + (f"?status={key}" if key else "") + "'"
+            f"{' class=on' if key == status else ''}>{label}</a>"
             for key, (label, _) in PAIR_FILTERS.items()
-        )
-        + "</div><div class='tabs'>"
-        + "".join(
-            f"<a href='{link(status, key)}'{' class=on' if key == source else ''}>{label}</a>"
-            for key, (label, _) in TOKEN_SOURCES.items()
         )
         + "</div>"
     )
     chart_card = (
         "<div class='card'><h3>Why Tokens Were Rejected</h3>"
         + bars([(PAIR_LABELS.get(s, s), c) for s, c in reasons.items() if c])
-        + f"<p class='muted'>Every rejected {TOKEN_SOURCES[source][0]} token still "
-        "in the database.</p></div>"
+        + "<p class='muted'>Every rejected token still in the database.</p></div>"
         if any(reasons.values())
         else ""
     )
@@ -301,11 +269,10 @@ async def tokens(request: web.Request) -> web.Response:
     else:
         table = (
             "<div class='card wide'><table><tr><th>Token</th>"
-            "<th>Found by</th><th>Status</th><th>Found</th></tr>"
+            "<th>Status</th><th>Found</th></tr>"
             + "".join(
                 f"<tr><td><a href='{home}tokens/{p['id']}'>"
                 f"${html.escape(p['symbol'] or '?')}</a></td>"
-                f"<td>{SOURCES.get(p['source'], '')}</td>"
                 f"<td>{html.escape(STATUS_LABELS.get(p['status'], p['status']))}</td>"
                 f"<td title='{format_timestamp(p['found_at'])[0]}'>"
                 f"{format_timestamp(p['found_at'])[1]}</td></tr>"
@@ -347,7 +314,6 @@ async def pair(request: web.Request) -> web.Response:
         ("Found by", SOURCES.get(p["source"], p["source"])),
         ("Network", p["network"] or "Base"),
         ("Found", " · ".join(format_timestamp(p["found_at"]))),
-        ("Checked", "Yes" if p["audit_done"] else "Not yet"),
     ]
     nav = "".join(
         f"<a class='button quiet' href='{home}tokens/{i}'>{label}</a>"
@@ -376,37 +342,5 @@ async def pair(request: web.Request) -> web.Response:
         f"rel='noopener noreferrer' target='_blank'>{icon('link')}Token Explorer</a>"
         f"<a class='button quiet' href='{html.escape(conf['dex'] + (p['pair_address'] or ''))}' "
         f"rel='noopener noreferrer' target='_blank'>{icon('chart')}Chart</a>"
-        "<div class='actions'>"
-        + (
-            form(request, f"tokens/{row_id}/preview", "", "Preview Buy").replace(
-                "<button type='submit'>", "<button type='submit' class='ghost'>"
-            )
-            + ask_button(
-                request,
-                f"tokens/{row_id}/buy",
-                "Buy",
-                f"Buy ${p['symbol'] or '?'}?",
-                "Buy",
-                f"It spends {OPTIONS['buy_amount_eth']:g} ETH from your wallet now, "
-                "after the usual checks.",
-                small=False,
-            )
-            if p["source"] != "v4" and p["status"] != "completed"
-            else ""
-        )
-        + (
-            ask_button(
-                request,
-                f"tokens/{row_id}/remove",
-                "Remove",
-                f"Remove ${p['symbol'] or '?'}?",
-                "Remove",
-                "It's marked as completed and stops being watched.",
-                danger=True,
-                small=False,
-            )
-            if p["status"] != "completed"
-            else ""
-        )
-        + f"{nav}</div></div>",
+        "<div class='actions'>" + f"{nav}</div></div>",
     )

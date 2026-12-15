@@ -46,9 +46,9 @@ def test_setup_rejects_unknown_options():
         setup(wallet="0x1")
 
 
-def test_new_installs_start_watch_only_with_cautious_limits():
-    assert OPTION_DEFAULTS["new_mode"] == 1
+def test_new_installs_start_off_with_cautious_limits():
     assert OPTION_DEFAULTS["trending_mode"] == 0
+    assert not any(name.startswith(("new_", "v4_")) for name in OPTION_DEFAULTS)
     assert OPTION_DEFAULTS["buy_amount_eth"] <= 0.001
     assert OPTION_DEFAULTS["max_positions"] <= 3
     assert OPTION_DEFAULTS["min_eth_balance"] > 0
@@ -60,7 +60,7 @@ def test_new_installs_start_watch_only_with_cautious_limits():
         ("max_positions", "4", 4),
         ("max_positions", "4.0", 4),
         ("buy_amount_eth", "0.002", 0.002),
-        ("new_mode", "2", 2),
+        ("trending_mode", "2", 2),
         ("slippage", "not a number", 5.0),
         ("slippage", None, 5.0),
     ],

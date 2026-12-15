@@ -23,8 +23,6 @@ from .helpers import escape_markdown
 from .networks import NETWORKS
 from .pages import heading, icon, message
 from .settings import (
-    BETA,
-    BETA_HELP,
     GROUPS,
     LABELS,
     LIMITS,
@@ -36,14 +34,12 @@ from .settings import (
     MODE_WATCH,
     MONITORS,
     OPTIONS,
-    SCANS,
     SELLING_NOTE,
     SETTINGS,
     current_mode,
     forced_mode,
 )
 from .trading.monitors import run_sell_all
-from .w3.audit import audit_pair
 from .w3.tools import trade_result
 from .w3.trade import execute_sell
 
@@ -85,47 +81,37 @@ def result(
 
 
 async def monitors(request: web.Request) -> str:
-    """The Overview's Monitors section: each monitor's mode, changed with Off,
-    Watch and Live buttons that ask first in a popup."""
+    """The Overview's Monitor section: the Trending Token Monitor's mode, changed
+    with Off, Watch and Live buttons that ask first in a popup."""
     saved = request.query.get("saved", "")
     held = len(await tokens_get_by_status("monitoring", "positions") or [])
+    positions = f"{held} open position{'s' * (held != 1)}"
     note = ""
-    if saved == f"{BETA}_mode":
-        note = f"{LABELS[saved][0]}: " + (
-            f"On. It {BETA_HELP}"
-            if current_mode(BETA) != MODE_OFF
-            else "Off. Its test picks so far stay in Positions."
-        )
-    elif saved.endswith("_mode") and saved.removesuffix("_mode") in MONITORS:
+    if saved.endswith("_mode") and saved.removesuffix("_mode") in MONITORS:
         mode = current_mode(saved.removesuffix("_mode"))
         note = f"{LABELS[saved][0]}: {MODE_NAMES[mode]}. It {MODE_HELP[mode]}"
-        if held and all(current_mode(m) == MODE_OFF for m in MONITORS):
+        if held:
             note += (
-                f" You hold {held} open position{'s' * (held != 1)}. With both "
-                "monitors Off, their stop-losses and take-profits stop until you "
-                "switch one back on."
-            )
-        elif held:
-            note += (
-                f" You hold {held} open position{'s' * (held != 1)}. They keep "
-                "selling on your stop-loss and take-profit."
+                f" You hold {positions}. Their stop-losses and take-profits stop "
+                "until you switch it back on."
+                if mode == MODE_OFF
+                else f" You hold {positions}. They keep selling on your stop-loss "
+                "and take-profit."
             )
     cards = ""
     for monitor in MONITORS:
         name = f"{monitor}_mode"
         label = LABELS[name][0]
         mode = current_mode(monitor)
-        others_off = all(current_mode(m) == MODE_OFF for m in MONITORS if m != monitor)
         asks = {
             MODE_OFF: (
                 f"Turn {label} Off?",
                 "Turn Off",
                 "It stops looking for tokens."
                 + (
-                    f" With both monitors Off, your {held} open "
-                    f"position{'s' * (held != 1)} stop selling on your stop-loss "
-                    "and take-profit."
-                    if held and others_off
+                    f" Your {positions} stop selling on your stop-loss and "
+                    "take-profit until you switch it back on."
+                    if held
                     else ""
                 ),
             ),
@@ -140,7 +126,7 @@ async def monitors(request: web.Request) -> str:
                 "Go Live",
                 f"It buys up to {OPTIONS['buy_amount_eth']:g} ETH of each token, on "
                 f"up to {OPTIONS['max_positions']} tokens at a time, from your "
-                "wallet. New tokens are extremely risky: most fail and many are "
+                "wallet. Small tokens are very risky: many drop fast and some are "
                 "scams. Only use money you can afford to lose.",
             ),
         }
@@ -163,47 +149,17 @@ async def monitors(request: web.Request) -> str:
             f"<p class='muted'>{MODE_NAMES[mode]}: it {MODE_HELP[mode]}</p>"
             f"<div class='modes'>{buttons}</div></div>"
         )
-    name, on = f"{BETA}_mode", current_mode(BETA) != MODE_OFF
-    label = LABELS[name][0]
-    cards += (
-        f"<div class='card' id='{name}'><h3>{icon('web')}{label}"
-        "<span class='tag'>Beta</span></h3>"
-        f"<p class='muted'>{f'On: it {BETA_HELP}' if on else 'Off: it doesn’t run.'}"
-        "</p><div class='modes'>"
-        + "".join(
-            f"<button type='button' class='small on' aria-pressed='true'>"
-            f"{icon(shape)}{text}</button>"
-            if wanted == on
-            else ask_button(
-                request,
-                "settings",
-                icon(shape) + text,
-                f"Turn {'on' if wanted else 'off'} the {label}?",
-                f"Turn {text}",
-                (
-                    f"It's in Beta: it {BETA_HELP}"
-                    if wanted
-                    else "It stops checking v4 pools. Its test picks so far stay in "
-                    "Positions."
-                ),
-                fields=f"<input type='hidden' name='name' value='{name}'>"
-                f"<input type='hidden' name='value' value='{int(wanted)}'>",
-            )
-            for wanted, text, shape in ((False, "Off", "pause"), (True, "On", "check"))
-        )
-        + "</div></div>"
-    )
     return (
-        heading("pause", "Monitors", 2).replace("<h2", "<h2 id='monitors'", 1)
+        heading("pause", "Monitor", 2).replace("<h2", "<h2 id='monitors'", 1)
         + (f"<div class='card note'>{html.escape(note)}</div>" if note else "")
         + (
             f"<div class='card note'>{icon('pause')}This copy of the scanner is "
-            f"held at {MODE_NAMES[cap]} by its setup, so no monitor goes past "
-            f"{MODE_NAMES[cap]} here, whatever you pick.</div>"
+            f"held at {MODE_NAMES[cap]} by its setup, so the monitor doesn't go "
+            f"past {MODE_NAMES[cap]} here, whatever you pick.</div>"
             if (cap := forced_mode()) is not None
             else ""
         )
-        + f"<div class='grid'>{cards}</div><p class='muted'>{SELLING_NOTE}</p>"
+        + f"{cards}<p class='muted'>{SELLING_NOTE}</p>"
     )
 
 
@@ -215,12 +171,8 @@ async def settings(request: web.Request) -> web.Response:
         name = str(sent.get("name", ""))
         value = str(sent.get("value", "")).replace(",", "").strip()
         monitor = name.removesuffix("_mode")
-        if name.endswith("_mode") and monitor in SCANS:
-            target = (
-                int(value)
-                if value in (("0", "1") if monitor == BETA else ("0", "1", "2"))
-                else None
-            )
+        if name.endswith("_mode") and monitor in MONITORS:
+            target = int(value) if value in ("0", "1", "2") else None
             if target is None:
                 raise web.HTTPBadRequest(text="That isn't a mode.")
             if target == MODE_LIVE and not SETTINGS.private_key:
@@ -366,40 +318,6 @@ async def sell_all(request: web.Request) -> web.Response:
     """Sell every open position now."""
     text = await run_sell_all()
     return result(request, "Sell All", text, "positions", "Back to Positions")
-
-
-async def buy(request: web.Request) -> web.Response:
-    """Buy one token now, after its usual checks, or show what the checks say."""
-    row_id = int(request.match_info["id"])
-    token = await tokens_get_by_id(row_id, "tokens")
-    if token is None or token.get("source") == "v4":
-        raise web.HTTPNotFound()
-    preview = request.match_info["how"] == "preview"
-    text = await audit_pair(token, preview=preview, force_buy=not preview)
-    if isinstance(text, dict):
-        text = text["text"]
-    if not preview:
-        return result(
-            request, "Buy", str(text or ""), f"tokens/{row_id}", "Back to Token"
-        )
-    symbol = token.get("symbol") or "?"
-    return respond(
-        request,
-        "Preview Buy",
-        heading("cart", f"Preview Buy: ${symbol}")
-        + f"<div class='card'>{message(str(text or ''))}</div><div class='actions'>"
-        + ask_button(
-            request,
-            f"tokens/{row_id}/buy",
-            "Buy",
-            f"Buy ${symbol}?",
-            "Buy",
-            f"It spends {OPTIONS['buy_amount_eth']:g} ETH from your wallet now.",
-            small=False,
-        )
-        + f"<a class='button quiet' href='{request.app[HOME]}tokens/{row_id}'>"
-        "Back to Token</a></div>",
-    )
 
 
 async def remove(request: web.Request) -> web.Response:
