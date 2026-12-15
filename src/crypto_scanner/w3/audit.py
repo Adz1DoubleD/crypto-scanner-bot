@@ -117,35 +117,52 @@ async def audit_pair(
                 reasons.append("whale")
 
             if preview:
-                verdict = "✅ WOULD PASS" if not reasons else "❌ WOULD REJECT"
-                reason_line = (
-                    ""
-                    if not reasons
-                    else "\n ├ Reasons: "
-                    + ", ".join(PAIR_LABELS.get(x, x) for x in reasons)
-                )
                 buy_tax = gp_data.get("buy_tax") if gp_data else None
                 sell_tax = gp_data.get("sell_tax") if gp_data else None
-                buy_str = f"{buy_tax * 100:.0f}%" if buy_tax is not None else "Unknown"
+                buy_str = f"{buy_tax * 100:.0f}%" if buy_tax is not None else "unknown"
                 sell_str = (
-                    f"{sell_tax * 100:.0f}%" if sell_tax is not None else "Unknown"
+                    f"{sell_tax * 100:.0f}%" if sell_tax is not None else "unknown"
                 )
                 return (
-                    f"💧 Liquidity: `{balance / 10**18:.4f} ETH` (min {float(min_liq_eth):.2f})\n"
-                    f"📊 Ratio: `{m_ratio:.1f}%` (min {min_ratio:.0f}%)\n"
+                    ("✅ *Would Pass*" if not reasons else "❌ *Would Reject*")
                     + (
-                        "🔒 LP Locked: `n/a (Uniswap V3)`\n"
-                        if is_v3
-                        else f"🔒 LP Locked: `{lp_locked_pct:.0f}%` (min {min_lp_locked:.0f}%)\n"
+                        "\nReasons: "
+                        + ", ".join(PAIR_LABELS.get(x, x) for x in reasons)
+                        if reasons
+                        else ""
                     )
-                    + f"🐋 Top Holder: `{top_holder:.0f}%` (max {max_holder:.0f}%)\n"
-                    f"🔐 Renounced: {'✅' if is_renounced else '❌'}\n"
-                    f"🛡️ Security: `{sec_status if gp_data else 'no-data'}`\n"
-                    f"💸 Tax: Buy `{buy_str}` / Sell `{sell_str}`\n"
-                    f"🍯 Honeypot-safe: {'✅' if is_safe is True else '❌'}  |  "
-                    f"Sellable: {'✅' if can_sell else '❌'}\n"
-                    f"✔️ Verified: {'✅' if gp_data and gp_data.get('is_verified') else '❌'}\n\n"
-                    f"🚦 *{verdict}*{reason_line}"
+                    + "\n\n• "
+                    + "\n• ".join(
+                        [
+                            f"Liquidity: {balance / 10**18:.4f} ETH "
+                            f"(at least {float(min_liq_eth):g})",
+                            f"Liquidity ratio: {m_ratio:.1f}% (at least {min_ratio:g}%)",
+                            "LP locked: not needed on Uniswap v3"
+                            if is_v3
+                            else f"LP locked: {lp_locked_pct:.0f}% "
+                            f"(at least {min_lp_locked:g}%)",
+                            f"Top holder: {top_holder:.0f}% (at most {max_holder:g}%)",
+                            f"Owner renounced: {'yes' if is_renounced else 'no'}",
+                            f"Security: {sec_status if gp_data else 'no data'}",
+                            f"Tax: buy {buy_str}, sell {sell_str}",
+                            "Honeypot check: "
+                            + {True: "passed", False: "failed", None: "no answer"}[
+                                is_safe
+                            ],
+                            "Test sale: "
+                            + {
+                                True: "went through",
+                                False: "failed",
+                                None: "no answer",
+                            }[can_sell],
+                            "Source verified: "
+                            + (
+                                "yes"
+                                if gp_data and gp_data.get("is_verified")
+                                else "no"
+                            ),
+                        ]
+                    )
                 )
 
             if reasons and not force_buy:
@@ -160,7 +177,7 @@ async def audit_pair(
                     results.append(
                         f"👀 {symbol} — the New Token Monitor is on "
                         f"{MODE_NAMES[current_mode('new')]}. Switch it to "
-                        "💰 Live in ⚙️ Settings to buy."
+                        "Live under Monitors on the Overview to buy."
                     )
                     continue
                 await tokens_mark_audit_complete(token_addr, "watched")

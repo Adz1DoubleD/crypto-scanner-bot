@@ -175,7 +175,12 @@ async def test_sell_all_and_buy(client, monkeypatch):  # noqa: F811
     monkeypatch.setattr(controls, "run_sell_all", AsyncMock(return_value="✅ *Sold* 2"))
     token = {"id": 8, "symbol": "NEW", "source": "new", "status": "awaiting"}
     monkeypatch.setattr(controls, "tokens_get_by_id", AsyncMock(return_value=token))
-    audit = AsyncMock(return_value="🛒 Bought $NEW")
+    audit = AsyncMock(
+        side_effect=[
+            "✅ *Would Pass*",
+            {"text": "🛒 Bought $NEW", "charts": [], "buys": ["$NEW"], "failed": []},
+        ]
+    )
     monkeypatch.setattr(controls, "audit_pair", audit)
 
     sold = await (await post(client, "positions/sell-all", {})).text()
@@ -184,7 +189,8 @@ async def test_sell_all_and_buy(client, monkeypatch):  # noqa: F811
 
     assert "<b>Sold</b> 2" in sold
     assert "Preview Buy: $NEW" in preview and "data-confirm='Buy $NEW?'" in preview
-    assert "Bought $NEW" in bought
+    assert "<b>Would Pass</b>" in preview
+    assert "Bought $NEW" in bought and "charts" not in bought
     assert [c.kwargs for c in audit.await_args_list] == [
         {"preview": True, "force_buy": False},
         {"preview": False, "force_buy": True},

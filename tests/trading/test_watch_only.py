@@ -392,6 +392,7 @@ async def test_a_preview_still_runs_every_check_and_names_the_spam(
 ):
     preview = await audit.audit_pair({**PAIR, "repeat_name": 1}, preview=True)
 
-    assert "WOULD REJECT" in preview
-    assert "Spam Name" in preview
+    assert "*Would Reject*" in preview
+    assert "Reasons: Spam Name" in preview
+    assert "`" not in preview and "🐋" not in preview
     audit.get_security_audit.assert_awaited_once()

@@ -376,6 +376,8 @@ async def buy(request: web.Request) -> web.Response:
         raise web.HTTPNotFound()
     preview = request.match_info["how"] == "preview"
     text = await audit_pair(token, preview=preview, force_buy=not preview)
+    if isinstance(text, dict):
+        text = text["text"]
     if not preview:
         return result(
             request, "Buy", str(text or ""), f"tokens/{row_id}", "Back to Token"
