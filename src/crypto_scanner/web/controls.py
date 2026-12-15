@@ -30,6 +30,7 @@ from ..settings import (
     MODE_LIVE,
     MODE_NAMES,
     MODE_OFF,
+    MODE_WATCH,
     MONITORS,
     OPTIONS,
     SELLING_NOTE,
@@ -110,6 +111,93 @@ async def alerts(request: web.Request) -> web.Response:
     )
 
 
+async def monitors(request: web.Request) -> str:
+    """The Overview's Monitors section: each monitor's mode, changed with Off,
+    Watch and Live buttons that ask first in a popup."""
+    saved = request.query.get("saved", "")
+    held = len(await tokens_get_by_status("monitoring", "positions") or [])
+    note = ""
+    if saved.endswith("_mode") and saved.removesuffix("_mode") in MONITORS:
+        mode = current_mode(saved.removesuffix("_mode"))
+        note = f"{LABELS[saved][0]}: {MODE_NAMES[mode]}. It {MODE_HELP[mode]}"
+        if held and all(current_mode(m) == MODE_OFF for m in MONITORS):
+            note += (
+                f" You hold {held} open position{'s' * (held != 1)}. With both "
+                "monitors Off, their stop-losses and take-profits stop until you "
+                "switch one back on."
+            )
+        elif held:
+            note += (
+                f" You hold {held} open position{'s' * (held != 1)}. They keep "
+                "selling on your stop-loss and take-profit."
+            )
+    cards = ""
+    for monitor in MONITORS:
+        name = f"{monitor}_mode"
+        label = LABELS[name][0]
+        mode = current_mode(monitor)
+        others_off = all(current_mode(m) == MODE_OFF for m in MONITORS if m != monitor)
+        asks = {
+            MODE_OFF: (
+                f"Turn {label} Off?",
+                "Turn Off",
+                "It stops looking for tokens."
+                + (
+                    f" With both monitors Off, your {held} open "
+                    f"position{'s' * (held != 1)} stop selling on your stop-loss "
+                    "and take-profit."
+                    if held and others_off
+                    else ""
+                ),
+            ),
+            MODE_WATCH: (
+                f"Turn {label} to Watch?",
+                "Watch",
+                "It finds and checks tokens and says what it would buy, but never "
+                "buys.",
+            ),
+            MODE_LIVE: (
+                f"Turn {label} to Live?",
+                "Go Live",
+                f"It buys up to {OPTIONS['buy_amount_eth']:g} ETH of each token, on "
+                f"up to {OPTIONS['max_positions']} tokens at a time, from your "
+                "wallet. New tokens are extremely risky: most fail and many are "
+                "scams. Only use money you can afford to lose.",
+            ),
+        }
+        buttons = "".join(
+            f"<button type='button' class='small on' aria-pressed='true'>"
+            f"{icon(MODE_ICONS[target])}{MODE_NAMES[target]}</button>"
+            if target == mode
+            else ask_button(
+                request,
+                "settings",
+                icon(MODE_ICONS[target]) + MODE_NAMES[target],
+                *asks[target],
+                fields=f"<input type='hidden' name='name' value='{name}'>"
+                f"<input type='hidden' name='value' value='{target}'>",
+            )
+            for target in sorted(MODE_NAMES)
+        )
+        cards += (
+            f"<div class='card' id='{name}'><h3>{icon(monitor)}{label}</h3>"
+            f"<p class='muted'>{MODE_NAMES[mode]}: it {MODE_HELP[mode]}</p>"
+            f"<div class='modes'>{buttons}</div></div>"
+        )
+    return (
+        heading("pause", "Monitors", 2).replace("<h2", "<h2 id='monitors'", 1)
+        + (f"<div class='card note'>{html.escape(note)}</div>" if note else "")
+        + (
+            f"<div class='card note'>{icon('pause')}This copy of the scanner is "
+            f"held at {MODE_NAMES[cap]} by its setup, so neither monitor goes past "
+            f"{MODE_NAMES[cap]} here, whatever you pick.</div>"
+            if (cap := forced_mode()) is not None
+            else ""
+        )
+        + f"<div class='grid'>{cards}</div><p class='muted'>{SELLING_NOTE}</p>"
+    )
+
+
 async def settings(request: web.Request) -> web.Response:
     """Every setting the scanner has, changed one at a time."""
     home = request.app[HOME]
@@ -128,6 +216,7 @@ async def settings(request: web.Request) -> web.Response:
                 )
             await option_set(name, target)
             jobs.apply_modes()
+            raise web.HTTPFound(f"{home}?saved={name}#monitors")
         elif name in TOGGLES:
             await option_set(name, 1 if value == "1" else 0)
         elif name in LIMITS:
@@ -148,22 +237,7 @@ async def settings(request: web.Request) -> web.Response:
     saved = request.query.get("saved", "")
     bad = request.query.get("bad", "")
     note = ""
-    if saved.endswith("_mode") and saved in LABELS:
-        mode = current_mode(saved.removesuffix("_mode"))
-        held = len(await tokens_get_by_status("monitoring", "positions") or [])
-        note = f"{LABELS[saved][0]}: {MODE_NAMES[mode]}, {MODE_HELP[mode]}"
-        if held and all(current_mode(m) == MODE_OFF for m in MONITORS):
-            note += (
-                f" You hold {held} open position{'s' * (held != 1)}. With both "
-                "monitors Off, their stop-losses and take-profits stop until you "
-                "switch one back on."
-            )
-        elif held:
-            note += (
-                f" You hold {held} open position{'s' * (held != 1)}. They keep "
-                "selling on your stop-loss and take-profit."
-            )
-    elif saved in LABELS:
+    if saved in LABELS:
         note = f"{LABELS[saved][0]} saved."
     elif request.query.get("cleared") in CLEARS:
         cleared = CLEARS[request.query["cleared"]][2].removeprefix("Clear ")
@@ -179,40 +253,6 @@ async def settings(request: web.Request) -> web.Response:
 
     def row(name: str) -> str:
         label, unit = LABELS[name]
-        if name.endswith("_mode"):
-            monitor = name.removesuffix("_mode")
-            mode = current_mode(monitor)
-            buttons = ""
-            for target in sorted(MODE_NAMES):
-                fields = (
-                    f"<input type='hidden' name='name' value='{name}'>"
-                    f"<input type='hidden' name='value' value='{target}'>"
-                )
-                text = icon(MODE_ICONS[target]) + MODE_NAMES[target]
-                if target == MODE_LIVE and mode != MODE_LIVE:
-                    buttons += ask_button(
-                        request,
-                        "settings",
-                        text,
-                        f"Turn {label} to Live?",
-                        "Go Live",
-                        f"It buys up to {OPTIONS['buy_amount_eth']:g} ETH of each "
-                        f"token, on up to {OPTIONS['max_positions']} tokens at a "
-                        "time, from your wallet. New tokens are extremely risky: most "
-                        "fail and many are scams. Only use money you can afford to "
-                        "lose.",
-                        fields=fields,
-                    )
-                else:
-                    buttons += form(request, "settings", fields, text).replace(
-                        "<button type='submit'>",
-                        f"<button type='submit' class='small{' on' if target == mode else ''}'>",
-                    )
-            return (
-                f"<div class='row stack' id='{name}'><span class='grow'>{label}"
-                f"<span class='sub'>{MODE_NAMES[mode]}: {MODE_HELP[mode]}</span>"
-                f"</span><div class='modes'>{buttons}</div></div>"
-            )
         if name in TOGGLES:
             on = bool(int(OPTIONS.get(name, 0)))
             return (
@@ -252,25 +292,16 @@ async def settings(request: web.Request) -> web.Response:
             + "</div>"
         )
 
-    body = (
-        heading("settings", "Settings")
-        + (f"<div class='card note'>{html.escape(note)}</div>" if note else "")
-        + (
-            "<div class='card alert'>The modes are capped for this run by the "
-            "MODE or TEST_MODE setting.</div>"
-            if forced_mode() is not None
-            else ""
-        )
+    body = heading("settings", "Settings") + (
+        f"<div class='card note'>{html.escape(note)}</div>" if note else ""
     )
     for group, (title, names) in GROUPS.items():
         body += (
             heading(GROUP_ICONS[group], title, 2)
             + "<div class='card'>"
             + "".join(map(row, names))
+            + "</div>"
         )
-        body += "</div>"
-        if group == "monitors":
-            body += f"<p class='muted'>{SELLING_NOTE}</p>"
     body += devices.section(request)
     body += (
         heading("overview", "Appearance", 2)

@@ -7,6 +7,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 import crypto_scanner.web.auth as auth
+import crypto_scanner.web.controls as controls
 import crypto_scanner.web.devices as devices
 import crypto_scanner.web.passkeys as passkeys
 import crypto_scanner.web.phone as phone
@@ -101,6 +102,11 @@ def site(monkeypatch):
     )
     monkeypatch.setattr(views, "fetch_eth_usd_price", AsyncMock(return_value=3000.0))
     monkeypatch.setattr(views, "get_neighbours", AsyncMock(return_value=(None, 2)))
+    monkeypatch.setattr(
+        controls,
+        "tokens_get_by_status",
+        AsyncMock(return_value=[position(4, "monitoring", 5.0)]),
+    )
     monkeypatch.setattr(
         status_page,
         "wallet_balances",
@@ -200,6 +206,23 @@ async def test_the_triangle_turns_yellow_on_a_health_problem(client, monkeypatch
     r = await client.get("/scanner/tokens", headers=headers)
     text = await r.text()
     assert "aria-label='Health problems'" in text and "icon warn" in text
+
+
+async def test_overview_switches_the_monitors_with_popups(client):
+    from crypto_scanner.settings import OPTIONS
+
+    OPTIONS.update(new_mode=1, trending_mode=0)
+    headers = await signed_in(client)
+    text = await (await client.get("/scanner/", headers=headers)).text()
+    assert "<h2 id='monitors'>" in text
+    assert "data-confirm='Turn New Token Monitor to Live?' data-yes='Go Live'" in text
+    assert "data-confirm='Turn New Token Monitor Off?' data-yes='Turn Off'" in text
+    assert "your 1 open position stop selling" in text
+    assert "data-confirm='Turn Trending Token Monitor to Watch?'" in text
+    assert text.count("class='small on' aria-pressed='true'") == 2
+
+    after = await client.get("/scanner/?saved=new_mode", headers=headers)
+    assert "New Token Monitor: Watch. It finds and checks tokens" in await after.text()
 
 
 async def test_overview_shows_stats_and_charts(client):

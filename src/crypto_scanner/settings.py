@@ -147,10 +147,8 @@ def current_mode(monitor: str) -> int:
 
 GROUPS = {
     "monitors": (
-        "Monitors & Alerts",
+        "Alerts",
         [
-            "new_mode",
-            "trending_mode",
             "buy_alerts_enabled",
             "profit_alerts_enabled",
             "loss_alerts_enabled",

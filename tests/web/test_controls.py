@@ -42,9 +42,9 @@ async def test_settings_lists_every_group_and_the_data_tools(client, saved):  # 
     headers = await signed_in(client)
     text = await (await client.get("/scanner/settings", headers=headers)).text()
 
-    for title in ("Monitors &amp; Alerts", "Trading", "Token Audit", "Selling", "Data"):
+    for title in ("Alerts", "Trading", "Token Audit", "Selling", "Data"):
         assert title in text
-    assert "data-confirm='Turn New Token Monitor to Live?' data-yes='Go Live'" in text
+    assert "Turn New Token Monitor" not in text and "Monitors &amp;" not in text
     assert "data-confirm='Clear all tokens?' data-yes='Clear All Tokens'" in text
     assert "class='small danger'>Clear</button>" in text
     assert "href='/scanner/export/positions'>Download</a>" in text
@@ -57,13 +57,19 @@ async def test_a_mode_change_restarts_the_jobs_and_says_what_it_means(
     saved,
 ):
     OPTIONS.update(new_mode=2, trending_mode=0)
+    headers = await signed_in(client)
+    token = await form_token(client, headers)
 
-    r = await post(client, "settings", {"name": "new_mode", "value": "0"})
-    text = await r.text()
+    r = await client.post(
+        "/scanner/settings",
+        data={"csrf": token, "name": "new_mode", "value": "0"},
+        headers=headers,
+        allow_redirects=False,
+    )
 
     assert saved == [("new_mode", 0)]
     controls.jobs.apply_modes.assert_called_once()
-    assert "With both monitors Off, their stop-losses and take-profits stop" in text
+    assert r.headers["Location"] == "/scanner/?saved=new_mode#monitors"
 
 
 async def test_live_needs_the_private_key(client, saved, monkeypatch):  # noqa: F811

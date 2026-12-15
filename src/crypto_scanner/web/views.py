@@ -19,8 +19,9 @@ from ..db.tokens import (
 )
 from ..helpers import format_timestamp
 from ..networks import NETWORKS
-from ..settings import MODE_ICONS, MODE_NAMES, MONITORS, OPTIONS, current_mode
+from ..settings import OPTIONS
 from ..w3.tools import fetch_eth_usd_price
+from . import controls
 from .charts import bars, chart
 from .core import HOME, ask_button, form, respond
 from .pages import heading, icon
@@ -209,18 +210,13 @@ async def overview(request: web.Request) -> web.Response:
         f"<a href='{home}?days={d}'{' class=on' if d == days else ''}>{label}</a>"
         for d, label in STATS_PERIODS.items()
     )
-    modes = "".join(
-        f"<div class='card'><h3>{icon(m)}{monitors[m][0]} Token Monitor</h3>"
-        f"{icon(MODE_ICONS[current_mode(m)])}{MODE_NAMES[current_mode(m)]}</div>"
-        for m in MONITORS
-    )
+    modes = await controls.monitors(request)
     return respond(
         request,
         "Crypto Scanner",
         heading("overview", "Overview")
         + await wallet
-        + heading("pause", "Monitors", 2)
-        + f"<div class='grid'>{modes}</div>"
+        + modes
         + heading("overview", "Stats", 2)
         + f"<div class='tabs'>{tabs}</div>{table}"
         + heading("chart", "Charts", 2)
