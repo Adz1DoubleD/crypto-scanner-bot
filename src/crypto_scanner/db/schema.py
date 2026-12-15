@@ -151,6 +151,7 @@ async def init_scanner_db() -> None:
             f"({', '.join(['%s'] * len(RETIRED_OPTIONS))})",
             RETIRED_OPTIONS,
         )
+        await cur.execute("DELETE FROM tokens WHERE status IN ('pending', 'awaiting')")
         await cur.execute("SELECT name, value FROM scanner_settings")
         rows = list(await cur.fetchall() or [])
 

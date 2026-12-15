@@ -294,10 +294,6 @@ async def test_stats_keep_each_monitor_and_v4_apart(make_cursor, patch_session):
         make_cursor(
             fetchall=[
                 [
-                    {"status": "awaiting", "count": 353, "due": 4},
-                    {"status": "spam", "count": 10, "due": 0},
-                ],
-                [
                     {"monitor": "new", "found": 4, "rejected": 1, "watched": 0},
                     {"monitor": "trending", "found": 2, "rejected": 2, "watched": 1},
                     {"monitor": "v4", "found": 3, "rejected": 0, "watched": 3},
@@ -325,7 +321,6 @@ async def test_stats_keep_each_monitor_and_v4_apart(make_cursor, patch_session):
 
     stats, *_ = await tokens.tokens_get_stats(days=7)
 
-    assert (stats["awaiting"], stats["due"], stats["total"]) == (353, 4, 363)
     new, trending, v4 = (stats["monitors"][m] for m in ("new", "trending", "v4"))
     assert (new["found"], new["closed"], new["wins"]) == (4, 3, 2)
     assert (trending["found"], trending["avg_pnl"]) == (2, -30.0)

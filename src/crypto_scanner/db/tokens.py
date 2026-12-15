@@ -3,7 +3,6 @@
 from typing import Any
 
 from ..constants import PAIR_STATUS
-from ..settings import OPTIONS
 from .core import db_session
 
 
@@ -93,12 +92,6 @@ async def tokens_get_stats(
     dict[str, Any] | None,
 ]:
     stats_dict: dict[str, Any] = {
-        "total": 0,
-        "pending": 0,
-        "awaiting": 0,
-        "monitoring": 0,
-        "completed": 0,
-        **{status: 0 for status in PAIR_STATUS},
         "active_positions": 0,
         "monitors": {
             monitor: {
@@ -123,18 +116,6 @@ async def tokens_get_stats(
     window_args = (days,) if days else ()
 
     async with db_session() as cur:
-        await cur.execute(
-            "SELECT status, COUNT(*) AS count, SUM(status = 'awaiting' AND found_at <= NOW() - INTERVAL %s MINUTE) AS due FROM tokens GROUP BY status",
-            (float(OPTIONS.get("audit_cooldown", 120)),),
-        )
-        rows = await cur.fetchall()
-        for row in rows:
-            status = str(row["status"] or "").lower()
-            if status in stats_dict:
-                stats_dict[status] = row["count"]
-            stats_dict["due"] = stats_dict.get("due", 0) + int(row.get("due") or 0)
-            stats_dict["total"] += row["count"]
-
         rejection_placeholders = ",".join(["%s"] * len(PAIR_STATUS))
         await cur.execute(
             f"""
