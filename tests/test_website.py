@@ -188,6 +188,25 @@ async def test_inside_a_host_the_hosts_login_decides(client, monkeypatch):
     assert "<a class='home' href='/'>" in page and "yarco</a>" in page
 
 
+async def test_inside_a_host_each_browser_gets_its_own_form_token(client, monkeypatch):
+    monkeypatch.setattr(SETTINGS, "signed_in", lambda request: True)
+    monkeypatch.setattr(status_page, "clear_alerts", AsyncMock())
+    first = await form_token(client, {})
+    assert any(c.key == "scanner_form" for c in client.session.cookie_jar)
+    ok = await client.post(
+        "/scanner/alerts/clear", data={"csrf": first}, allow_redirects=False
+    )
+
+    client.session.cookie_jar.clear()
+    second = await form_token(client, {})
+    stolen = await client.post(
+        "/scanner/alerts/clear", data={"csrf": first}, allow_redirects=False
+    )
+
+    assert ok.status == 302
+    assert first != second and stolen.status == 403
+
+
 async def test_unknown_pages_are_styled(client):
     headers = await signed_in(client)
     r = await client.get("/scanner/nothing-here", headers=headers)

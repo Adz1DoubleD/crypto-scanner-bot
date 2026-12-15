@@ -28,24 +28,6 @@ def to_float(v: Any) -> float | None:
         return None
 
 
-def format_balance(amount: float) -> str:
-    if amount >= 1_000_000_000:
-        return f"{amount / 1_000_000_000:.2f}B"
-    elif amount >= 1_000_000:
-        return f"{amount / 1_000_000:.2f}M"
-    elif amount >= 1_000:
-        return f"{amount / 1_000:.2f}K"
-    else:
-        return f"{amount:,.4f}"
-
-
-def format_duration(total_mins: float) -> str:
-    if not total_mins:
-        return "0m"
-    hours, mins = divmod(total_mins, 60)
-    return f"{hours}h {mins}m" if hours > 0 else f"{mins}m"
-
-
 def format_timestamp(date_val: Any) -> tuple[str, str]:
     if not date_val:
         return "???", "Never"

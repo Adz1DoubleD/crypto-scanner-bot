@@ -26,6 +26,7 @@ from .settings import ACCESS, SETTINGS
 
 TRIES = 5
 LOCKED_FOR = 15 * 60
+FORM_COOKIE = "scanner_form"
 FAILS: list[float] = []
 
 
@@ -83,10 +84,14 @@ async def signed_in(
         ):
             return await handler(request)
 
+        fresh = ""
         if SETTINGS.signed_in is not None:
             if not await host_signed_in(request):
                 raise web.HTTPFound(SETTINGS.login_url or "/login")
-            request[TOKEN] = signature("form:host")
+            key = request.cookies.get(FORM_COOKIE, "")
+            if len(key) != 32:
+                key = fresh = os.urandom(16).hex()
+            request[TOKEN] = signature(f"form:host:{key}")
         else:
             device = devices.read(request)
             if device is None:
@@ -103,7 +108,18 @@ async def signed_in(
                 raise web.HTTPForbidden(
                     text="This form has expired. Go back and try again."
                 )
-        return await handler(request)
+        response = await handler(request)
+        if fresh:
+            response.set_cookie(
+                FORM_COOKIE,
+                fresh,
+                path=home,
+                httponly=True,
+                secure=request.headers.get("X-Forwarded-Proto", request.scheme)
+                == "https",
+                samesite="Lax",
+            )
+        return response
     except (web.HTTPNotFound, web.HTTPMethodNotAllowed):
         return problem(
             request, "Page Not Found", "There's nothing at this address.", 404

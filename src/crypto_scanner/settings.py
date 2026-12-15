@@ -260,8 +260,6 @@ LIMITS = {
     "db_cleanup_mb": (0.5, 1000),
 }
 
-GROUP_OF = {name: g for g, (_, names) in GROUPS.items() for name in names}
-
 
 MODE_HELP = {
     MODE_OFF: "doesn't run.",
