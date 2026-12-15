@@ -77,7 +77,7 @@ def chart(
             + " ".join(f"{cx:.1f},{cy:.1f}" for cx, cy in coords)
             + "'/>"
         )
-        for (tip, _), (cx, cy) in zip(points, coords):
+        for (tip, _), (cx, cy) in zip(points, coords, strict=True):
             out.append(
                 f"<g class='point'><title>{html.escape(tip)}</title>"
                 f"<rect class='hit' x='{cx - slot / 2:.1f}' y='{TOP}' "

@@ -72,7 +72,7 @@ async def scanner_health() -> dict:
         *(get_w3_service(conf) for _, conf in networks), return_exceptions=True
     )
     rpc_lines = []
-    for (name, _), result in zip(networks, rpc_checks):
+    for (name, _), result in zip(networks, rpc_checks, strict=True):
         if isinstance(result, BaseException):
             sentry_sdk.capture_exception(result)
             rpc_lines.append(f"{name}: 🔴 Check failed")
@@ -98,7 +98,7 @@ async def scanner_health() -> dict:
         ),
         return_exceptions=True,
     )
-    for name, res in zip(NETWORKS, balances):
+    for name, res in zip(NETWORKS, balances, strict=True):
         eth = None if isinstance(res, BaseException) else res[1]
         if eth is None:
             failed.append(name)
