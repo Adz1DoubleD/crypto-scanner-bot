@@ -7,11 +7,12 @@ from zoneinfo import ZoneInfo
 
 import aiohttp
 import sentry_sdk
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from .settings import SETTINGS
 
 GECKO_POOLS = "https://api.geckoterminal.com/api/v2/networks/base/pools"
+EMOJI = re.compile("[\U0001f000-\U0001faff\u2600-\u27bf\u2b00-\u2bff\u20bf]\ufe0f?")
+TREE = re.compile(r"^\s*[├└•]\s*")
 
 
 def escape_markdown(text: object) -> str:
@@ -25,30 +26,6 @@ def to_float(v: Any) -> float | None:
         return float(v) if v not in (None, "") else None
     except (ValueError, TypeError):
         return None
-
-
-def close_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        [[InlineKeyboardButton("❌ Close", callback_data="cancel")]]
-    )
-
-
-def format_balance(amount: float) -> str:
-    if amount >= 1_000_000_000:
-        return f"{amount / 1_000_000_000:.2f}B"
-    elif amount >= 1_000_000:
-        return f"{amount / 1_000_000:.2f}M"
-    elif amount >= 1_000:
-        return f"{amount / 1_000:.2f}K"
-    else:
-        return f"{amount:,.4f}"
-
-
-def format_duration(total_mins: float) -> str:
-    if not total_mins:
-        return "0m"
-    hours, mins = divmod(total_mins, 60)
-    return f"{hours}h {mins}m" if hours > 0 else f"{mins}m"
 
 
 def format_timestamp(date_val: Any) -> tuple[str, str]:
@@ -117,3 +94,14 @@ async def fetch(
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return {"error": True, "status": 999, "message": str(e)}
+
+
+def plain(text: str | None) -> str:
+    """A scanner message as plain text, for a phone notification."""
+    lines = []
+    for line in (text or "").strip().split("\n"):
+        line = TREE.sub("- ", line) if TREE.match(line) else line
+        line = re.sub(r"\\([_*\[`])", r"\1", EMOJI.sub("", line))
+        line = re.sub(r"[*`]", "", line)
+        lines.append(re.sub(r"\s{2,}", " ", line).strip())
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()

@@ -52,17 +52,17 @@ async def test_a_new_database_gets_its_tables_and_safe_defaults(
     make_cursor, patch_session, capsys
 ):
     cur = patch_session(db.schema, fake_db(make_cursor))
-    OPTIONS["new_mode"] = 2
+    OPTIONS["trending_mode"] = 2
 
     await db.init_scanner_db()
 
-    assert cur.tables == {"tokens", "positions", "scanner_settings"}
+    assert cur.tables == {"tokens", "positions", "scanner_settings", "scanner_alerts"}
     assert capsys.readouterr().out.splitlines() == [
         f"✅ Crypto scanner database ready: 12 tokens, 3 positions, "
         f"{len(OPTION_DEFAULTS)} settings"
     ]
     assert OPTIONS == OPTION_DEFAULTS
-    assert (OPTIONS["new_mode"], OPTIONS["trending_mode"]) == (1, 0)
+    assert OPTIONS["trending_mode"] == 0
 
 
 @pytest.mark.asyncio
@@ -159,7 +159,7 @@ async def test_the_old_pairs_table_and_settings_get_their_new_names(
     await db.init_scanner_db()
 
     sql = [" ".join(c[0].split()) for c in cur.calls]
-    assert cur.tables == {"tokens", "positions", "scanner_settings"}
+    assert cur.tables == {"tokens", "positions", "scanner_settings", "scanner_alerts"}
     assert "RENAME TABLE pairs TO tokens" in sql
     assert (
         "UPDATE tokens SET source = IF(source = 'strat', 'trending', 'new') "
@@ -167,6 +167,5 @@ async def test_the_old_pairs_table_and_settings_get_their_new_names(
     ) in sql
     assert not any(s.startswith("CREATE TABLE tokens") for s in sql)
     renamed = next(s for s in sql if s.startswith("UPDATE IGNORE scanner_settings"))
-    assert "WHEN 'pairs_mode' THEN 'new_mode'" in renamed
     assert "WHEN 'strategy_mode' THEN 'trending_mode'" in renamed
     assert "REPLACE(name, 'strat_', 'trending_')" in renamed

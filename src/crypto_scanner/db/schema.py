@@ -1,11 +1,30 @@
 """Creating the tables and loading the saved settings on start."""
 
+import json
+
 from ..settings import (
+    ACCESS,
     OPTION_DEFAULTS,
     OPTIONS,
     option_value,
 )
 from .core import db_session
+
+RETIRED_OPTIONS = (
+    "buy_alerts_enabled",
+    "profit_alerts_enabled",
+    "loss_alerts_enabled",
+    "watch_alerts_enabled",
+    "new_mode",
+    "v4_mode",
+    "new_monitor_interval",
+    "audit_cooldown",
+    "auto_audit_max",
+    "max_audits",
+    "min_liquidity_eth",
+    "min_ratio_percent",
+    "min_lp_locked_pct",
+)
 
 
 async def init_scanner_db() -> None:
@@ -100,24 +119,39 @@ async def init_scanner_db() -> None:
             await cur.execute("""
                 CREATE TABLE scanner_settings (
                     name VARCHAR(64) PRIMARY KEY,
-                    value VARCHAR(64) NOT NULL
+                    value TEXT NOT NULL
+                )
+            """)
+        await cur.execute("SHOW COLUMNS FROM scanner_settings LIKE 'value'")
+        column = await cur.fetchone()
+        if column and str(column.get("Type", "text")).lower().startswith("varchar"):
+            await cur.execute("ALTER TABLE scanner_settings MODIFY value TEXT NOT NULL")
+
+        await cur.execute("SHOW TABLES LIKE 'scanner_alerts'")
+        if not await cur.fetchone():
+            await cur.execute("""
+                CREATE TABLE scanner_alerts (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    text TEXT NOT NULL,
+                    links TEXT NULL
                 )
             """)
 
         await cur.execute(
             "UPDATE IGNORE scanner_settings SET name = CASE name "
-            "WHEN 'pairs_mode' THEN 'new_mode' "
-            "WHEN 'pairs_monitor_interval' THEN 'new_monitor_interval' "
-            "WHEN 'new_tokens_mode' THEN 'new_mode' "
-            "WHEN 'new_tokens_monitor_interval' THEN 'new_monitor_interval' "
             "WHEN 'strategy_mode' THEN 'trending_mode' "
             "WHEN 'strategy_monitor_interval' THEN 'trending_monitor_interval' "
             "ELSE REPLACE(name, 'strat_', 'trending_') END "
-            "WHERE name IN ('pairs_mode', 'pairs_monitor_interval', 'new_tokens_mode', "
-            "'new_tokens_monitor_interval', "
-            "'strategy_mode', 'strategy_monitor_interval', 'strat_min_liq_usd', "
-            "'strat_min_momentum_h1', 'strat_min_pool_age_hours')"
+            "WHERE name IN ('strategy_mode', 'strategy_monitor_interval', "
+            "'strat_min_liq_usd', 'strat_min_momentum_h1', 'strat_min_pool_age_hours')"
         )
+        await cur.execute(
+            f"DELETE FROM scanner_settings WHERE name IN "
+            f"({', '.join(['%s'] * len(RETIRED_OPTIONS))})",
+            RETIRED_OPTIONS,
+        )
+        await cur.execute("DELETE FROM tokens WHERE status IN ('pending', 'awaiting')")
         await cur.execute("SELECT name, value FROM scanner_settings")
         rows = list(await cur.fetchall() or [])
 
@@ -126,6 +160,12 @@ async def init_scanner_db() -> None:
     for row in rows:
         if row["name"] in OPTION_DEFAULTS:
             OPTIONS[row["name"]] = option_value(row["name"], row["value"])
+    for name in ACCESS:
+        found = next((r["value"] for r in rows if r["name"] == name), "[]")
+        try:
+            ACCESS[name] = list(json.loads(found))
+        except ValueError:
+            ACCESS[name] = []
 
     async with db_session() as cur:
         await cur.execute(

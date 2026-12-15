@@ -2,153 +2,22 @@
 
 from typing import Any
 
-from ..constants import PAIR_RETRY_ALWAYS, PAIR_RETRY_LIMITED, PAIR_STATUS
-from ..settings import OPTIONS
+from ..constants import PAIR_STATUS
 from .core import db_session
 
 
-async def tokens_add(
-    target_address: str,
-    pair_address: str,
-    network: str,
-    decimals: int = 18,
-    source: str = "new",
-    pool_key: str | None = None,
-    status: str = "pending",
-) -> bool:
+async def tokens_get_rejection_counts(sources: tuple[str, ...] = ()) -> dict[str, int]:
+    """How many tokens were rejected for each reason, from these sources or all."""
+    marks = ",".join(["%s"] * len(PAIR_STATUS))
+    only = f" AND source IN ({','.join(['%s'] * len(sources))})" if sources else ""
     async with db_session() as cur:
         await cur.execute(
-            """
-            INSERT IGNORE INTO tokens
-            (target_address, pair_address, network, decimals, status, source,
-             pool_key, audit_done)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-        """,
-            (
-                target_address,
-                pair_address,
-                network,
-                decimals,
-                status,
-                source,
-                pool_key,
-                status != "pending",
-            ),
-        )
-        return True
-
-
-async def tokens_update_metadata(address: str, symbol: str, decimals: int) -> None:
-    async with db_session() as cur:
-        await cur.execute(
-            """
-            UPDATE tokens
-            SET symbol = %s, decimals = %s, status = 'awaiting'
-            WHERE target_address = %s
-        """,
-            (symbol, decimals, address),
-        )
-
-
-async def tokens_mark_as_invalid(address: str) -> None:
-    async with db_session() as cur:
-        await cur.execute(
-            "UPDATE tokens SET status = 'invalid' WHERE target_address = %s", (address,)
-        )
-
-
-async def tokens_get_for_audit(source: str = "new") -> list[dict[str, Any]]:
-    cooldown = float(OPTIONS.get("audit_cooldown", 120))
-    audit_limit = int(OPTIONS.get("auto_audit_max", 20))
-    max_retries = int(OPTIONS.get("max_audits", 3))
-
-    async with db_session() as cur:
-        statuses = ["awaiting"] + PAIR_RETRY_LIMITED
-        placeholders = ",".join(["%s"] * len(statuses))
-
-        await cur.execute(
-            f"""
-            SELECT id, target_address, pair_address, network, symbol, decimals,
-                pool_key,
-                EXISTS (
-                    SELECT 1 FROM tokens q
-                    WHERE q.symbol = p.symbol
-                    AND q.target_address != p.target_address
-                    AND q.found_at < p.found_at
-                    AND q.found_at > p.found_at - INTERVAL 1 DAY
-                ) AS repeat_name
-            FROM tokens p
-            WHERE status IN ({placeholders})
-            AND source = %s
-            AND found_at <= (NOW() - INTERVAL %s MINUTE)
-            AND retry_count < %s
-            ORDER BY found_at ASC
-            LIMIT %s
-        """,
-            (*statuses, source, cooldown, max_retries, audit_limit),
-        )
-        res = await cur.fetchall()
-
-        always_placeholders = ",".join(["%s"] * len(PAIR_RETRY_ALWAYS))
-        await cur.execute(
-            f"""
-            SELECT id, target_address, pair_address, network, symbol, decimals,
-                pool_key,
-                EXISTS (
-                    SELECT 1 FROM tokens q
-                    WHERE q.symbol = p.symbol
-                    AND q.target_address != p.target_address
-                    AND q.found_at < p.found_at
-                    AND q.found_at > p.found_at - INTERVAL 1 DAY
-                ) AS repeat_name
-            FROM tokens p
-            WHERE status IN ({always_placeholders})
-            AND source = %s
-            AND found_at <= (NOW() - INTERVAL %s MINUTE)
-            ORDER BY found_at ASC
-            LIMIT %s
-        """,
-            (*PAIR_RETRY_ALWAYS, source, cooldown, audit_limit),
-        )
-        always_res = await cur.fetchall()
-
-        combined = list(res or []) + list(always_res or [])
-        return combined if combined else []
-
-
-async def tokens_get_rejection_counts() -> dict[str, int]:
-    async with db_session() as cur:
-        placeholders = ",".join(["%s"] * len(PAIR_STATUS))
-        await cur.execute(
-            f"SELECT status, COUNT(*) as count FROM tokens WHERE status IN ({placeholders}) GROUP BY status",
-            tuple(PAIR_STATUS),
+            f"SELECT status, COUNT(*) as count FROM tokens WHERE status IN ({marks})"
+            f"{only} GROUP BY status",
+            (*PAIR_STATUS, *sources),
         )
         rows = await cur.fetchall()
         return {row["status"]: row["count"] for row in rows} if rows else {}
-
-
-async def tokens_mark_audit_complete(address: str, final_status: str) -> None:
-    async with db_session() as cur:
-        if final_status in PAIR_RETRY_LIMITED or final_status in PAIR_RETRY_ALWAYS:
-            await cur.execute(
-                """
-                UPDATE tokens
-                SET audit_done = TRUE,
-                    retry_count = retry_count + 1,
-                    status = %s
-                WHERE target_address = %s
-                """,
-                (final_status, address),
-            )
-        else:
-            await cur.execute(
-                """
-                UPDATE tokens
-                SET audit_done = TRUE, status = %s
-                WHERE target_address = %s
-                """,
-                (final_status, address),
-            )
 
 
 async def clear_archive() -> int:
@@ -191,15 +60,6 @@ async def tokens_reset_db() -> None:
         await cur.execute("TRUNCATE TABLE positions")
 
 
-async def tokens_get_status_count(status: str, table: str) -> int:
-    async with db_session() as cur:
-        await cur.execute(
-            f"SELECT COUNT(*) as cnt FROM {table} WHERE status = %s", (status,)
-        )
-        res = await cur.fetchone()
-        return int(res["cnt"] or 0) if res else 0
-
-
 async def tokens_get_by_id(row_id: int | str, table_name: str) -> dict[str, Any] | None:
     async with db_session() as cur:
         await cur.execute(f"SELECT * FROM {table_name} WHERE id = %s", (row_id,))
@@ -232,12 +92,6 @@ async def tokens_get_stats(
     dict[str, Any] | None,
 ]:
     stats_dict: dict[str, Any] = {
-        "total": 0,
-        "pending": 0,
-        "awaiting": 0,
-        "monitoring": 0,
-        "completed": 0,
-        **{status: 0 for status in PAIR_STATUS},
         "active_positions": 0,
         "monitors": {
             monitor: {
@@ -254,7 +108,7 @@ async def tokens_get_stats(
                 "would_avg": 0.0,
                 "would_wins": 0,
             }
-            for monitor in ("new", "trending")
+            for monitor in ("new", "trending", "v4")
         },
     }
 
@@ -262,23 +116,11 @@ async def tokens_get_stats(
     window_args = (days,) if days else ()
 
     async with db_session() as cur:
-        await cur.execute(
-            "SELECT status, COUNT(*) AS count, SUM(status = 'awaiting' AND found_at <= NOW() - INTERVAL %s MINUTE) AS due FROM tokens GROUP BY status",
-            (float(OPTIONS.get("audit_cooldown", 120)),),
-        )
-        rows = await cur.fetchall()
-        for row in rows:
-            status = str(row["status"] or "").lower()
-            if status in stats_dict:
-                stats_dict[status] = row["count"]
-            stats_dict["due"] = stats_dict.get("due", 0) + int(row.get("due") or 0)
-            stats_dict["total"] += row["count"]
-
         rejection_placeholders = ",".join(["%s"] * len(PAIR_STATUS))
         await cur.execute(
             f"""
             SELECT
-                IF(source = 'trending', 'trending', 'new') AS monitor,
+                IF(source IN ('trending', 'v4'), source, 'new') AS monitor,
                 COUNT(*) AS found,
                 SUM(status IN ({rejection_placeholders})) AS rejected,
                 SUM(status = 'watched') AS watched
@@ -300,7 +142,12 @@ async def tokens_get_stats(
         await cur.execute(
             f"""
             SELECT
-                IF(p.source = 'trending', 'trending', 'new') AS monitor,
+                CASE
+                    WHEN p.source = 'trending' THEN 'trending'
+                    WHEN p.source = 'v4' OR (p.source IS NULL AND x.pool_key IS NOT NULL)
+                        THEN 'v4'
+                    ELSE 'new'
+                END AS monitor,
                 SUM(
                     x.status IN ('monitoring', 'completed')
                     AND {window.format(col="x.tracked_at")}
@@ -338,16 +185,6 @@ async def tokens_get_stats(
         )
         pos_res = await cur.fetchone()
         stats_dict["active_positions"] = int(pos_res["active"] or 0) if pos_res else 0
-
-        a, b = stats_dict["monitors"]["new"], stats_dict["monitors"]["trending"]
-        combined = {k: a[k] + b[k] for k in a}
-        for avg, count in (("avg_pnl", "closed"), ("would_avg", "would_closed")):
-            combined[avg] = (
-                (a[avg] * a[count] + b[avg] * b[count]) / combined[count]
-                if combined[count]
-                else 0.0
-            )
-        stats_dict["combined"] = combined
 
         await cur.execute("""
             SELECT id, target_address, symbol, pnl_percent, tracked_at as found_at, status
@@ -518,18 +355,6 @@ async def tokens_mark_completed(
         )
 
 
-async def tokens_mark_for_retry(address: str) -> None:
-    async with db_session() as cur:
-        await cur.execute(
-            """
-            UPDATE tokens
-            SET retry_count = retry_count + 1, status = 'awaiting'
-            WHERE target_address = %s
-            """,
-            (address,),
-        )
-
-
 async def tokens_trending_add(
     target_address: str,
     pair_address: str,
@@ -579,17 +404,17 @@ async def positions_list(
 
 
 async def tokens_list(
-    statuses: tuple[str, ...] = (), source: str | None = None, limit: int = 200
+    statuses: tuple[str, ...] = (), sources: tuple[str, ...] = (), limit: int = 200
 ) -> list[dict[str, Any]]:
-    """The newest pairs, optionally only these statuses or one source."""
+    """The newest pairs, optionally only these statuses or sources."""
     where: list[str] = []
     args: list[Any] = []
     if statuses:
         where.append(f"status IN ({','.join(['%s'] * len(statuses))})")
         args += statuses
-    if source:
-        where.append("source = %s")
-        args.append(source)
+    if sources:
+        where.append(f"source IN ({','.join(['%s'] * len(sources))})")
+        args += sources
     async with db_session() as cur:
         await cur.execute(
             "SELECT * FROM tokens"

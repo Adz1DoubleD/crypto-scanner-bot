@@ -3,8 +3,8 @@
 import html
 import math
 
-WIDTH, HEIGHT = 800, 240
-LEFT, RIGHT, TOP, BOTTOM = 64, 56, 14, 26
+WIDTH, HEIGHT = 480, 200
+LEFT, RIGHT, TOP, BOTTOM = 60, 24, 14, 26
 
 
 def chart(
@@ -77,7 +77,7 @@ def chart(
             + " ".join(f"{cx:.1f},{cy:.1f}" for cx, cy in coords)
             + "'/>"
         )
-        for (tip, _), (cx, cy) in zip(points, coords):
+        for (tip, _), (cx, cy) in zip(points, coords, strict=True):
             out.append(
                 f"<g class='point'><title>{html.escape(tip)}</title>"
                 f"<rect class='hit' x='{cx - slot / 2:.1f}' y='{TOP}' "
@@ -104,8 +104,8 @@ def chart(
 def bars(rows: list[tuple[str, int]]) -> str:
     """A horizontal bar per (label, count), longest first, with the count at the tip."""
     rows = sorted(rows, key=lambda r: -r[1])
-    label_w, row_h, bar_h = 150, 30, 18
-    plot_w = WIDTH - label_w - 56
+    label_w, row_h, bar_h = 140, 30, 18
+    plot_w = WIDTH - label_w - 40
     top = max(c for _, c in rows) or 1
     out = [
         f"<svg class='chart' viewBox='0 0 {WIDTH} {len(rows) * row_h + 4}' "

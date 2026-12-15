@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Never paste a private key, bot token, database URL or API key. Wallet and token addresses are fine.
+      value: Never paste a private key, password, secret key, database URL or API key. Wallet and token addresses are fine.
   - type: textarea
     id: what
     attributes:

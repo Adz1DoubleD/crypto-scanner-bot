@@ -5,7 +5,9 @@ from types import SimpleNamespace
 from typing import Any
 
 SECRETS = (
-    "token",
+    "password_hash",
+    "secret_key",
+    "push_key",
     "private_key",
     "alchemy_api_key",
     "ankr_api_key",
@@ -13,9 +15,9 @@ SECRETS = (
 )
 
 ENV_VARS = {
-    "token": "BOT_TOKEN",
-    "owner_id": "OWNER_ID",
-    "alerts_chat_id": "ALERTS_CHAT_ID",
+    "password_hash": "PASSWORD_HASH",
+    "secret_key": "SECRET_KEY",
+    "push_key": "PUSH_KEY",
     "db_url": "DB_URL",
     "wallet_address": "WALLET_ADDRESS",
     "private_key": "PRIVATE_KEY",
@@ -25,7 +27,6 @@ ENV_VARS = {
     "mode": "MODE",
     "test_mode": "TEST_MODE",
     "db_dashboard_url": "DB_DASHBOARD_URL",
-    "website_url": "WEBSITE_URL",
 }
 
 
@@ -36,9 +37,15 @@ class Settings(SimpleNamespace):
 
 
 SETTINGS = Settings(
-    token=None,
-    owner_id=None,
-    alerts_chat_id=None,
+    password_hash=None,
+    secret_key=None,
+    push_key=None,
+    signed_in=None,
+    login_url=None,
+    home_url=None,
+    home_name=None,
+    devices_url=None,
+    notify=None,
     db_url=None,
     wallet_address=None,
     private_key=None,
@@ -49,33 +56,21 @@ SETTINGS = Settings(
     test_mode=False,
     env_prefix="",
     db_dashboard_url=None,
-    website_url=None,
 )
 
 MODE_OFF, MODE_WATCH, MODE_LIVE = 0, 1, 2
-MODE_NAMES = {MODE_OFF: "⏸️ Off", MODE_WATCH: "👀 Watch", MODE_LIVE: "💰 Live"}
+MODE_NAMES = {MODE_OFF: "Off", MODE_WATCH: "Watch", MODE_LIVE: "Live"}
+MODE_ICONS = {MODE_OFF: "pause", MODE_WATCH: "watch", MODE_LIVE: "coins"}
 
-MONITORS = ("new", "trending")
+MONITORS = ("trending",)
 
 OPTION_DEFAULTS = {
-    "new_mode": MODE_WATCH,
     "trending_mode": MODE_OFF,
-    "buy_alerts_enabled": 1,
-    "profit_alerts_enabled": 1,
-    "loss_alerts_enabled": 1,
-    "watch_alerts_enabled": 0,
     "buy_amount_eth": 0.001,
     "max_positions": 3,
     "slippage": 5.0,
     "min_eth_balance": 0.01,
-    "new_monitor_interval": 5,
-    "audit_cooldown": 120,
-    "min_liquidity_eth": 2.0,
-    "min_ratio_percent": 15.0,
-    "min_lp_locked_pct": 80,
     "max_top_holder_pct": 10.0,
-    "auto_audit_max": 20,
-    "max_audits": 3,
     "trending_monitor_interval": 60,
     "trending_min_liq_usd": 250000.0,
     "trending_min_momentum_h1": 3.0,
@@ -97,6 +92,11 @@ OPTION_DEFAULTS = {
 }
 
 OPTIONS = dict(OPTION_DEFAULTS)
+ACCESS: dict[str, list[dict[str, Any]]] = {
+    "devices": [],
+    "passkeys": [],
+    "phones": [],
+}
 
 
 def option_value(name: str, raw: Any) -> float:
@@ -133,8 +133,101 @@ def current_mode(monitor: str) -> int:
     return saved if forced is None else min(saved, forced)
 
 
-def is_owner(user_id: Any) -> bool:
-    try:
-        return SETTINGS.owner_id is not None and int(user_id) == int(SETTINGS.owner_id)
-    except (TypeError, ValueError):
-        return False
+GROUPS = {
+    "trading": (
+        "Trading",
+        ["buy_amount_eth", "max_positions", "slippage", "min_eth_balance"],
+    ),
+    "trending": (
+        "What to Buy",
+        [
+            "trending_min_liq_usd",
+            "trending_min_momentum_h1",
+            "trending_min_pool_age_hours",
+            "max_top_holder_pct",
+        ],
+    ),
+    "selling": (
+        "Selling",
+        [
+            "take_profit_percent",
+            "half_sell_percent",
+            "stop_loss_percent",
+            "trailing_stop_percent",
+            "trailing_start_percent",
+            "rug_liq_threshold",
+            "dead_token_threshold",
+            "dead_token_hours",
+            "max_hold_hours",
+        ],
+    ),
+    "schedule": (
+        "Schedule & Upkeep",
+        [
+            "sell_monitor_interval",
+            "trending_monitor_interval",
+            "health_check_interval",
+            "db_cleanup_mb",
+        ],
+    ),
+}
+
+LABELS = {
+    "trending_mode": ("Trending Token Monitor", ""),
+    "buy_amount_eth": ("Buy Amount", "ETH"),
+    "max_positions": ("Max Positions", ""),
+    "slippage": ("Slippage", "%"),
+    "min_eth_balance": ("Minimum Balance", "ETH"),
+    "max_top_holder_pct": ("Max Top Holder", "%"),
+    "trending_min_liq_usd": ("Min Liquidity", "USD"),
+    "trending_min_momentum_h1": ("Min 1h Momentum", "%"),
+    "trending_min_pool_age_hours": ("Min Pool Age", "h"),
+    "take_profit_percent": ("Take Profit", "%"),
+    "half_sell_percent": ("Sell Half At", "%"),
+    "stop_loss_percent": ("Stop Loss", "%"),
+    "trailing_stop_percent": ("Trailing Stop", "%"),
+    "trailing_start_percent": ("Trailing Stop From", "%"),
+    "rug_liq_threshold": ("Rug Liquidity Drop", "%"),
+    "dead_token_threshold": ("Dead Token Move", "%"),
+    "dead_token_hours": ("Dead Token After", "h"),
+    "max_hold_hours": ("Max Hold", "h"),
+    "sell_monitor_interval": ("Sell Monitor", "min"),
+    "trending_monitor_interval": ("Trending Token Monitor", "min"),
+    "health_check_interval": ("Health Check", "min"),
+    "db_cleanup_mb": ("Auto-clean Database At", "MB"),
+}
+
+LIMITS = {
+    "buy_amount_eth": (0.00001, 10),
+    "max_positions": (1, 50),
+    "slippage": (0, 50),
+    "min_eth_balance": (0, 10),
+    "max_top_holder_pct": (1, 100),
+    "trending_min_liq_usd": (0, None),
+    "trending_min_momentum_h1": (0, 100),
+    "trending_min_pool_age_hours": (0, 8760),
+    "take_profit_percent": (1, 1000),
+    "half_sell_percent": (0, 1000),
+    "stop_loss_percent": (1, 100),
+    "trailing_stop_percent": (1, 100),
+    "trailing_start_percent": (1, 1000),
+    "rug_liq_threshold": (1, 100),
+    "dead_token_threshold": (0.1, 10),
+    "dead_token_hours": (1, 168),
+    "max_hold_hours": (0, 720),
+    "sell_monitor_interval": (1, 10080),
+    "trending_monitor_interval": (1, 10080),
+    "health_check_interval": (1, 10080),
+    "db_cleanup_mb": (0.5, 1000),
+}
+
+
+MODE_HELP = {
+    MODE_OFF: "doesn't run.",
+    MODE_WATCH: "finds and checks tokens and says what it would buy, but never buys.",
+    MODE_LIVE: "buys with your wallet.",
+}
+SELLING_NOTE = (
+    "Open positions keep selling on your rules while the monitor is on Watch or "
+    "Live. With it Off, nothing is bought or sold."
+)

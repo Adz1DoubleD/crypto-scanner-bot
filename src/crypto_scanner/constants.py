@@ -8,7 +8,7 @@ PAIR_STATUSES = {
     "unverified": ("Unverified", "limited"),
     "honey-pot": ("Honeypot", "limited"),
     "owner-controls": ("Owner Controls", "limited"),
-    "sell-unchecked": ("Sell Check Failed", "always"),
+    "sell-unchecked": ("Couldn't Check", "always"),
     "metrics-rejected": ("Metrics", "limited"),
     "invalid": ("Invalid", "limited"),
     "lp-unlocked": ("LP Unlocked", "limited"),
@@ -27,7 +27,7 @@ PAIR_RETRY_LIMITED = [
 STATUS_LABELS = {
     "pending": "Pending",
     "awaiting": "Awaiting",
-    "watched": "Would buy",
+    "watched": "Would Buy",
     "monitoring": "Bought",
     "completed": "Completed",
     **PAIR_LABELS,

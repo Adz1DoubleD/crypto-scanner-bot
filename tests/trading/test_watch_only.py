@@ -67,30 +67,6 @@ def passing_audit(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_a_passing_pair_is_watched_not_bought(passing_audit, watch_only):
-    marks, buy = passing_audit
-
-    result = await audit.audit_pair(None, [dict(PAIR)])
-
-    buy.assert_not_awaited()
-    marks.assert_awaited_once_with(PAIR["target_address"], "watched")
-    assert result["buys"] == []
-    assert result["watched"] == ["$TKN · 5.00 ETH liquidity"]
-    assert "👀 $TKN · 5.00 ETH liquidity · would buy" in result["text"]
-
-
-@pytest.mark.asyncio
-async def test_a_manual_buy_says_trading_is_off(passing_audit, watch_only):
-    marks, buy = passing_audit
-
-    result = await audit.audit_pair(None, dict(PAIR), force_buy=True)
-
-    buy.assert_not_awaited()
-    marks.assert_not_awaited()
-    assert "the New Monitor is on 👀 Watch" in result["text"]
-
-
-@pytest.mark.asyncio
 async def test_the_strategy_watches_instead_of_buying(monkeypatch, watch_only):
     monkeypatch.setattr(trending, "NETWORKS", {"Base": {"chain_id": 8453}})
     monkeypatch.setattr(trending, "tokens_get_by_status", AsyncMock(return_value=[]))
@@ -133,7 +109,7 @@ async def test_the_strategy_watches_instead_of_buying(monkeypatch, watch_only):
     buy = AsyncMock()
     monkeypatch.setattr(trending, "execute_buy", buy)
 
-    result = await trending.run_trending_monitor(None)
+    result = await trending.run_trending_monitor()
 
     buy.assert_not_awaited()
     added.assert_awaited_once_with(
@@ -176,7 +152,7 @@ async def test_the_strategy_only_mentions_each_watched_token_once(
     audit_call = AsyncMock()
     monkeypatch.setattr(trending, "get_security_audit", audit_call)
 
-    result = await trending.run_trending_monitor(None)
+    result = await trending.run_trending_monitor()
 
     audit_call.assert_not_awaited()
     assert result.get("watched", []) == []
@@ -197,7 +173,7 @@ async def test_with_trading_on_watched_tokens_can_be_bought(monkeypatch):
         trending, "fetch_candidates", AsyncMock(return_value=([], None))
     )
 
-    await trending.run_trending_monitor(None)
+    await trending.run_trending_monitor()
 
     assert ("watched", "tokens") not in calls
 
@@ -232,13 +208,11 @@ async def test_a_sell_without_a_key_is_refused(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "pairs,trending,refused",
-    [(0, 0, True), (1, 0, False), (0, 1, False), (2, 0, False)],
+    "trending,refused",
+    [(0, True), (1, False), (2, False)],
 )
-async def test_selling_runs_unless_both_monitors_are_off(
-    monkeypatch, pairs, trending, refused
-):
-    OPTIONS.update(new_mode=pairs, trending_mode=trending)
+async def test_selling_runs_unless_the_monitor_is_off(monkeypatch, trending, refused):
+    OPTIONS.update(trending_mode=trending)
     opened = AsyncMock(side_effect=RuntimeError("reached the chain"))
     monkeypatch.setattr(trade, "open_w3", opened)
 
@@ -275,125 +249,7 @@ async def test_each_monitor_buys_only_in_its_own_live_mode(monkeypatch, monitor,
         opened.assert_not_awaited()
 
 
-@pytest.mark.asyncio
-async def test_a_token_with_one_big_holder_is_rejected(passing_audit, monkeypatch):
-    marks, buy = passing_audit
-    monkeypatch.setattr(
-        audit,
-        "get_security_audit",
-        AsyncMock(
-            return_value=(
-                "clear",
-                True,
-                {
-                    "lp_locked_pct": 100,
-                    "buy_tax": 0,
-                    "sell_tax": 0,
-                    "top_holder_pct": 25,
-                },
-            )
-        ),
-    )
-
-    result = await audit.audit_pair(None, [dict(PAIR)])
-
-    buy.assert_not_awaited()
-    marks.assert_awaited_once_with(PAIR["target_address"], "whale")
-    assert "Big Holder" in result["text"]
-
-
-@pytest.mark.asyncio
-async def test_a_watched_pair_is_followed_as_a_pretend_position(
-    passing_audit, watch_only
-):
-    await audit.audit_pair(None, [dict(PAIR)])
-
-    entry = audit.tokens_position_add.await_args.args[0]
-    assert entry["status"] == "paper"
-    assert entry["eth_spent"] == OPTIONS["buy_amount_eth"]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "sellable,honeypot_safe,status",
-    [
-        (None, True, "sell-unchecked"),
-        (False, True, "honey-pot"),
-        (None, None, "sell-unchecked"),
-        (True, None, "sell-unchecked"),
-        (True, False, "honey-pot"),
-    ],
-)
-async def test_an_unchecked_sale_is_retried_not_called_a_honeypot(
-    monkeypatch, passing_audit, watch_only, sellable, honeypot_safe, status
-):
-    marks, _ = passing_audit
-    monkeypatch.setattr(audit, "simulate_sell", AsyncMock(return_value=sellable))
-    monkeypatch.setattr(audit, "check_honeypot", AsyncMock(return_value=honeypot_safe))
-
-    await audit.audit_pair(None, [dict(PAIR)])
-
-    marks.assert_awaited_once_with(PAIR["target_address"], status)
-
-
 def test_an_unchecked_sale_is_always_retried():
     from crypto_scanner.constants import PAIR_RETRY_ALWAYS
 
     assert "sell-unchecked" in PAIR_RETRY_ALWAYS
-
-
-@pytest.mark.asyncio
-async def test_a_pool_without_liquidity_skips_the_other_checks(
-    monkeypatch, passing_audit, watch_only
-):
-    marks, _ = passing_audit
-    contract = MagicMock()
-    contract.functions.balanceOf.return_value.call = AsyncMock(return_value=10**12)
-    w3 = MagicMock()
-    w3.eth.contract.return_value = contract
-    monkeypatch.setattr(audit, "open_w3", AsyncMock(return_value=w3))
-
-    result = await audit.audit_pair(None, [dict(PAIR)])
-
-    marks.assert_awaited_once_with(PAIR["target_address"], "low-liquidity")
-    audit.get_security_audit.assert_not_awaited()
-    audit.simulate_sell.assert_not_awaited()
-    assert "🚫 TKN — Low Liquidity" in result["text"]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "extra",
-    [{"symbol": "U\u200aS\u200aO\u200aE"}, {"symbol": "A\u200bB"}, {"repeat_name": 1}],
-    ids=["hair-spaces", "zero-width-space", "name-seen-today"],
-)
-async def test_a_spam_name_is_rejected_before_any_check(
-    passing_audit, watch_only, extra
-):
-    marks, _ = passing_audit
-
-    result = await audit.audit_pair(None, [{**PAIR, **extra}])
-
-    marks.assert_awaited_once_with(PAIR["target_address"], "spam")
-    audit.open_w3.assert_not_awaited()
-    assert "Spam Name" in result["text"]
-
-
-@pytest.mark.asyncio
-async def test_a_plain_space_in_a_name_is_not_spam(passing_audit, watch_only):
-    marks, _ = passing_audit
-
-    await audit.audit_pair(None, [{**PAIR, "symbol": "Truth Oil"}])
-
-    marks.assert_awaited_once_with(PAIR["target_address"], "watched")
-
-
-@pytest.mark.asyncio
-async def test_a_preview_still_runs_every_check_and_names_the_spam(
-    passing_audit, watch_only
-):
-    preview = await audit.audit_pair(None, {**PAIR, "repeat_name": 1}, preview=True)
-
-    assert "WOULD REJECT" in preview
-    assert "Spam Name" in preview
-    audit.get_security_audit.assert_awaited_once()

@@ -88,7 +88,7 @@ async def eth_balance_delta(current_eth: float) -> float | None:
 
 
 async def wallet_balances() -> dict[str, Any]:
-    """The wallet's ETH on each network, for the bot's and the website's Balances.
+    """The wallet's ETH on each network, for the website's Balances.
 
     Returns "networks" as [(name, eth or None when it couldn't be read)], plus
     "total", "eth_usd" and "delta", the % change over the last day or None.
@@ -117,6 +117,10 @@ async def trade_result(
     sell_tx: str | None = None,
     earlier_eth: object = None,
 ) -> dict[str, Any] | None:
+    """What a trade really cost and brought back, in ETH, gas included. A sale's
+    ETH is the WETH it unwrapped, or for a sale into a native-ETH pool, how much
+    the wallet's balance rose in that block. earlier_eth is ETH an earlier half
+    sale already brought back."""
     if not buy_tx:
         return None
     try:
@@ -141,9 +145,15 @@ async def trade_result(
                 if log["address"].lower() == weth
                 and "0x" + bytes(log["topics"][0]).hex() == WETH_WITHDRAWAL_TOPIC
             ]
-            if not withdrawals:
-                return None
-            received += withdrawals[-1] - _tx_fee(sell_receipt)
+            if withdrawals:
+                received += withdrawals[-1] - _tx_fee(sell_receipt)
+            else:
+                wallet, block = sell_receipt["from"], sell_receipt["blockNumber"]
+                before, after = await asyncio.gather(
+                    w3.eth.get_balance(wallet, block - 1),
+                    w3.eth.get_balance(wallet, block),
+                )
+                received += after - before
 
         return {
             "eth_spent": spent / 10**18,

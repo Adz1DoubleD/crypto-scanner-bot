@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import sentry_sdk
 
 from .db.core import db_session
-from .db.tokens import db_total_mb, tokens_get_by_status, tokens_get_stats
+from .db.tokens import db_total_mb, tokens_get_by_status
 from .networks import NETWORKS
 from .settings import (
     MODE_LIVE,
@@ -23,7 +23,6 @@ from .trading.trending import TRENDING_RUN
 from .w3 import get_w3_service
 from .w3.tools import fetch_network_bal
 
-PAIRS_BACKLOG_LIMIT = 10
 STARTED_AT = datetime.now(timezone.utc)
 
 
@@ -72,7 +71,7 @@ async def scanner_health() -> dict:
         *(get_w3_service(conf) for _, conf in networks), return_exceptions=True
     )
     rpc_lines = []
-    for (name, _), result in zip(networks, rpc_checks):
+    for (name, _), result in zip(networks, rpc_checks, strict=True):
         if isinstance(result, BaseException):
             sentry_sdk.capture_exception(result)
             rpc_lines.append(f"{name}: 🔴 Check failed")
@@ -98,7 +97,7 @@ async def scanner_health() -> dict:
         ),
         return_exceptions=True,
     )
-    for name, res in zip(NETWORKS, balances):
+    for name, res in zip(NETWORKS, balances, strict=True):
         eth = None if isinstance(res, BaseException) else res[1]
         if eth is None:
             failed.append(name)
@@ -109,59 +108,28 @@ async def scanner_health() -> dict:
     eth_low = not failed and total_eth < minimum
     if trading_on and eth_low:
         alerts.append(
-            f"⚠️ *LOW ETH BALANCE*: `{total_eth:.4f} ETH`, "
+            f"⚠️ *Low ETH Balance*: `{total_eth:.4f} ETH`, "
             f"below the {minimum:g} ETH minimum"
         )
     elif trading_on and failed and total_eth < minimum:
         alerts.append(
-            f"⚠️ *ETH BALANCE UNKNOWN*: couldn't read {', '.join(failed)}, "
+            f"⚠️ *ETH Balance Unknown*: couldn't read {', '.join(failed)}, "
             f"the rest add up to `{total_eth:.4f} ETH` "
             f"(minimum {minimum:g})"
         )
 
-    if current_mode("new") != MODE_OFF:
-        try:
-            stats, _, _, last_scan = await tokens_get_stats(days=1)
-        except Exception as e:
-            sentry_sdk.capture_exception(e)
-        else:
-            waiting = stats.get("due", 0)
-            if waiting > PAIRS_BACKLOG_LIMIT:
-                batch = int(OPTIONS.get("auto_audit_max") or 20)
-                minutes = float(OPTIONS.get("new_monitor_interval") or 5)
-                hours = waiting / batch * minutes / 60
-                new = stats.get("monitors", {}).get("new", {}).get("found", 0)
-                alerts.append(
-                    f"📦 *NEW TOKENS BACKLOG*: `{waiting}` overdue to be checked, "
-                    f"{new} found in the last 24h. Checking {batch} every "
-                    f"{minutes:g} min, "
-                    + (f"about {hours:.0f}h to clear" if hours >= 1 else "under 1h")
-                )
-            interval = timedelta(
-                minutes=float(OPTIONS.get("health_check_interval") or 60)
-            )
-            found = (last_scan or {}).get("found_at")
-            if found is not None and found.tzinfo is None:
-                found = found.replace(tzinfo=timezone.utc)
-            age = datetime.now(timezone.utc) - max(found or STARTED_AT, STARTED_AT)
-            if age >= interval and found is None:
-                alerts.append("📉 *NO NEW TOKENS*: none found")
-            elif age >= interval:
-                hours, minutes = divmod(int(age.total_seconds() // 60), 60)
-                alerts.append(f"📉 *NO NEW TOKENS*: none for {hours}h {minutes}m")
-
     if current_mode("trending") != MODE_OFF:
         every = timedelta(minutes=float(OPTIONS.get("trending_monitor_interval") or 60))
         if TRENDING_RUN.get("error"):
-            alerts.append(f"📈 *TRENDING*: pool list failed ({TRENDING_RUN['error']})")
+            alerts.append(f"📈 *Trending*: pool list failed ({TRENDING_RUN['error']})")
         elif TRENDING_RUN and not TRENDING_RUN.get("fetched"):
-            alerts.append("📈 *TRENDING*: the pool list came back empty")
+            alerts.append("📈 *Trending*: the pool list came back empty")
         elif (
             datetime.now(timezone.utc) - TRENDING_RUN.get("at", STARTED_AT) >= 2 * every
         ):
             last = TRENDING_RUN.get("at")
             alerts.append(
-                "📈 *TRENDING*: hasn't run "
+                "📈 *Trending*: hasn't run "
                 + (
                     f"since {last.astimezone(ZoneInfo(SETTINGS.timezone)):%H:%M}"
                     if last
@@ -173,7 +141,6 @@ async def scanner_health() -> dict:
     forced = forced_mode()
     monitors = (
         [
-            f"🆕 New: {MODE_NAMES[current_mode('new')]}",
             f"📈 Trending: {MODE_NAMES[current_mode('trending')]}"
             + (
                 f" · last run {TRENDING_RUN['at'].astimezone(ZoneInfo(SETTINGS.timezone)):%H:%M}, "
@@ -200,7 +167,7 @@ async def scanner_health() -> dict:
         ("🌐 *Web3*", rpc_lines),
         ("💰 *Wallet*", wallet),
         ("🗄️ *Database*", [db_line]),
-        ("🛰️ *Token Monitors*", monitors),
+        ("🛰️ *Monitor*", monitors),
     )
     text = "\n\n".join(
         title

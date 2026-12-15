@@ -4,87 +4,6 @@ import crypto_scanner.db.tokens as tokens
 
 
 @pytest.mark.asyncio
-async def test_pairs_add_uses_pending_default(make_cursor, patch_session):
-    cur = make_cursor()
-    patch_session(tokens, cur)
-    assert await tokens.tokens_add("token", "pair", "Base") is True
-    assert cur.execute.call_args.args[1] == (
-        "token",
-        "pair",
-        "Base",
-        18,
-        "pending",
-        "new",
-        None,
-        False,
-    )
-
-
-@pytest.mark.asyncio
-async def test_a_v4_pool_with_an_unknown_hook_is_saved_already_rejected(
-    make_cursor, patch_session
-):
-    cur = patch_session(tokens, make_cursor())
-
-    await tokens.tokens_add(
-        "token", "0xid", "Base", source="v4", pool_key="k", status="unknown-hook"
-    )
-
-    assert cur.execute.call_args.args[1][4:] == ("unknown-hook", "v4", "k", True)
-
-
-@pytest.mark.asyncio
-async def test_pairs_update_metadata_sets_awaiting(make_cursor, patch_session):
-    cur = make_cursor()
-    patch_session(tokens, cur)
-    await tokens.tokens_update_metadata("token", "ABC", 9)
-    assert cur.execute.call_args.args[1] == ("ABC", 9, "token")
-    assert "status = 'awaiting'" in cur.execute.call_args.args[0]
-
-
-@pytest.mark.asyncio
-async def test_pairs_mark_invalid(make_cursor, patch_session):
-    cur = make_cursor()
-    patch_session(tokens, cur)
-    await tokens.tokens_mark_as_invalid("token")
-    assert cur.execute.call_args.args[1] == ("token",)
-
-
-@pytest.mark.asyncio
-async def test_get_for_audit_combines_limited_and_always_retry_results(
-    make_cursor, patch_session, monkeypatch
-):
-    first = [{"id": 1}]
-    second = [{"id": 2}]
-    cur = make_cursor(fetchall=[first, second])
-    patch_session(tokens, cur)
-    monkeypatch.setattr(
-        tokens,
-        "OPTIONS",
-        {"audit_cooldown": 10, "auto_audit_max": 5, "max_audits": 2},
-    )
-    monkeypatch.setattr(tokens, "PAIR_RETRY_LIMITED", ["low-liquidity"])
-    monkeypatch.setattr(tokens, "PAIR_RETRY_ALWAYS", ["pending"])
-    assert await tokens.tokens_get_for_audit() == first + second
-    assert cur.execute.call_args_list[0].args[1] == (
-        "awaiting",
-        "low-liquidity",
-        "new",
-        10.0,
-        2,
-        5,
-    )
-    assert cur.execute.call_args_list[1].args[1] == ("pending", "new", 10.0, 5)
-
-
-@pytest.mark.asyncio
-async def test_get_for_audit_empty_returns_list(make_cursor, patch_session):
-    cur = make_cursor(fetchall=[[], []])
-    patch_session(tokens, cur)
-    assert await tokens.tokens_get_for_audit() == []
-
-
-@pytest.mark.asyncio
 async def test_rejection_counts_empty(make_cursor, patch_session):
     cur = make_cursor(fetchall=[[]])
     patch_session(tokens, cur)
@@ -101,29 +20,6 @@ async def test_rejection_counts_maps_rows(make_cursor, patch_session, monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_mark_audit_complete_increments_retry_for_normal_status(
-    make_cursor, patch_session, monkeypatch
-):
-    cur = make_cursor()
-    patch_session(tokens, cur)
-    monkeypatch.setattr(tokens, "PAIR_RETRY_LIMITED", ["high-tax"])
-    monkeypatch.setattr(tokens, "PAIR_RETRY_ALWAYS", ["no-data"])
-    await tokens.tokens_mark_audit_complete("token", "high-tax")
-    assert "retry_count = retry_count + 1" in cur.execute.call_args.args[0]
-
-
-@pytest.mark.asyncio
-async def test_mark_audit_complete_does_not_increment_for_low_liquidity(
-    make_cursor, patch_session, monkeypatch
-):
-    cur = make_cursor()
-    patch_session(tokens, cur)
-    monkeypatch.setattr(tokens, "PAIR_STATUS", ["low-liquidity"])
-    await tokens.tokens_mark_audit_complete("token", "low-liquidity")
-    assert "retry_count = retry_count + 1" not in cur.execute.call_args.args[0]
-
-
-@pytest.mark.asyncio
 async def test_reset_db_truncates_both_tables(make_cursor, patch_session):
     cur = make_cursor()
     patch_session(tokens, cur)
@@ -132,20 +28,6 @@ async def test_reset_db_truncates_both_tables(make_cursor, patch_session):
         "TRUNCATE TABLE tokens",
         "TRUNCATE TABLE positions",
     ]
-
-
-@pytest.mark.asyncio
-async def test_status_count_handles_no_row(make_cursor, patch_session):
-    cur = make_cursor(fetchone=[None])
-    patch_session(tokens, cur)
-    assert await tokens.tokens_get_status_count("monitoring", "positions") == 0
-
-
-@pytest.mark.asyncio
-async def test_status_count_returns_count(make_cursor, patch_session):
-    cur = make_cursor(fetchone=[{"cnt": "4"}])
-    patch_session(tokens, cur)
-    assert await tokens.tokens_get_status_count("monitoring", "positions") == 4
 
 
 @pytest.mark.asyncio
@@ -345,28 +227,6 @@ async def test_pairs_record_strat_upserts_on_conflict(make_cursor, patch_session
 
 
 @pytest.mark.asyncio
-async def test_pairs_get_for_audit_excludes_strat_rows(make_cursor, patch_session):
-    cur = make_cursor(fetchall=[[], []])
-    patch_session(tokens, cur)
-
-    result = await tokens.tokens_get_for_audit()
-
-    calls = cur.execute.call_args_list
-    assert calls, "expected tokens_get_for_audit to run queries"
-    assert all("source = %s" in c.args[0] and "new" in c.args[1] for c in calls)
-    assert result == []
-
-
-@pytest.mark.asyncio
-async def test_v4_pools_are_audited_on_their_own(make_cursor, patch_session):
-    cur = patch_session(tokens, make_cursor(fetchall=[[], []]))
-
-    await tokens.tokens_get_for_audit(source="v4")
-
-    assert all("v4" in c.args[1] for c in cur.execute.call_args_list)
-
-
-@pytest.mark.asyncio
 async def test_a_paper_position_closes_without_touching_the_pair(
     make_cursor, patch_session
 ):
@@ -377,19 +237,6 @@ async def test_a_paper_position_closes_without_touching_the_pair(
 
     assert cur.execute.await_count == 1
     assert cur.execute.call_args.args[1][0] == "paper-closed"
-
-
-@pytest.mark.asyncio
-async def test_pairs_for_audit_say_if_the_name_was_seen_in_the_last_day(
-    make_cursor, patch_session
-):
-    cur = patch_session(tokens, make_cursor(fetchall=[[], []]))
-
-    await tokens.tokens_get_for_audit()
-
-    for call in cur.execute.call_args_list:
-        assert "AS repeat_name" in call.args[0]
-        assert "INTERVAL 1 DAY" in call.args[0]
 
 
 @pytest.mark.asyncio
@@ -421,10 +268,10 @@ async def test_positions_list_for_all_time_has_no_window(make_cursor, patch_sess
 async def test_pairs_list_filters(make_cursor, patch_session):
     cur = patch_session(tokens, make_cursor())
 
-    await tokens.tokens_list(("pending", "awaiting"), "v4", limit=5)
+    await tokens.tokens_list(("pending", "awaiting"), ("new", "trending"), limit=5)
     sql, args = cur.execute.call_args.args
-    assert "status IN (%s,%s) AND source = %s" in sql
-    assert args == ("pending", "awaiting", "v4", 5)
+    assert "status IN (%s,%s) AND source IN (%s,%s)" in sql
+    assert args == ("pending", "awaiting", "new", "trending", 5)
 
     await tokens.tokens_list()
     sql, args = cur.execute.call_args.args
@@ -433,7 +280,7 @@ async def test_pairs_list_filters(make_cursor, patch_session):
 
 
 @pytest.mark.asyncio
-async def test_stats_add_both_monitors_together(make_cursor, patch_session):
+async def test_stats_keep_each_monitor_and_v4_apart(make_cursor, patch_session):
     sales = {
         "bought": 2,
         "eth_pnl": 0.001,
@@ -447,12 +294,9 @@ async def test_stats_add_both_monitors_together(make_cursor, patch_session):
         make_cursor(
             fetchall=[
                 [
-                    {"status": "awaiting", "count": 353, "due": 4},
-                    {"status": "spam", "count": 10, "due": 0},
-                ],
-                [
                     {"monitor": "new", "found": 4, "rejected": 1, "watched": 0},
                     {"monitor": "trending", "found": 2, "rejected": 2, "watched": 1},
+                    {"monitor": "v4", "found": 3, "rejected": 0, "watched": 3},
                 ],
                 [
                     {
@@ -477,11 +321,8 @@ async def test_stats_add_both_monitors_together(make_cursor, patch_session):
 
     stats, *_ = await tokens.tokens_get_stats(days=7)
 
-    assert (stats["awaiting"], stats["due"], stats["total"]) == (353, 4, 363)
-    combined = stats["combined"]
-    assert combined["found"] == 6
-    assert combined["closed"] == 4
-    assert combined["wins"] == 2
-    assert combined["avg_pnl"] == 0.0
-    assert combined["eth_pnl"] == pytest.approx(0.002)
-    assert combined["would_avg"] == 0.0
+    new, trending, v4 = (stats["monitors"][m] for m in ("new", "trending", "v4"))
+    assert (new["found"], new["closed"], new["wins"]) == (4, 3, 2)
+    assert (trending["found"], trending["avg_pnl"]) == (2, -30.0)
+    assert v4["found"] == 3 and v4["watched"] == 3
+    assert "combined" not in stats

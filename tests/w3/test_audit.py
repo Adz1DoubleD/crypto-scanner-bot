@@ -1,21 +1,18 @@
-import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
-from eth_utils import keccak, to_hex
 from hexbytes import HexBytes
-from web3 import Web3
 
-import crypto_scanner.w3 as w3_core
 import crypto_scanner.w3.audit as w3_audit
-from conftest import WETH, addr_word, base_urls, try_urls
+from conftest import WETH, addr_word
 from crypto_scanner.networks import (
-    AERO_POOL_CREATED_TOPIC,
     NETWORKS,
-    PAIR_CREATED_TOPIC,
-    POOL_CREATED_TOPIC,
 )
-from crypto_scanner.w3.audit import parse_pair_created
+
+
+@pytest.fixture(autouse=True)
+def no_pause_between_requests(monkeypatch):
+    monkeypatch.setattr(w3_audit, "GECKO_PAUSE", 0)
 
 
 def gecko_pool(addr, base, quote, name):
@@ -49,147 +46,6 @@ AERO_POOL_BLOCK = 16_034_121
 
 
 AERO_POOL_ADDR = "0xac9640796fCD47eD9e84AE4ca9a25577F891f40E"
-
-
-def test_parse_pair_created_roundtrip():
-    token0 = "0x4200000000000000000000000000000000000006"
-    token1 = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
-    pair = "0x1234567890abcdef1234567890ABCDEF12345678"
-    t0, t1, p = parse_pair_created(_make_pair_log(token0, token1, pair))
-    assert t0.lower() == token0.lower()
-    assert t1.lower() == token1.lower()
-    assert p.lower() == pair.lower()
-
-
-def test_parse_pair_created_outputs_valid_addresses():
-    log = _make_pair_log(
-        "0x4200000000000000000000000000000000000006",
-        "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-    )
-    for a in parse_pair_created(log):
-        assert a.startswith("0x") and len(a) == 42
-
-
-def test_parse_pair_created_reads_v3_pool_created():
-    token0 = "0x4200000000000000000000000000000000000006"
-    token1 = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
-    pool = "0x1234567890abcdef1234567890ABCDEF12345678"
-    log = {
-        "topics": [
-            HexBytes(POOL_CREATED_TOPIC),
-            HexBytes("0x" + addr_word(token0)),
-            HexBytes("0x" + addr_word(token1)),
-            HexBytes("0x" + "00" * 29 + "000bb8"),
-        ],
-        "data": HexBytes("0x" + "00" * 31 + "3c" + addr_word(pool)),
-    }
-
-    t0, t1, p = parse_pair_created(log)
-
-    assert (t0.lower(), t1.lower(), p.lower()) == (
-        token0.lower(),
-        token1.lower(),
-        pool.lower(),
-    )
-
-
-def test_parse_pair_created_reads_aerodrome_pool_created():
-    token0 = "0x4200000000000000000000000000000000000006"
-    token1 = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
-    pool = "0x1234567890abcdef1234567890ABCDEF12345678"
-    log = {
-        "topics": [
-            HexBytes(AERO_POOL_CREATED_TOPIC),
-            HexBytes("0x" + addr_word(token0)),
-            HexBytes("0x" + addr_word(token1)),
-            HexBytes("0x" + "00" * 31 + "01"),
-        ],
-        "data": HexBytes("0x" + addr_word(pool) + "00" * 31 + "07"),
-    }
-
-    t0, t1, p = parse_pair_created(log)
-
-    assert (t0.lower(), t1.lower(), p.lower()) == (
-        token0.lower(),
-        token1.lower(),
-        pool.lower(),
-    )
-
-
-def test_aero_pool_created_topic_matches_signature():
-    signature = "PoolCreated(address,address,bool,address,uint256)"
-    assert to_hex(keccak(text=signature)) == AERO_POOL_CREATED_TOPIC
-
-
-def test_live_pair_created_decode():
-    conf, urls = base_urls()
-
-    async def scan(w3):
-        tip = (await w3.eth.block_number) - 5
-        for i in range(10):
-            to_block = tip - i * 1000
-            found = await w3.eth.get_logs(
-                {
-                    "fromBlock": to_block - 999,
-                    "toBlock": to_block,
-                    "address": conf["v2_factory"],
-                    "topics": [PAIR_CREATED_TOPIC],
-                }
-            )
-            if found:
-                return found
-        return []
-
-    try:
-        logs = asyncio.run(try_urls(urls, scan))
-    except Exception as e:
-        pytest.skip(f"no live RPC returned logs ({e})")
-
-    if not logs:
-        pytest.skip("no PairCreated events in the last ~10k blocks")
-
-    log = logs[0]
-    assert isinstance(log["data"], (bytes, bytearray)), f"data is {type(log['data'])}"
-    assert isinstance(log["topics"][1], (bytes, bytearray)), (
-        f"topic is {type(log['topics'][1])}"
-    )
-    t0, t1, pair = parse_pair_created(log)
-    for a in (t0, t1, pair):
-        assert a.startswith("0x") and len(a) == 42
-        Web3.to_checksum_address(a)
-
-
-def test_live_aero_pool_created_decode(monkeypatch):
-    monkeypatch.setattr(w3_core, "aero_pools", {})
-    conf, urls = base_urls()
-
-    async def fetch(w3):
-        logs = await w3.eth.get_logs(
-            {
-                "fromBlock": AERO_POOL_BLOCK,
-                "toBlock": AERO_POOL_BLOCK,
-                "address": conf["aero_factory"],
-                "topics": [AERO_POOL_CREATED_TOPIC],
-            }
-        )
-        if not logs:
-            return None
-        parsed = parse_pair_created(logs[0])
-        return logs[0], parsed, await w3_core._aero_stable(w3, conf, parsed[2])
-
-    try:
-        result = asyncio.run(try_urls(urls, fetch))
-    except Exception as e:
-        pytest.skip(f"no live RPC returned Aerodrome logs ({e})")
-
-    assert result is not None, f"no PoolCreated event found at block {AERO_POOL_BLOCK}"
-
-    log, (t0, t1, pool), stable = result
-    assert pool.lower() == AERO_POOL_ADDR.lower()
-    assert conf["weth"].lower() in (t0.lower(), t1.lower())
-    assert stable is False
-    assert stable is (bytes(log["topics"][3])[-1] == 1)
 
 
 @pytest.mark.asyncio
@@ -442,3 +298,45 @@ async def test_owner_controls_are_kept_apart_from_real_traps(
 
     assert sec_status == status
     assert gp["is_honeypot"] is trap
+
+
+def v4_gecko_pool(address, token, quote, liq=500_000):
+    return {
+        "attributes": {
+            "address": address,
+            "name": f"{token[-4:]} / ETH",
+            "reserve_in_usd": str(liq),
+            "price_change_percentage": {"h1": "5"},
+            "pool_created_at": "2026-12-01T00:00:00Z",
+        },
+        "relationships": {
+            "base_token": {"data": {"id": f"base_{token}"}},
+            "quote_token": {"data": {"id": f"base_{quote}"}},
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_candidates_include_v4_pools_paired_with_native_eth(monkeypatch):
+    v4_id = "0x" + "cd" * 32
+    native = "0x" + "00" * 20
+    usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+    pages = {
+        "uniswap-v4-base": [
+            v4_gecko_pool(v4_id, "0x" + "aa" * 20, native),
+            v4_gecko_pool("0x" + "ef" * 32, "0x" + "bb" * 20, usdc),
+        ],
+        "uniswap-v2-base": [v4_gecko_pool("0x" + "12" * 20, "0x" + "cc" * 20, native)],
+    }
+
+    async def fetch(url):
+        dex = url.split("/dexes/")[1].split("/")[0]
+        return {"data": pages.get(dex, []) if url.endswith("page=1") else []}
+
+    monkeypatch.setattr(w3_audit, "fetch", fetch)
+    monkeypatch.setattr(w3_audit, "GECKO_PAUSE", 0)
+
+    found, error = await w3_audit.fetch_candidates(pages=1)
+
+    assert error is None
+    assert [(c["pair_addr"], c["v4"]) for c in found] == [(v4_id, True)]

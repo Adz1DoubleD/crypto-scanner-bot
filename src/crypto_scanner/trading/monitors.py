@@ -1,4 +1,5 @@
-"""The New monitor and the position monitor that sells on your rules."""
+"""The position monitor: it follows every open position, real or a Watch pick,
+and sells on your rules."""
 
 import asyncio
 import time
@@ -6,32 +7,18 @@ from datetime import datetime, timezone
 from typing import Any
 
 import sentry_sdk
-from telegram.ext import ContextTypes
 
 from ..db.tokens import (
     tokens_get_by_status,
-    tokens_get_for_audit,
-    tokens_get_status_count,
     tokens_mark_completed,
     tokens_position_update,
 )
 from ..helpers import escape_markdown
-from ..networks import (
-    NETWORKS,
-)
+from ..networks import NETWORKS
 from ..settings import OPTIONS
-from ..w3.audit import (
-    audit_pair,
-    check_honeypot,
-    get_security_audit,
-    get_token_metrics,
-)
-from ..w3.tools import (
-    dex_name,
-    trade_result,
-)
+from ..w3.audit import check_honeypot, get_security_audit, get_token_metrics
+from ..w3.tools import dex_name, trade_result
 from ..w3.trade import execute_sell
-from ..w3.v4 import audit_v4
 
 _NO_ENTRY_WARNED: set[int] = set()
 
@@ -40,39 +27,9 @@ PAPER_CHECK_SECONDS = 270
 _PAPER_CHECKED: dict[int, float] = {}
 
 
-async def run_pairs_monitor(
-    context: ContextTypes.DEFAULT_TYPE | None,
-) -> dict[str, Any] | str:
-    max_positions = int(OPTIONS.get("max_positions", 5))
-    active_count = await tokens_get_status_count("monitoring", "positions")
-    slots = max_positions - active_count
-    result: dict[str, Any] | str
-    if slots <= 0:
-        result = f"⏸️ Max positions reached ({active_count}/{max_positions})"
-    elif not (ready_to_audit := await tokens_get_for_audit()):
-        result = "📭 No new tokens ready to audit"
-    else:
-        result = await audit_pair(context, ready_to_audit, max_buys=slots)
-        if isinstance(result, dict):
-            result["positions"] = (
-                active_count + len(result["charts"]),
-                max_positions,
-            )
-
-    v4_ready = await tokens_get_for_audit(source="v4")
-    if not v4_ready:
-        return result
-    v4 = await audit_v4(v4_ready)
-    if not isinstance(result, dict):
-        result = {"text": result, "charts": [], "buys": [], "failed": []}
-    result["text"] += "\n\n🦄 *Uniswap v4* (watch-only)\n" + v4["text"]
-    result["watched"] = list(result.get("watched") or []) + v4["watched"]
-    return result
-
-
-async def run_sell_monitor(
-    context: ContextTypes.DEFAULT_TYPE | None,
-) -> dict[str, Any]:
+async def run_sell_monitor() -> dict[str, Any]:
+    """Follow every open position, real or a Watch pick, and sell on your
+    rules. It runs while the Trending Token Monitor is on."""
     active_positions = await tokens_get_by_status(
         status="monitoring", table="positions"
     )
@@ -424,7 +381,7 @@ async def run_sell_monitor(
     }
 
 
-async def run_sell_all(context: ContextTypes.DEFAULT_TYPE | None) -> str:
+async def run_sell_all() -> str:
     rows = await tokens_get_by_status(status=None, table="positions") or []
     seen = set()
     sold, skipped, failed = [], [], []

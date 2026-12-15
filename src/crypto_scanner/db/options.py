@@ -1,4 +1,4 @@
-"""Saving a setting changed in the bot."""
+"""Saving a setting changed on the website."""
 
 from typing import Any
 

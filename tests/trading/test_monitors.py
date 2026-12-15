@@ -8,7 +8,7 @@ import pytest
 
 import crypto_scanner.trading.monitors as auto
 import crypto_scanner.trading.trending as trending
-from conftest import freeze_datetime, make_ctx, utc
+from conftest import freeze_datetime, utc
 
 
 @pytest.fixture
@@ -84,12 +84,12 @@ async def test_strategy_filters_by_liquidity_and_momentum(strat):
         None,
     )
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     assert "Fetched: `3` pools" in summary
     assert "Found: `1`" in summary
     strat.buy.assert_awaited_once_with(
-        strat.conf, "0xedge", 0.0001, "0xpair-edge", monitor="trending"
+        strat.conf, "0xedge", 0.0001, "0xpair-edge", buy_tax=None
     )
 
 
@@ -105,11 +105,9 @@ async def test_strategy_uses_configured_thresholds_and_buy_amount(strat):
         None,
     )
 
-    await trending.run_trending_monitor(make_ctx())
+    await trending.run_trending_monitor()
 
-    strat.buy.assert_awaited_once_with(
-        strat.conf, "0xb", 0.5, "0xpair-b", monitor="trending"
-    )
+    strat.buy.assert_awaited_once_with(strat.conf, "0xb", 0.5, "0xpair-b", buy_tax=None)
 
 
 @pytest.mark.asyncio
@@ -118,7 +116,7 @@ async def test_strategy_never_rebuys_a_traded_token(strat, status):
     strat.held.return_value = [{"target_address": "0xA", "status": status}]
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     assert "🚫 Nothing to buy" in summary
     assert "Found: `0`" in summary
@@ -127,7 +125,7 @@ async def test_strategy_never_rebuys_a_traded_token(strat, status):
 
 @pytest.mark.asyncio
 async def test_strategy_looks_up_monitoring_positions(strat):
-    await trending.run_trending_monitor(make_ctx())
+    await trending.run_trending_monitor()
 
     strat.held.assert_awaited_once_with(status=None, table="positions")
 
@@ -137,7 +135,7 @@ async def test_strategy_handles_no_held_result(strat):
     strat.held.return_value = None
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     assert "🛒 Bought: `1` (1/5 positions)" in summary
 
@@ -151,7 +149,7 @@ async def test_strategy_stops_at_max_positions(strat):
     ]
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     assert "⏸️ At max positions (2/2)" in summary
     strat.buy.assert_not_awaited()
@@ -161,9 +159,9 @@ async def test_strategy_stops_at_max_positions(strat):
 async def test_strategy_nothing_to_buy(strat):
     strat.candidates.return_value = ([], None)
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
-    assert summary.startswith("📈 *Trending Monitor*")
+    assert summary.startswith("📈 *Trending Token Monitor*")
     assert "Fetched: `0` pools" in summary
     assert "🚫 Nothing to buy" in summary
 
@@ -172,7 +170,7 @@ async def test_strategy_nothing_to_buy(strat):
 async def test_strategy_shows_fetch_error(strat):
     strat.candidates.return_value = ([], "rate limited")
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     assert "⚠️ Error: `rate limited`" in summary
 
@@ -186,7 +184,7 @@ async def test_strategy_buys_best_momentum_first_up_to_free_slots(strat):
         None,
     )
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     assert [c.args[1] for c in strat.buy.await_args_list] == ["0xb", "0xc"]
     assert "Found: `3`" in summary
@@ -199,10 +197,10 @@ async def test_strategy_keeps_going_past_rejections_to_fill_slots(strat):
     strat.candidates.return_value = ([cand("A", h1=20), cand("B", h1=10)], None)
     strat.honeypot.side_effect = [False, True]
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     strat.buy.assert_awaited_once_with(
-        strat.conf, "0xb", 0.0001, "0xpair-b", monitor="trending"
+        strat.conf, "0xb", 0.0001, "0xpair-b", buy_tax=None
     )
     assert "🛡️ Passed: `1`" in summary
     assert "🛒 Bought: `1` (1/1 positions)" in summary
@@ -213,14 +211,14 @@ async def test_strategy_returns_a_chart_for_each_buy_only(strat):
     strat.candidates.return_value = ([cand("A", h1=20), cand("B", h1=10)], None)
     strat.honeypot.side_effect = [True, False]
 
-    result = await trending.run_trending_monitor(make_ctx())
+    result = await trending.run_trending_monitor()
 
     assert result["charts"] == [("A", "0xpair-a")]
 
 
 @pytest.mark.asyncio
 async def test_strategy_returns_no_charts_when_nothing_bought(strat):
-    assert (await trending.run_trending_monitor(make_ctx()))["charts"] == []
+    assert (await trending.run_trending_monitor())["charts"] == []
 
 
 @pytest.mark.asyncio
@@ -229,7 +227,7 @@ async def test_strategy_buy_line_shows_the_dex(strat, monkeypatch):
     monkeypatch.setattr(trending, "dex_name", dex)
     strat.candidates.return_value = ([cand("A", liq=500_000, h1=10.0)], None)
 
-    result = await trending.run_trending_monitor(make_ctx())
+    result = await trending.run_trending_monitor()
 
     dex.assert_awaited_once_with(strat.conf, "0xpair-a", short=True)
     assert result["buys"] == ["$A · +10.0% 1h · $500k · V3 0.3%"]
@@ -239,13 +237,14 @@ async def test_strategy_buy_line_shows_the_dex(strat, monkeypatch):
 async def test_strategy_records_successful_buy(strat):
     strat.candidates.return_value = ([cand("A", liq=500_000, h1=10.0)], None)
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     assert "🛒 Bought: `1` (1/5 positions)" in summary
     assert "✅ $A (+10.0% / $500,000)" in summary
     entry = {
         "target_address": "0xa",
         "pair_address": "0xpair-a",
+        "pool_key": None,
         "symbol": "A",
         "network": "Base",
         "buy_tx": "0xbuytx",
@@ -267,7 +266,7 @@ async def test_strategy_records_successful_buy(strat):
             lambda m: m.simulate.configure_mock(return_value=False),
         ),
         (
-            "Sell Check Failed (couldn't check the sale)",
+            "Couldn't Check (couldn't check the sale)",
             "sell-unchecked",
             lambda m: m.simulate.configure_mock(return_value=None),
         ),
@@ -277,7 +276,7 @@ async def test_strategy_records_successful_buy(strat):
             lambda m: m.honeypot.configure_mock(return_value=False),
         ),
         (
-            "Sell Check Failed (honeypot.is didn't answer)",
+            "Couldn't Check (honeypot.is didn't answer)",
             "sell-unchecked",
             lambda m: m.honeypot.configure_mock(return_value=None),
         ),
@@ -314,7 +313,7 @@ async def test_strategy_rejects_unsafe_tokens(strat, text, status, setup):
     setup(strat)
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     strat.buy.assert_not_awaited()
     strat.position_add.assert_not_awaited()
@@ -329,7 +328,7 @@ async def test_strategy_failed_buy_is_reported_and_not_recorded(strat):
     strat.buy.return_value = (None, "insufficient funds")
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     assert "❌ A — insufficient funds" in summary
     assert "🛡️ Passed: `1`" in summary
@@ -343,121 +342,13 @@ async def test_strategy_one_failing_candidate_does_not_stop_the_rest(strat):
     strat.candidates.return_value = ([cand("A", h1=20), cand("B", h1=10)], None)
     strat.audit.side_effect = [RuntimeError("boom"), ("clear", True, strat.gp)]
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     assert "⚠️ A — boom" in summary
     assert "✅ $B" in summary
     assert "🛒 Bought: `1`" in summary
     strat.capture.assert_called_once()
     strat.strat_add.assert_awaited_once_with("0xb", "0xpair-b", "B", "monitoring")
-
-
-@pytest.fixture
-def auditor(monkeypatch):
-    monkeypatch.setattr(auto, "OPTIONS", {"max_positions": 5})
-    m = SimpleNamespace(
-        count=AsyncMock(return_value=2),
-        ready=AsyncMock(return_value=[{"id": 1}]),
-        audit=AsyncMock(return_value="audited"),
-    )
-    m.v4_ready = AsyncMock(return_value=[])
-    m.v4 = AsyncMock(return_value={"text": "👀 $V · Doppler v4", "watched": ["$V"]})
-    monkeypatch.setattr(auto, "tokens_get_status_count", m.count)
-    monkeypatch.setattr(
-        auto,
-        "tokens_get_for_audit",
-        lambda source="new": m.ready() if source == "new" else m.v4_ready(),
-    )
-    monkeypatch.setattr(auto, "audit_pair", m.audit)
-    monkeypatch.setattr(auto, "audit_v4", m.v4)
-    return m
-
-
-@pytest.mark.asyncio
-async def test_auditor_stops_when_positions_full(auditor):
-    auditor.count.return_value = 5
-
-    result = await auto.run_pairs_monitor(make_ctx())
-
-    assert result == "⏸️ Max positions reached (5/5)"
-    auditor.ready.assert_not_awaited()
-    auditor.audit.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_auditor_counts_monitoring_positions(auditor):
-    await auto.run_pairs_monitor(make_ctx())
-
-    auditor.count.assert_awaited_once_with("monitoring", "positions")
-
-
-@pytest.mark.asyncio
-async def test_auditor_nothing_ready(auditor):
-    auditor.ready.return_value = []
-
-    assert await auto.run_pairs_monitor(make_ctx()) == "📭 No new tokens ready to audit"
-    auditor.audit.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_auditor_passes_free_slots_as_max_buys(auditor):
-    ctx = make_ctx()
-
-    assert await auto.run_pairs_monitor(ctx) == "audited"
-
-    auditor.audit.assert_awaited_once_with(ctx, [{"id": 1}], max_buys=3)
-
-
-@pytest.mark.asyncio
-async def test_auditor_errors_propagate(auditor):
-    auditor.ready.side_effect = RuntimeError("boom")
-
-    with pytest.raises(RuntimeError, match="boom"):
-        await auto.run_pairs_monitor(make_ctx())
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "count,ready,audited",
-    [
-        (5, [], "⏸️ Max positions reached (5/5)"),
-        (2, [], "📭 No new tokens ready to audit"),
-    ],
-    ids=["positions-full", "nothing-else-ready"],
-)
-async def test_v4_pools_are_checked_even_when_nothing_else_is(
-    auditor, count, ready, audited
-):
-    auditor.count.return_value = count
-    auditor.ready.return_value = ready
-    auditor.v4_ready.return_value = [{"id": 9}]
-
-    result = await auto.run_pairs_monitor(make_ctx())
-
-    auditor.v4.assert_awaited_once_with([{"id": 9}])
-    assert result["text"] == (
-        f"{audited}\n\n🦄 *Uniswap v4* (watch-only)\n👀 $V · Doppler v4"
-    )
-    assert result["watched"] == ["$V"]
-    assert result["buys"] == [] and result["failed"] == []
-
-
-@pytest.mark.asyncio
-async def test_v4_results_join_the_pairs_audit(auditor):
-    auditor.audit.return_value = {"text": "🎯", "charts": [], "watched": ["$A"]}
-    auditor.v4_ready.return_value = [{"id": 9}]
-
-    result = await auto.run_pairs_monitor(make_ctx())
-
-    assert result["watched"] == ["$A", "$V"]
-    assert result["positions"] == (2, 5)
-
-
-@pytest.mark.asyncio
-async def test_no_v4_pools_leaves_the_pairs_result_alone(auditor):
-    assert await auto.run_pairs_monitor(make_ctx()) == "audited"
-
-    auditor.v4.assert_not_awaited()
 
 
 BASE_CONF = {"chain_id": 8453}
@@ -537,13 +428,13 @@ def make_position(**over):
 async def run_monitor(m, pos, price=1.0, liq=10.0):
     m.positions.return_value = [pos]
     m.metrics.return_value = {"price_eth": price, "liq_eth": liq}
-    result = await auto.run_sell_monitor(make_ctx())
+    result = await auto.run_sell_monitor()
     return result["sells"] + result["losses"]
 
 
 @pytest.mark.asyncio
 async def test_monitor_no_positions_does_nothing(mon):
-    assert await auto.run_sell_monitor(make_ctx()) == {
+    assert await auto.run_sell_monitor() == {
         "sells": [],
         "losses": [],
         "paper": [],
@@ -562,7 +453,7 @@ async def test_monitor_no_positions_does_nothing(mon):
 async def test_monitor_skips_rows_that_are_not_dicts(mon):
     mon.positions.return_value = ["junk", None, make_position()]
 
-    await auto.run_sell_monitor(make_ctx())
+    await auto.run_sell_monitor()
 
     mon.metrics.assert_awaited_once()
 
@@ -877,7 +768,7 @@ async def test_monitor_one_failing_position_does_not_stop_the_rest(mon):
         {"price_eth": 1.0, "liq_eth": 10.0},
     ]
 
-    await auto.run_sell_monitor(make_ctx())
+    await auto.run_sell_monitor()
 
     mon.capture.assert_called_once()
     mon.update.assert_awaited_once()
@@ -931,7 +822,7 @@ async def test_sell_all_records_real_result_for_open_positions(seller, monkeypat
     monkeypatch.setattr(auto, "trade_result", AsyncMock(return_value=real))
     seller.positions.return_value = [held("OPEN", "0xopen", "monitoring")]
 
-    await auto.run_sell_all(SimpleNamespace())
+    await auto.run_sell_all()
 
     seller.completed.assert_awaited_once_with("0xopen", sell_tx="0xsell", **real)
 
@@ -947,7 +838,7 @@ async def test_monitor_returns_charts_and_positions_left(mon):
         {"price_eth": 1.1, "liq_eth": 10.0},
     ]
 
-    result = await auto.run_sell_monitor(make_ctx())
+    result = await auto.run_sell_monitor()
 
     assert result["charts"] == [("AAA", "0xpair-a")]
     assert result["positions"] == (1, 5)
@@ -1028,7 +919,7 @@ async def test_monitor_reports_several_closes_in_one_run(mon):
         {"price_eth": 0.8, "liq_eth": 10.0},
     ]
 
-    result = await auto.run_sell_monitor(make_ctx())
+    result = await auto.run_sell_monitor()
 
     assert result["sells"] == ["$AAA · take-profit · +50.00%"]
     assert result["losses"] == ["$BBB · stop-loss · -20.00%"]
@@ -1038,7 +929,7 @@ async def test_monitor_reports_several_closes_in_one_run(mon):
 async def test_strategy_escapes_symbol_in_buy_line(strat):
     strat.candidates.return_value = ([cand("MY_TOKEN", liq=500_000, h1=10.0)], None)
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     assert r"✅ $MY\_TOKEN (+10.0% / $500,000)" in summary
     strat.strat_add.assert_awaited_once_with(
@@ -1051,7 +942,7 @@ async def test_strategy_escapes_failed_buy_error(strat):
     strat.buy.return_value = (None, "execution reverted: TRANSFER_FROM_FAILED")
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     assert r"❌ A — execution reverted: TRANSFER\_FROM\_FAILED" in summary
 
@@ -1061,7 +952,7 @@ async def test_strategy_escapes_rejection_reason(strat):
     strat.audit.return_value = ("is_proxy", True, {"sell_tax": 0.0})
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     assert r"🚫 A — is\_proxy" in summary
 
@@ -1103,14 +994,14 @@ def held(symbol, addr, status="completed"):
 
 @pytest.mark.asyncio
 async def test_sell_all_looks_at_every_position(seller):
-    await auto.run_sell_all(SimpleNamespace())
+    await auto.run_sell_all()
 
     seller.positions.assert_awaited_once_with(status=None, table="positions")
 
 
 @pytest.mark.asyncio
 async def test_sell_all_nothing_to_sell(seller):
-    assert await auto.run_sell_all(SimpleNamespace()) == (
+    assert await auto.run_sell_all() == (
         "💼 *Sell All*\n\nNothing left in the wallet to sell."
     )
 
@@ -1129,7 +1020,7 @@ async def test_sell_all_sells_each_token_once_and_skips_dust(seller):
         (None, "No token balance"),
     ]
 
-    result = await auto.run_sell_all(SimpleNamespace())
+    result = await auto.run_sell_all()
 
     assert seller.sell.await_count == 3
     for call in seller.sell.await_args_list:
@@ -1146,7 +1037,7 @@ async def test_sell_all_only_completes_open_positions(seller):
         held("DONE", "0xdone"),
     ]
 
-    await auto.run_sell_all(SimpleNamespace())
+    await auto.run_sell_all()
 
     seller.completed.assert_awaited_once_with("0xopen", sell_tx="0xsell")
 
@@ -1164,7 +1055,7 @@ async def test_sell_all_reports_failures_and_carries_on(seller):
         ("0xsell", None),
     ]
 
-    result = await auto.run_sell_all(SimpleNamespace())
+    result = await auto.run_sell_all()
 
     seller.capture.assert_called_once()
     assert "✅ $CCC sold" in result
@@ -1192,7 +1083,7 @@ async def test_monitor_warns_separately_for_each_position(mon):
         make_position(id=2, symbol="BBB", entry_price_eth=0),
     ]
 
-    closed = (await auto.run_sell_monitor(make_ctx()))["sells"]
+    closed = (await auto.run_sell_monitor())["sells"]
 
     assert [line.split(" ·")[0] for line in closed] == ["⚠️ $AAA", "⚠️ $BBB"]
 
@@ -1304,7 +1195,7 @@ async def test_strategy_skips_pools_younger_than_the_minimum_age(
     strat.settings["trending_min_pool_age_hours"] = min_age
     strat.candidates.return_value = ([cand("A", created_at=created_at)], None)
 
-    await trending.run_trending_monitor(make_ctx())
+    await trending.run_trending_monitor()
 
     assert strat.buy.await_count == int(bought)
 
@@ -1323,7 +1214,7 @@ async def test_strategy_checks_the_pool_on_chain_before_buying(
     strat.metrics.return_value = pool
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     strat.buy.assert_not_awaited()
     strat.strat_add.assert_awaited_once_with("0xa", "0xpair-a", "A", status)
@@ -1337,7 +1228,7 @@ async def test_strategy_records_each_run_for_the_health_check(strat):
         "fetch failed (status 429)",
     )
 
-    await trending.run_trending_monitor(make_ctx())
+    await trending.run_trending_monitor()
 
     assert trending.TRENDING_RUN["fetched"] == 2
     assert trending.TRENDING_RUN["error"] == "fetch failed (status 429)"
@@ -1388,7 +1279,7 @@ async def test_a_watch_pick_is_followed_but_never_sold(mon):
     mon.paper = [make_position(status="paper", eth_spent=0.001, decimals=18)]
     mon.metrics.return_value = {"price_eth": 1.0, "liq_eth": 10.0}
 
-    result = await auto.run_sell_monitor(make_ctx())
+    result = await auto.run_sell_monitor()
 
     quote = mon.sell.await_args_list[0]
     assert quote.kwargs == {"quote": True, "amount": 10**15}
@@ -1410,13 +1301,13 @@ async def test_a_watch_pick_is_checked_every_few_minutes(mon, monkeypatch):
     clock = [1000.0]
     monkeypatch.setattr(auto.time, "monotonic", lambda: clock[0])
 
-    await auto.run_sell_monitor(make_ctx())
+    await auto.run_sell_monitor()
     clock[0] += 60
-    await auto.run_sell_monitor(make_ctx())
+    await auto.run_sell_monitor()
     assert mon.metrics.await_count == 1
 
     clock[0] += auto.PAPER_CHECK_SECONDS
-    await auto.run_sell_monitor(make_ctx())
+    await auto.run_sell_monitor()
     assert mon.metrics.await_count == 2
 
 
@@ -1427,7 +1318,7 @@ async def test_a_watch_pick_records_a_half_sale_then_counts_both_halves(mon):
     mon.positions.return_value = []
     mon.paper = [make_position(status="paper", eth_spent=0.001, decimals=18)]
 
-    result = await auto.run_sell_monitor(make_ctx())
+    result = await auto.run_sell_monitor()
 
     assert mon.update.await_args.kwargs["half_eth"] == pytest.approx(0.000675)
     assert result["paper"] == ["$TKN · would sell half · +35.00%"]
@@ -1439,7 +1330,71 @@ async def test_strategy_buys_established_tokens_with_owner_controls(strat):
     strat.audit.return_value = ("owner-controls", True, strat.gp)
     strat.candidates.return_value = ([cand("A", liq=500_000, h1=10.0)], None)
 
-    summary = (await trending.run_trending_monitor(make_ctx()))["text"]
+    summary = (await trending.run_trending_monitor())["text"]
 
     assert "🛒 Bought: `1` (1/5 positions)" in summary
     strat.strat_add.assert_awaited_once_with("0xa", "0xpair-a", "A", "monitoring")
+
+
+V4_POOL = "0x" + "cd" * 32
+CLANKER = "0xb429d62f8f3bffb98cdb9569533ea23bf0ba28cc"
+
+
+def v4_key(hook):
+    return f"0x{'0' * 40},0xv,0,60,{hook}"
+
+
+@pytest.fixture
+def v4(monkeypatch, strat):
+    m = SimpleNamespace(
+        key=AsyncMock(return_value=v4_key(CLANKER)),
+        round_trip=AsyncMock(return_value=True),
+        buy=AsyncMock(return_value=("0xv4buy", None)),
+    )
+    monkeypatch.setattr(trending, "pool_key_for", m.key)
+    monkeypatch.setattr(trending, "simulate_v4", m.round_trip)
+    monkeypatch.setattr(trending, "execute_v4_buy", m.buy)
+    strat.candidates.return_value = (
+        [{**cand("V"), "pair_addr": V4_POOL, "v4": True}],
+        None,
+    )
+    return m
+
+
+@pytest.mark.asyncio
+async def test_a_v4_pool_is_checked_by_round_trip_and_bought_through_v4(strat, v4):
+    await trending.run_trending_monitor()
+
+    v4.key.assert_awaited_once_with(strat.conf, V4_POOL, "2024-01-01T00:00:00Z")
+    v4.round_trip.assert_awaited_once_with(strat.conf, v4_key(CLANKER), "0xv", 0.0001)
+    strat.simulate.assert_not_awaited()
+    v4.buy.assert_awaited_once_with(
+        strat.conf, v4_key(CLANKER), "0xv", 0.0001, buy_tax=None
+    )
+    strat.buy.assert_not_awaited()
+    assert strat.position_add.await_args.args[0]["pool_key"] == v4_key(CLANKER)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "key,status",
+    [(None, "metrics-rejected"), (v4_key("0x" + "77" * 20), "unknown-hook")],
+    ids=["pool-not-found", "unknown-hook"],
+)
+async def test_a_v4_pool_it_cant_trust_is_rejected(strat, v4, key, status):
+    v4.key.return_value = key
+
+    await trending.run_trending_monitor()
+
+    v4.buy.assert_not_awaited()
+    strat.strat_add.assert_awaited_once_with("0xv", V4_POOL, "V", status)
+
+
+@pytest.mark.asyncio
+async def test_a_failed_v4_round_trip_is_a_honeypot(strat, v4):
+    v4.round_trip.return_value = False
+
+    await trending.run_trending_monitor()
+
+    v4.buy.assert_not_awaited()
+    strat.strat_add.assert_awaited_once_with("0xv", V4_POOL, "V", "honey-pot")

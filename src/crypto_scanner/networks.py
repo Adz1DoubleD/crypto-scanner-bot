@@ -50,7 +50,12 @@ def _build_networks() -> dict[str, dict[str, Any]]:
             "chain_id": 8453,
             "scan": "https://basescan.org/tx/",
             "dex": "https://dexscreener.com/base/",
-            "gecko_dexes": ("uniswap-v2-base", "uniswap-v3-base", "aerodrome-base"),
+            "gecko_dexes": (
+                "uniswap-v2-base",
+                "uniswap-v3-base",
+                "uniswap-v4-base",
+                "aerodrome-base",
+            ),
             "router": "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24",
             "v2_factory": "0x8909Dc15e40173Ff4699343b6eB8132c65e18eC6",
             "v3_factory": "0x33128a8fC17869897dcE68Ed026d694621f6FDfD",
@@ -61,6 +66,8 @@ def _build_networks() -> dict[str, dict[str, Any]]:
             "v4_pool_manager": "0x498581fF718922c3f8e6A244956aF099B2652b2b",
             "v4_quoter": "0x0d5e0f971ed27fbff6c2837bf31316121532048d",
             "v4_state_view": "0xa3c0c9b65bad0b08107aa264b0f3db444b867a71",
+            "v4_router": "0x6fF5693b99212Da76ad316178A184AB56D299b43",
+            "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
             "weth": "0x4200000000000000000000000000000000000006",
             "gas_multiplier": 1.1,
             "min_sweep_wei": 100000000000000,
@@ -394,20 +401,11 @@ CHAINLINK_ABI = [
     }
 ]
 
-PAIR_CREATED_TOPIC = (
-    "0x0d3648bd0f6ba80134a33ba9275ac585d9d315f0ad8355cddefde31afa28d0e9"
-)
 
 WETH_WITHDRAWAL_TOPIC = (
     "0x7fcf532c15f0a6db0bd6d0e038bea71d30d808c7d98cb3bf7268a95bf5081b65"
 )
-POOL_CREATED_TOPIC = (
-    "0x783cca1c0412dd0d695e784568c96da2e9c22ff989357a2e8b1d9b2b4e6b7118"
-)
 
-AERO_POOL_CREATED_TOPIC = (
-    "0x2128d88d14c80cb081c1252a5acff7a264671bf199ce226b53788fb26065005e"
-)
 
 V4_INITIALIZE_TOPIC = (
     "0xdd466e674ea557f56295e2d0218a125ea4b4f0f6f3307b95f85e6110838d6438"
@@ -506,4 +504,60 @@ V4_STATE_VIEW_ABI = [
     },
 ]
 
-V4_NOT_ENOUGH_LIQUIDITY = "7a5ed734"
+
+V4_ROUTER_ABI = [
+    {
+        "name": "execute",
+        "type": "function",
+        "stateMutability": "payable",
+        "inputs": [
+            {"name": "commands", "type": "bytes"},
+            {"name": "inputs", "type": "bytes[]"},
+            {"name": "deadline", "type": "uint256"},
+        ],
+        "outputs": [],
+    }
+]
+
+PERMIT2_ABI = [
+    {
+        "name": "allowance",
+        "type": "function",
+        "stateMutability": "view",
+        "inputs": [
+            {"name": "user", "type": "address"},
+            {"name": "token", "type": "address"},
+            {"name": "spender", "type": "address"},
+        ],
+        "outputs": [
+            {"name": "amount", "type": "uint160"},
+            {"name": "expiration", "type": "uint48"},
+            {"name": "nonce", "type": "uint48"},
+        ],
+    },
+    {
+        "name": "approve",
+        "type": "function",
+        "stateMutability": "nonpayable",
+        "inputs": [
+            {"name": "token", "type": "address"},
+            {"name": "spender", "type": "address"},
+            {"name": "amount", "type": "uint160"},
+            {"name": "expiration", "type": "uint48"},
+        ],
+        "outputs": [],
+    },
+]
+
+V4_COMMANDS = {"WRAP_ETH": 0x0B, "UNWRAP_WETH": 0x0C, "V4_SWAP": 0x10}
+V4_ACTIONS = {
+    "SWAP_EXACT_IN_SINGLE": 0x06,
+    "SETTLE": 0x0B,
+    "SETTLE_ALL": 0x0C,
+    "TAKE": 0x0E,
+    "TAKE_ALL": 0x0F,
+}
+V4_CALLER = "0x0000000000000000000000000000000000000001"
+V4_ROUTER_ITSELF = "0x0000000000000000000000000000000000000002"
+NATIVE_ETH = "0x0000000000000000000000000000000000000000"
+BURN_ADDRESSES = (NATIVE_ETH, "0x000000000000000000000000000000000000dead")

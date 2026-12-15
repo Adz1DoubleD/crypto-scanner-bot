@@ -8,7 +8,7 @@ import sentry_sdk
 from eth_abi import encode
 from eth_utils import keccak, to_hex
 from web3 import AsyncWeb3, Web3
-from web3.exceptions import TimeExhausted
+from web3.exceptions import ContractLogicError, TimeExhausted
 from web3.types import TxParams
 
 from ..networks import (
@@ -19,7 +19,6 @@ from ..networks import (
     V3_QUOTER_ABI,
     V3_ROUTER_ABI,
     V3_ROUTER_SELF,
-    V4_QUOTER_ABI,
 )
 from ..settings import MODE_LIVE, MODE_OFF, MONITORS, OPTIONS, SETTINGS, current_mode
 from . import open_w3, pool_kind
@@ -29,6 +28,7 @@ WATCH_ONLY = "Watch mode: no buys"
 OFF = "Off: no trades are sent"
 NO_KEY = "No private key is set"
 RECEIPT_TIMEOUT = 60
+OZ_ERC20_STORAGE = 0x52C63247E1F47DB19D5CE0460030C497F067CA4CEBF71BA98EEADABE20BACE00
 
 
 class NonceManager:
@@ -60,14 +60,17 @@ async def execute_buy(
     token_addr: str,
     amount_eth: float,
     pair_addr: str | None = None,
-    monitor: str = "new",
+    monitor: str = "trending",
+    buy_tax: float | None = None,
 ) -> tuple[str | None, str | None]:
+    """Buy the token with ETH. The least accepted is the quote less slippage and
+    the token's buy tax (a fraction, 0.05 for 5%)."""
     if current_mode(monitor) == MODE_OFF:
         return None, OFF
     if current_mode(monitor) != MODE_LIVE or not SETTINGS.private_key:
         return None, WATCH_ONLY
     private_key = SETTINGS.private_key
-    buffer = float(OPTIONS.get("slippage", 5.0))
+    buffer = float(OPTIONS.get("slippage", 5.0)) + float(buy_tax or 0) * 100
     w3 = await open_w3(conf)
 
     account = w3.eth.account.from_key(private_key)
@@ -170,9 +173,13 @@ async def execute_sell(
         return None, OFF
     if not quote and not SETTINGS.private_key:
         return None, NO_KEY
+    if pos.get("pool_key") and not quote:
+        from .v4trade import execute_v4_sell
+
+        return await execute_v4_sell(conf, pos, half=half)
     private_key = SETTINGS.private_key
 
-    total_slippage = float(pos.get("sell_tax") or 0) + float(
+    total_slippage = float(pos.get("sell_tax") or 0) * 100 + float(
         OPTIONS.get("slippage", 2.0)
     )
 
@@ -200,25 +207,12 @@ async def execute_sell(
         deadline = int(time.time()) + 120
 
         if pos.get("pool_key"):
-            if not quote:
-                return None, "Selling on Uniswap v4 isn't supported yet"
-            c0, c1, fee, spacing, hook = pos["pool_key"].split(",")
-            v4_quoter = w3.eth.contract(
-                address=Web3.to_checksum_address(conf["v4_quoter"]), abi=V4_QUOTER_ABI
+            from .v4trade import quote as v4_quote
+
+            return (
+                await v4_quote(w3, conf, pos["pool_key"], token_addr, balance, False),
+                None,
             )
-            key = (
-                Web3.to_checksum_address(c0),
-                Web3.to_checksum_address(c1),
-                int(fee),
-                int(spacing),
-                Web3.to_checksum_address(hook),
-            )
-            eth_out = (
-                await v4_quoter.functions.quoteExactInputSingle(
-                    (key, token_addr.lower() == c0.lower(), balance, b"")
-                ).call()
-            )[0]
-            return eth_out, None
 
         pair_addr = pos.get("pair_address")
         stable, fee = await pool_kind(w3, conf, pair_addr)
@@ -409,49 +403,10 @@ async def simulate_sell(
             )
 
         token = w3.eth.contract(address=token_addr, abi=ERC20_ABI)
-
-        decimals = await token.functions.decimals().call()
-        amount_in = 10**decimals
-        big_int = 10 ** (decimals + 9)
-        big_hex = to_hex(big_int.to_bytes(32, "big"))
-
-        bal_key = None
-        for slot in range(30):
-            key = to_hex(keccak(encode(["address", "uint256"], [wallet, slot])))
-            ov: Any = {token_addr: {"stateDiff": {key: big_hex}}}
-            try:
-                if (
-                    await token.functions.balanceOf(wallet).call(state_override=ov)
-                    == big_int
-                ):
-                    bal_key = key
-                    break
-            except Exception:
-                continue
-
-        allow_key = None
-        for slot in range(30):
-            inner = keccak(encode(["address", "uint256"], [wallet, slot]))
-            key = to_hex(keccak(encode(["address"], [router_addr]) + inner))
-            ov = {token_addr: {"stateDiff": {key: big_hex}}}
-            try:
-                if (
-                    await token.functions.allowance(wallet, router_addr).call(
-                        state_override=ov
-                    )
-                    == big_int
-                ):
-                    allow_key = key
-                    break
-            except Exception:
-                continue
-
-        if bal_key is None or allow_key is None:
+        amount_in = 10 ** await token.functions.decimals().call()
+        state_override = await fake_holding(w3, token_addr, wallet, router_addr)
+        if state_override is None:
             return None
-
-        state_override: Any = {
-            token_addr: {"stateDiff": {bal_key: big_hex, allow_key: big_hex}}
-        }
 
         if stable is not None:
             router = w3.eth.contract(address=router_addr, abi=AERO_ROUTER_ABI)
@@ -476,12 +431,56 @@ async def simulate_sell(
         try:
             await swap.call({"from": wallet}, "latest", state_override=state_override)
             return True
+        except ContractLogicError:
+            return False
         except Exception as e:
             err = str(e).lower()
             return False if ("revert" in err or "execution reverted" in err) else None
 
     except Exception:
         return None
+
+
+async def fake_holding(
+    w3: AsyncWeb3, token_addr: str, wallet: str, spender: str
+) -> Any:
+    """A simulation-only state change that gives the wallet a large balance of
+    the token and lets the spender move all of it, or None when the token
+    doesn't keep its balances where a standard or OpenZeppelin upgradeable
+    token does. Nothing is sent."""
+    token = w3.eth.contract(address=Web3.to_checksum_address(token_addr), abi=ERC20_ABI)
+    big = 10**36
+    big_hex = to_hex(big.to_bytes(32, "big"))
+    slots = [*range(30), OZ_ERC20_STORAGE, OZ_ERC20_STORAGE + 1]
+    found = {}
+    for name, read, place in (
+        (
+            "balance",
+            lambda ov: token.functions.balanceOf(wallet).call(state_override=ov),
+            lambda slot: keccak(encode(["address", "uint256"], [wallet, slot])),
+        ),
+        (
+            "allowance",
+            lambda ov: token.functions.allowance(wallet, spender).call(
+                state_override=ov
+            ),
+            lambda slot: keccak(
+                encode(["address"], [spender])
+                + keccak(encode(["address", "uint256"], [wallet, slot]))
+            ),
+        ),
+    ):
+        for slot in slots:
+            key = to_hex(place(slot))
+            try:
+                if await read({token_addr: {"stateDiff": {key: big_hex}}}) == big:
+                    found[name] = key
+                    break
+            except Exception:
+                continue
+        else:
+            return None
+    return {token_addr: {"stateDiff": {key: big_hex for key in found.values()}}}
 
 
 def _aero_route(

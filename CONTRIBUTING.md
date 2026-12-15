@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. To get a copy running, follow [Run it on its own](README.md#run-it-on-its-own) in the README. Keep both monitors on 👀 Watch while you test: nothing is bought, and Watch picks are followed as pretend positions so you can see what would have happened.
+Thanks for helping. To get a copy running, follow [Run it on its own](README.md#run-it-on-its-own) in the README. Keep the monitor on Watch while you test: nothing is bought, and Watch picks are followed as if bought, so you can see how they do.
 
 ## Making a change
 
@@ -20,33 +20,34 @@ Thanks for helping. To get a copy running, follow [Run it on its own](README.md#
    - `docs:`, `test:`, `ci:`, `chore:` or `refactor:` for anything that doesn't need a release
 5. Open a pull request saying what changed and why. CI runs the same checks on Python 3.12, 3.13 and 3.14, and they must pass before merging.
 
-Tests mock the database, the chain and Telegram, so they need no `.env`, network, wallet or MySQL.
+Tests mock the database and the chain, so they need no `.env`, network, wallet or MySQL.
 
 ## Where things go
 
 The package lives in `src/crypto_scanner/`, and the tests run against the installed copy, so install it with `pip install -e ".[dev]"` first.
 
-- `__init__.py`: the public API (`__all__`) and starting the bot.
-- `buttons.py` and `text_input.py`: routing button presses and typed replies.
-- `blocks/`: the Telegram screens. They edit the current message and give every screen a 🔙 Back button.
-- `trading/`: the Pairs, Strategy and position monitors, and the factory watchers.
-- `w3/`: everything that talks to the chain: audits, quotes, buys and sells.
+- `__init__.py`: the public API (`__all__`) and starting the scanner.
+- `jobs.py`: the monitors' timers, and sending alerts (kept for Recent Alerts on the Health page and passed to a host's `notify`, or pushed to phones).
+- The website, beside them: `website.py` adds its routes, `views.py` shows things, `controls.py` changes them (monitor modes, settings, buying, selling, removing, clearing, exporting), `status.py` is Health with its alerts and the Overview's balances, `auth.py` the login, `devices.py`, `passkeys.py` and `phone.py` My Devices, fingerprint and notifications, `pages.py` the layout and the ask-first popup, `core.py` what they share.
+- `trading/`: the Trending Token Monitor and the sell monitor.
+- `w3/`: everything that talks to the chain: candidates and checks (`audit.py`), quotes, buys and sells (`trade.py`, and `v4trade.py` for Uniswap V4 through the Universal Router).
+- `networks.py`: each network's RPCs, every contract address (routers, quoters, factories, and for Uniswap V4 the PoolManager, StateView, Universal Router and Permit2), the ABIs, and the V4 router's command and action codes. A new exchange or address goes here and nowhere else.
 - `db/`: the database.
 
-## Adding a button
+## Adding a page or button
 
-1. **The callback data** starts with `scanner:` and stays under Telegram's 64-byte limit, IDs included.
-2. **The route** goes in `handle_button` in `buttons.py`, or in the screen's own `handle_button` for settings and the dashboard.
-3. **Typed input**: set `context.user_data["state"]` and `last_msg_id`, then handle the state in `text_input.py`.
-4. **Anything that spends or sells** asks for confirmation first and respects the monitor's mode.
-5. **Tests**: test the handler and its callback with made-up data.
+1. **The route** goes in `add_web_routes` in `website.py`: GET for pages, POST for anything that changes something.
+2. **Forms** use `form()` from `core.py`, which adds the anti-forgery token every POST needs.
+3. **Anything that spends, sells or deletes** asks first with `ask_button()` from `core.py`, which opens the popup; only deleting is red. Buying and selling also respect the monitor's mode.
+4. **Buttons** are in Title Case (**Sell All**, **Go Live**); questions and messages are sentences.
+5. **Tests**: test the page or action through the test client with made-up data.
 
 ## Rules for this repo
 
 - **No keys, wallets or data in the repo.** CI rejects `.env`, key, keystore and data files.
 - **Money moves only through `w3/trade.py`**, and only when the monitor's mode allows it. A new way to buy or sell checks `current_mode()` first.
-- **Errors go to Sentry**, never to a Telegram chat. Only catch an exception where there is a real fallback, and report it there with `sentry_sdk.capture_exception`.
-- **Settings come from `settings.py`.** A new start-up setting gets a default in `SETTINGS`, an environment variable in `ENV_VARS`, a row in the README table and a line in `.env.example`. A new bot setting gets a default in `OPTION_DEFAULTS` and a label and limits in `blocks/settings.py`.
+- **Errors go to Sentry**, never to the alerts. Only catch an exception where there is a real fallback, and report it there with `sentry_sdk.capture_exception`.
+- **Settings come from `settings.py`.** A new start-up setting gets a default in `SETTINGS`, an environment variable in `ENV_VARS`, a row in the README table and a line in `.env.example`. A new website setting gets a default in `OPTION_DEFAULTS`, a group in `GROUPS` and a label and limits in `LABELS` and `LIMITS`, all in `settings.py`.
 
 ## Code style
 

@@ -74,3 +74,35 @@ async def test_sell_that_times_out_after_sending_is_pending_not_failed(
 
     assert await trade.execute_sell(CONF, pos) == (None, "PENDING")
     assert isinstance(chain.call_args.args[0], TimeExhausted)
+
+
+@pytest.mark.asyncio
+async def test_a_buy_allows_for_the_tokens_buy_tax_on_top_of_slippage(
+    chain, monkeypatch
+):
+    from crypto_scanner.settings import OPTIONS
+
+    OPTIONS["trending_mode"] = 2
+    w3 = fake_w3()
+    monkeypatch.setattr(trade, "open_w3", AsyncMock(return_value=w3))
+
+    await trade.execute_buy(CONF, TOKEN, 0.001, buy_tax=0.08)
+
+    buy = w3.eth.contract.return_value.functions
+    min_out = buy.swapExactETHForTokensSupportingFeeOnTransferTokens.call_args.args[0]
+    assert min_out == int(10**18 * (1 - 0.13))
+
+
+@pytest.mark.asyncio
+async def test_a_sell_allows_for_the_tokens_sell_tax_on_top_of_slippage(
+    chain, monkeypatch
+):
+    w3 = fake_w3()
+    monkeypatch.setattr(trade, "open_w3", AsyncMock(return_value=w3))
+    pos = {"target_address": TOKEN, "pair_address": None, "sell_tax": 0.10}
+
+    await trade.execute_sell(CONF, pos)
+
+    sell = w3.eth.contract.return_value.functions
+    min_eth = sell.swapExactTokensForETHSupportingFeeOnTransferTokens.call_args.args[1]
+    assert min_eth == int(10**18 * (1 - 0.15))

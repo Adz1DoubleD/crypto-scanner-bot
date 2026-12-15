@@ -56,6 +56,33 @@ async def test_trade_result_counts_gas_and_the_last_unwrap(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_a_sale_into_a_native_eth_pool_counts_the_balance_rise(monkeypatch):
+    sell_receipt = {
+        "gasUsed": 100_000,
+        "effectiveGasPrice": 10,
+        "logs": [],
+        "from": "0xWallet",
+        "blockNumber": 500,
+    }
+    balances = {499: 10**15, 500: 10**15 + 9 * 10**12}
+    w3 = SimpleNamespace(
+        eth=SimpleNamespace(
+            get_transaction=AsyncMock(return_value={"value": 10**13}),
+            get_transaction_receipt=AsyncMock(
+                side_effect=[{"gasUsed": 0, "effectiveGasPrice": 0}, sell_receipt]
+            ),
+            get_balance=AsyncMock(side_effect=lambda wallet, block: balances[block]),
+        )
+    )
+    monkeypatch.setattr(w3_tools, "open_w3", AsyncMock(return_value=w3))
+
+    result = await w3_tools.trade_result({"weth": SAMPLE_ADDR}, "abc", "0xdef")
+
+    assert result["eth_received"] == pytest.approx(9e-06)
+    assert result["pnl"] == -10.0
+
+
+@pytest.mark.asyncio
 async def test_trade_result_adds_eth_from_an_earlier_half_sale(monkeypatch):
     sell_receipt = {
         "gasUsed": 0,
