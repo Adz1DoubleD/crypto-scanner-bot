@@ -180,7 +180,9 @@ async def test_the_triangle_turns_yellow_on_a_health_problem(client, monkeypatch
     headers = await signed_in(client)
     r = await client.get("/scanner/tokens", headers=headers)
     text = await r.text()
-    assert "<a class='problems' href='/scanner/health' aria-label='Health'" in text
+    assert "<a class='bar' href='/scanner/health' aria-label='Health'" in text
+    assert "<a class='bar' href='/scanner/settings' aria-label='Settings'" in text
+    assert ">Health</a>" not in text and ">Settings</a>" not in text
     assert "icon warn" not in text
     monkeypatch.setitem(jobs.REPORTED, "Low ETH", {"since": None, "reminded": False})
     r = await client.get("/scanner/tokens", headers=headers)

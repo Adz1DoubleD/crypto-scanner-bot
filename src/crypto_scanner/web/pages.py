@@ -18,8 +18,16 @@ PATHS = {
     "alerts": "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9 M10.3 21a1.94 1.94 0 0 0 3.4 0",
     "health": "M22 12h-4l-3 9L9 3l-3 9H2",
     "balances": "M20 7H5a2 2 0 0 1 0-4h13v4 M3 5v14a2 2 0 0 0 2 2h15V7 M16 14h.01",
-    "settings": "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 "
-    "M1 14h6 M9 8h6 M17 16h6",
+    "settings": "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M19.4 15a1.65 1.65 0 0 0 "
+    ".33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 "
+    "1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 "
+    "1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 "
+    ".33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 "
+    "9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 "
+    "0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 "
+    "0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 "
+    "1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 "
+    "1.65 0 0 0-1.51 1z",
     "new": "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z",
     "trending": "M22 7l-8.5 8.5-5-5L2 17 M16 7h6v6",
     "down": "M22 17l-8.5-8.5-5 5L2 7 M16 17h6v-6",
@@ -82,9 +90,7 @@ NAV = (
     ("watch", "watch", "Watch Picks"),
     ("tokens", "tokens", "Tokens"),
     ("alerts", "alerts", "Alerts"),
-    ("health", "health", "Health"),
     ("balances", "balances", "Balances"),
-    ("settings", "settings", "Settings"),
 )
 FAVICON = (
     "<link rel='icon' href=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' "
@@ -151,8 +157,9 @@ header {
 header a { color: var(--text); text-decoration: none; font-weight: 700; font-size: 22px; }
 header a.home { font-size: 15px; font-weight: 600; color: var(--muted); }
 header .icons { display: flex; align-items: center; gap: 14px; }
-header a.problems { color: var(--muted); }
-header a.problems svg.icon { width: 24px; height: 24px; margin: 0; }
+header a.bar { color: var(--muted); display: inline-flex; }
+header a.bar:hover { color: var(--text); }
+header a.bar svg.icon { width: 24px; height: 24px; margin: 0; }
 header form { margin: 0; }
 nav {
   display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 4px;
@@ -455,10 +462,12 @@ def page(
         "</head><body><div class='top'><header>"
         f"<a href='{home}'>{icon('logo')}Crypto Scanner</a><span class='icons'>"
         + (
-            f"<a class='problems' href='{home}health' "
+            f"<a class='bar' href='{home}health' "
             f"aria-label='{'Health problems' if REPORTED else 'Health'}' "
             f"title='{'Health problems' if REPORTED else 'Health'}'>"
             f"{icon('alert', 'warn' if REPORTED else '')}</a>"
+            f"<a class='bar' href='{home}settings' aria-label='Settings' "
+            f"title='Settings'>{icon('settings')}</a>"
             if token
             else ""
         )
