@@ -266,7 +266,7 @@ async def test_strategy_records_successful_buy(strat):
             lambda m: m.simulate.configure_mock(return_value=False),
         ),
         (
-            "Sell Check Failed (couldn't check the sale)",
+            "Couldn't Check (couldn't check the sale)",
             "sell-unchecked",
             lambda m: m.simulate.configure_mock(return_value=None),
         ),
@@ -276,7 +276,7 @@ async def test_strategy_records_successful_buy(strat):
             lambda m: m.honeypot.configure_mock(return_value=False),
         ),
         (
-            "Sell Check Failed (honeypot.is didn't answer)",
+            "Couldn't Check (honeypot.is didn't answer)",
             "sell-unchecked",
             lambda m: m.honeypot.configure_mock(return_value=None),
         ),
