@@ -198,7 +198,7 @@ async def monitors(request: web.Request) -> str:
         + (f"<div class='card note'>{html.escape(note)}</div>" if note else "")
         + (
             f"<div class='card note'>{icon('pause')}This copy of the scanner is "
-            f"held at {MODE_NAMES[cap]} by its setup, so neither monitor goes past "
+            f"held at {MODE_NAMES[cap]} by its setup, so no monitor goes past "
             f"{MODE_NAMES[cap]} here, whatever you pick.</div>"
             if (cap := forced_mode()) is not None
             else ""
