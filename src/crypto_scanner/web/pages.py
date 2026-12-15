@@ -151,10 +151,8 @@ header a { color: var(--text); text-decoration: none; font-weight: 700; font-siz
 header a.home { font-size: 15px; font-weight: 600; color: var(--muted); }
 header form { margin: 0; }
 nav {
-  display: flex; gap: 6px; overflow-x: auto; padding: 0 0 4px;
-  scrollbar-width: none;
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 4px;
 }
-nav::-webkit-scrollbar { display: none; }
 nav a {
   white-space: nowrap; padding: 6px 12px; border-radius: 999px; color: var(--text);
   text-decoration: none; font-size: 0.92rem; border: 1px solid var(--line);
