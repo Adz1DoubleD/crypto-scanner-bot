@@ -135,6 +135,16 @@ async def test_the_app_files_open_without_logging_in(client):  # noqa: F811
     assert manifest["start_url"] == "/scanner/" and manifest["display"] == "standalone"
 
 
+def test_install_button_only_without_a_host():
+    from crypto_scanner.pages import page
+
+    alone = page("Overview", "", "/scanner/", token="t")
+    hosted = page("Overview", "", "/scanner/", token="t", own_login=False)
+
+    assert "id='install'" in alone and "sw.js" in alone
+    assert "id='install'" not in hosted and "manifest" not in hosted
+
+
 async def test_alerts_are_pushed_only_without_a_host(monkeypatch):
     from unittest.mock import AsyncMock
 

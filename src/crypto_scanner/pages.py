@@ -43,6 +43,7 @@ PATHS = {
     "database": "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z "
     "M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
     "clean": "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6",
+    "install": "M12 3v12 M7 10l5 5 5-5 M5 21h14",
     "package": "M21 8l-9-5-9 5 9 5 9-5z M3 8v8l9 5 9-5V8 M12 13v8",
     "web": "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M2 12h20 "
     "M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20",
@@ -162,6 +163,15 @@ header a.bar {
 @media (hover: hover) { header a.bar:hover { background: var(--line); } }
 header a.bar svg.icon { width: 24px; height: 24px; margin: 0; }
 header form { margin: 0; }
+[hidden] { display: none !important; }
+header button.pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 18px; }
+header button.pill svg.icon { margin: 0; }
+.tip {
+  position: fixed; right: 12px; left: 12px; max-width: 360px; margin-left: auto; z-index: 20;
+  padding: 14px 52px 14px 16px; border-radius: 14px; background: var(--card);
+  color: var(--text); border: 1px solid var(--line);
+}
+.tip .close { position: absolute; top: 6px; right: 6px; }
 nav {
   display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 4px;
 }
@@ -484,6 +494,12 @@ def page(
         "</head><body><div class='top'><header>"
         f"<a href='{home}'>{icon('logo')}Crypto Scanner</a><span class='icons'>"
         + (
+            "<button id='install' class='quiet small pill' type='button' hidden>"
+            f"{icon('install')}Install</button>"
+            if own_login
+            else ""
+        )
+        + (
             f"<a class='bar' href='{home}health' "
             f"aria-label='{'Health problems' if REPORTED else 'Health'}' "
             f"title='{'Health problems' if REPORTED else 'Health'}'>"
@@ -499,7 +515,28 @@ def page(
             if host and token
             else logout
         )
-        + f"</span></header>{nav}</div><main>{body}</main>{CONFIRM_SCRIPT}"
+        + f"</span></header>{nav}</div>"
+        + (
+            "<div id='install-tip' class='tip' hidden>Tap Share (the square with an "
+            "arrow), then <b>Add to Home Screen</b>.<button type='button' "
+            "class='quiet small close' aria-label='Close'>✕</button></div>"
+            "<script>if('serviceWorker' in navigator)navigator.serviceWorker"
+            f".register('{home}sw.js').catch(function(){{}});"
+            "(function(){var b=document.getElementById('install'),"
+            "tip=document.getElementById('install-tip'),wait;"
+            "if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)"
+            "return;if(/iPhone|iPad|iPod/.test(navigator.userAgent))b.hidden=false;"
+            "addEventListener('beforeinstallprompt',function(e){e.preventDefault();"
+            "wait=e;b.hidden=false});b.onclick=function(){if(!wait){tip.style.top="
+            "b.closest('header').getBoundingClientRect().bottom+8+'px';tip.hidden="
+            "!tip.hidden;return}wait.prompt();wait.userChoice.then(function(c){"
+            "if(c.outcome==='accepted')b.hidden=true})};tip.onclick=function(){"
+            "tip.hidden=true};addEventListener('appinstalled',function(){"
+            "b.hidden=true})})()</script>"
+            if own_login
+            else ""
+        )
+        + f"<main>{body}</main>{CONFIRM_SCRIPT}"
         + (
             DEVICE_SCRIPT.replace(
                 "<script>",
