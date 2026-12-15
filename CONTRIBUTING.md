@@ -29,8 +29,9 @@ The package lives in `src/crypto_scanner/`, and the tests run against the instal
 - `__init__.py`: the public API (`__all__`) and starting the scanner.
 - `jobs.py`: the monitors' timers, and sending alerts (kept for Recent Alerts on the Health page and passed to a host's `notify`, or pushed to phones).
 - The website, beside them: `website.py` adds its routes, `views.py` shows things, `controls.py` changes them (monitor modes, settings, buying, selling, removing, clearing, exporting), `status.py` is Health with its alerts and the Overview's balances, `auth.py` the login, `devices.py`, `passkeys.py` and `phone.py` My Devices, fingerprint and notifications, `pages.py` the layout and the ask-first popup, `core.py` what they share.
-- `trading/`: the New, Trending and position monitors, and the factory watchers.
-- `w3/`: everything that talks to the chain: audits, quotes, buys and sells.
+- `trading/`: the Trending Token Monitor and the sell monitor.
+- `w3/`: everything that talks to the chain: candidates and checks (`audit.py`), quotes, buys and sells (`trade.py`, and `v4trade.py` for Uniswap V4 through the Universal Router).
+- `networks.py`: each network's RPCs, every contract address (routers, quoters, factories, and for Uniswap V4 the PoolManager, StateView, Universal Router and Permit2), the ABIs, and the V4 router's command and action codes. A new exchange or address goes here and nowhere else.
 - `db/`: the database.
 
 ## Adding a page or button

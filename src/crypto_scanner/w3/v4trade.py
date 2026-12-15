@@ -354,9 +354,12 @@ async def simulate_v4(
 ) -> bool | None:
     """Whether buying amount_eth of the token and selling it straight back would
     go through from the wallet now, losing no more than a fifth on the way. A
-    simulation: nothing is sent. None means it couldn't be told."""
+    simulation: nothing is sent, and the wallet is given the ETH for it inside
+    the simulation, so it works on Watch with an empty wallet. None means it
+    couldn't be told."""
     try:
         w3 = await open_w3(conf)
+        wallet = Web3.to_checksum_address(SETTINGS.wallet_address)
         amount_in = Web3.to_wei(amount_eth, "ether")
         commands, inputs, value = round_trip_route(
             pool_key,
@@ -368,13 +371,9 @@ async def simulate_v4(
             address=Web3.to_checksum_address(conf["v4_router"]), abi=V4_ROUTER_ABI
         )
         await router.functions.execute(commands, inputs, int(time.time()) + 120).call(
-            cast(
-                TxParams,
-                {
-                    "from": Web3.to_checksum_address(SETTINGS.wallet_address),
-                    "value": value,
-                },
-            )
+            cast(TxParams, {"from": wallet, "value": value}),
+            "latest",
+            state_override=cast(Any, {wallet: {"balance": hex(value * 2)}}),
         )
         return True
     except ContractLogicError:

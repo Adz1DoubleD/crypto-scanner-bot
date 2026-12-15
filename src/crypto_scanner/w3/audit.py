@@ -11,6 +11,7 @@ from web3 import Web3
 
 from ..helpers import GECKO_POOLS, fetch, to_float
 from ..networks import (
+    BURN_ADDRESSES,
     ERC20_ABI,
     NATIVE_ETH,
     NETWORKS,
@@ -141,11 +142,7 @@ async def get_security_audit(
             sell_tax = to_float(data.get("sell_tax"))
 
             owner_addr = (data.get("owner_address") or "").lower()
-            is_renounced = owner_addr in (
-                "0x0000000000000000000000000000000000000000",
-                "0x000000000000000000000000000000000000dead",
-                "",
-            )
+            is_renounced = owner_addr in (*BURN_ADDRESSES, "")
 
             danger = any(
                 [
@@ -171,10 +168,7 @@ async def get_security_audit(
                 ]
             )
 
-            dead = (
-                "0x000000000000000000000000000000000000dead",
-                "0x0000000000000000000000000000000000000000",
-            )
+            dead = BURN_ADDRESSES
             lp_locked_pct = 0.0
             for lp in data.get("lp_holders") or []:
                 pct = to_float(lp.get("percent")) or 0.0
