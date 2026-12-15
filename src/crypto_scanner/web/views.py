@@ -20,8 +20,7 @@ from ..networks import NETWORKS
 from ..settings import MODE_ICONS, MODE_NAMES, MONITORS, OPTIONS, current_mode
 from ..w3.tools import fetch_eth_usd_price
 from .charts import bars, chart
-from .controls import ask_button
-from .core import HOME, form, respond
+from .core import HOME, ask_button, form, respond
 from .pages import heading, icon
 
 SOURCES = {"new": "New", "trending": "Trending", "v4": "New v4"}

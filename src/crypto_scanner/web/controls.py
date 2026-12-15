@@ -42,7 +42,8 @@ from ..trading.monitors import run_sell_all
 from ..w3.audit import audit_pair
 from ..w3.tools import trade_result
 from ..w3.trade import execute_sell
-from .core import HOME, form, respond
+from . import devices
+from .core import HOME, ask_button, form, respond
 from .pages import heading, icon, message
 
 GROUP_ICONS = {
@@ -66,39 +67,6 @@ CLEARS = {
         "Clear All Tokens",
     ),
 }
-
-
-def ask_button(
-    request: web.Request,
-    action: str,
-    label: str,
-    ask: str,
-    yes: str,
-    detail: str = "",
-    danger: bool = False,
-    fields: str = "",
-    small: bool = True,
-) -> str:
-    """A button that asks first in a popup; red only when it deletes. Small in a
-    row, full size for a page's own actions."""
-    return (
-        form(request, action, fields, label)
-        .replace(
-            "<form ",
-            f"<form data-confirm='{html.escape(ask)}' data-yes='{html.escape(yes)}' "
-            + (f"data-detail='{html.escape(detail)}' " if detail else "")
-            + ("" if danger else "data-safe "),
-            1,
-        )
-        .replace(
-            "<button type='submit'>",
-            "<button type='submit' class='"
-            + " ".join(
-                n for n in ("small" if small else "", "danger" if danger else "") if n
-            )
-            + "'>",
-        )
-    )
 
 
 def number(value: float) -> str:
@@ -303,6 +271,7 @@ async def settings(request: web.Request) -> web.Response:
         body += "</div>"
         if group == "monitors":
             body += f"<p class='muted'>{SELLING_NOTE}</p>"
+    body += devices.section(request)
     body += (
         heading("overview", "Appearance", 2)
         + "<div class='card picks'>"

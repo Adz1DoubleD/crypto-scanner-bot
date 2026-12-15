@@ -7,6 +7,7 @@ from typing import Any
 SECRETS = (
     "password_hash",
     "secret_key",
+    "push_key",
     "private_key",
     "alchemy_api_key",
     "ankr_api_key",
@@ -16,6 +17,7 @@ SECRETS = (
 ENV_VARS = {
     "password_hash": "PASSWORD_HASH",
     "secret_key": "SECRET_KEY",
+    "push_key": "PUSH_KEY",
     "db_url": "DB_URL",
     "wallet_address": "WALLET_ADDRESS",
     "private_key": "PRIVATE_KEY",
@@ -37,10 +39,12 @@ class Settings(SimpleNamespace):
 SETTINGS = Settings(
     password_hash=None,
     secret_key=None,
+    push_key=None,
     signed_in=None,
     login_url=None,
     home_url=None,
     home_name=None,
+    devices_url=None,
     notify=None,
     db_url=None,
     wallet_address=None,
@@ -100,6 +104,11 @@ OPTION_DEFAULTS = {
 }
 
 OPTIONS = dict(OPTION_DEFAULTS)
+ACCESS: dict[str, list[dict[str, Any]]] = {
+    "devices": [],
+    "passkeys": [],
+    "phones": [],
+}
 
 
 def option_value(name: str, raw: Any) -> float:

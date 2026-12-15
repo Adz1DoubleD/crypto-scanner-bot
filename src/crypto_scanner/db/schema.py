@@ -1,6 +1,9 @@
 """Creating the tables and loading the saved settings on start."""
 
+import json
+
 from ..settings import (
+    ACCESS,
     OPTION_DEFAULTS,
     OPTIONS,
     option_value,
@@ -100,9 +103,13 @@ async def init_scanner_db() -> None:
             await cur.execute("""
                 CREATE TABLE scanner_settings (
                     name VARCHAR(64) PRIMARY KEY,
-                    value VARCHAR(64) NOT NULL
+                    value TEXT NOT NULL
                 )
             """)
+        await cur.execute("SHOW COLUMNS FROM scanner_settings LIKE 'value'")
+        column = await cur.fetchone()
+        if column and str(column.get("Type", "text")).lower().startswith("varchar"):
+            await cur.execute("ALTER TABLE scanner_settings MODIFY value TEXT NOT NULL")
 
         await cur.execute("SHOW TABLES LIKE 'scanner_alerts'")
         if not await cur.fetchone():
@@ -137,6 +144,12 @@ async def init_scanner_db() -> None:
     for row in rows:
         if row["name"] in OPTION_DEFAULTS:
             OPTIONS[row["name"]] = option_value(row["name"], row["value"])
+    for name in ACCESS:
+        found = next((r["value"] for r in rows if r["name"] == name), "[]")
+        try:
+            ACCESS[name] = list(json.loads(found))
+        except ValueError:
+            ACCESS[name] = []
 
     async with db_session() as cur:
         await cur.execute(

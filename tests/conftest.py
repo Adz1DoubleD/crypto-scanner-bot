@@ -10,7 +10,7 @@ from web3 import AsyncHTTPProvider, AsyncWeb3, Web3
 import crypto_scanner.w3 as w3_service
 from crypto_scanner import jobs
 from crypto_scanner.networks import NETWORKS
-from crypto_scanner.settings import OPTION_DEFAULTS, OPTIONS, SETTINGS
+from crypto_scanner.settings import ACCESS, OPTION_DEFAULTS, OPTIONS, SETTINGS
 
 
 def utc(year, month, day, hour=12):
@@ -210,6 +210,7 @@ def scanner_settings(monkeypatch):
         monkeypatch.setattr(SETTINGS, name, value)
     OPTIONS.clear()
     OPTIONS.update(OPTION_DEFAULTS, new_mode=2, trending_mode=2)
+    ACCESS.update(devices=[], passkeys=[])
     jobs.REPORTED.clear()
     yield SETTINGS
     OPTIONS.clear()

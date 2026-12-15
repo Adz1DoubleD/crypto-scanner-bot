@@ -26,6 +26,7 @@ A self-hosted crypto scanner (🤖 Crypto Scanner) with its own website. It watc
 
 - **A mode for each monitor, set in ⚙️ Settings → Monitors & Alerts.** The 🆕 New Monitor and the 📈 Trending Monitor each pick one of three: ⏸️ **Off**: it doesn't run. 👀 **Watch**: it finds and checks tokens and notes what it *would* buy, but never buys. Each pick is then followed as a pretend position with the same sell rules, so you get a **Would have made** figure on the overview and every pick on the website, and can see whether Live would have paid before spending anything. These stay off the Alerts page unless you switch on **👀 Watch Alerts**. 💰 **Live**: it buys. So one can buy while the other only watches. A new install starts with New on Watch and Trending Off. Switching to Live asks you to confirm, and needs `PRIVATE_KEY`.
 - **Owner only.** On its own, the website has one password, yours. Five wrong tries lock it for 15 minutes. Inside a host, only someone logged in to the host gets in.
+- **My Devices.** On its own, every login is a device, named from its browser, listed in **⚙️ Settings → My Devices**: rename this one, log out any other (its fingerprint and notifications go with it), or **Log Out All** the others. **Fingerprint Login** turns on per device, and the login page then offers **Log In with Fingerprint**; the fingerprint never leaves the device. With `PUSH_KEY` set, **Notifications** turns on per device too, and alerts are pushed to it (on an iPhone, once the site is added to the Home Screen). After logging in on a new phone, one **Set Up This Device** popup offers whichever of the two it can do, once. Inside a host, the host's own login, devices, fingerprint and notifications are used instead, and My Devices links to the host's page.
 - **Your key stays yours.** It's read from your environment, used to sign your own transactions, and never printed, stored or sent anywhere else.
 - **Cautious defaults:** 0.001 ETH per buy, at most 3 positions, 5% slippage, and Trending off.
 - **Balance floor.** If the wallet falls below the minimum balance (0.01 ETH by default) while a monitor is on Live, the health check switches it to Watch and alerts you. In Watch the balance only shows on the Health page, because nothing is bought.
@@ -50,7 +51,7 @@ python -m crypto_scanner password
 python -m crypto_scanner
 ```
 
-The first command asks for a password (10 characters or more) and prints the `PASSWORD_HASH=` line to put in your settings. Run the scanner from a folder with a `.env` file holding the settings below; [.env.example](.env.example) is a starting point. The website is then at `http://localhost:8080/scanner` (set `PORT` for another port; Heroku sets it for you).
+The first command asks for a password (10 characters or more) and prints the `PASSWORD_HASH=` line to put in your settings. For phone notifications, `python -m crypto_scanner push-key` prints a `PUSH_KEY=` line too. Run the scanner from a folder with a `.env` file holding the settings below; [.env.example](.env.example) is a starting point. The website is then at `http://localhost:8080/scanner` (set `PORT` for another port; Heroku sets it for you).
 
 To look around before anything runs, set `MODE=off` first: both monitors start ⏸️ Off for that run, whatever modes are saved.
 
@@ -62,7 +63,8 @@ Behind a proxy, the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its
 |---|---|---|
 | `password_hash` | `PASSWORD_HASH` | Required on its own. Made by `python -m crypto_scanner password`; never the password itself |
 | `secret_key` | `SECRET_KEY` | Required. A long random value that signs the login cookie and forms, such as the output of `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Changing it logs you out |
-| `db_url` | `DB_URL` | Required. `mysql://user:pass@host:3306/db`. Tables are created on first start: `tokens`, `positions`, `scanner_settings` and `scanner_alerts` |
+| `push_key` | `PUSH_KEY` | Optional, on its own. Turns on phone notifications: a private key that signs them, made by `python -m crypto_scanner push-key`. Keep it secret; changing it means devices have to allow notifications again |
+| `db_url` | `DB_URL` | Required. `mysql://user:pass@host:3306/db`. Tables are created on first start: `tokens`, `positions`, `scanner_settings` (settings, and on its own the owner's devices, fingerprint keys and notification sign-ups) and `scanner_alerts` |
 | `wallet_address` | `WALLET_ADDRESS` | Required. The wallet it watches and trades from |
 | `private_key` | `PRIVATE_KEY` | Only to trade. Without it the scanner can't go Live |
 | `alchemy_api_key`, `ankr_api_key` | `ALCHEMY_API_KEY`, `ANKR_API_KEY` | Optional RPC keys, tried before the public nodes |
@@ -86,6 +88,9 @@ await start_scanner(
     signed_in=lambda request: is_logged_in(request),
     login_url="/login",
     notify=send_to_phone,
+    home_url="/",
+    home_name="My Site",
+    devices_url="/settings",
 )
 ...
 await stop_scanner()
@@ -94,7 +99,9 @@ await stop_scanner()
 Inside a host, pass `env_prefix` (here `"SCANNER_"`) so the scanner reads its settings as `SCANNER_DB_URL`, `SCANNER_WALLET_ADDRESS` and so on, never clashing with the host's own. Any setting can also be passed as a keyword instead of an environment variable. A host can also pass:
 
 - `signed_in`: a function of the request (plain or async) that says whether the owner is logged in to the host. The scanner then uses the host's login instead of its own password, so no `PASSWORD_HASH` is needed, and anyone not logged in is sent to `login_url`.
-- `notify`: a function (plain or async) called with each alert's text, as well as it going on the Alerts page. The text uses `*bold*` and `` `code` ``.
+- `notify`: a function (plain or async) called with each alert as plain text, as well as it going on the Alerts page. The scanner then pushes nothing itself.
+- `home_url` and `home_name`: the host's home page and name, such as `"/"` and `"yarco"`, for a **‹ yarco** link back at the top of every page.
+- `devices_url`: the host's page for devices and fingerprint login, linked from the scanner's Settings.
 
 The host can also use:
 

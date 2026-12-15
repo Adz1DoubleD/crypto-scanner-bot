@@ -7,10 +7,13 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 import crypto_scanner.web.auth as auth
+import crypto_scanner.web.devices as devices
+import crypto_scanner.web.passkeys as passkeys
+import crypto_scanner.web.phone as phone
 import crypto_scanner.web.status as status_page
 import crypto_scanner.web.views as views
 from crypto_scanner import add_web_routes
-from crypto_scanner.settings import SETTINGS
+from crypto_scanner.settings import ACCESS, SETTINGS
 from crypto_scanner.web.charts import bars, chart
 
 PASSWORD = "right horse battery"
@@ -69,6 +72,12 @@ def site(monkeypatch):
     monkeypatch.setattr(SETTINGS, "password_hash", auth.hash_password(PASSWORD))
     monkeypatch.setattr(SETTINGS, "wallet_address", "0xWallet")
     monkeypatch.setattr(auth, "FAILS", [])
+
+    async def access_save(name, rows):
+        ACCESS[name] = rows
+
+    for module in (devices, passkeys, phone):
+        monkeypatch.setattr(module, "access_save", access_save)
     stats = {
         "active_positions": 1,
         "monitors": {"new": dict(MONITOR), "trending": dict(MONITOR)},

@@ -12,12 +12,13 @@ from collections.abc import Awaitable, Callable
 import sentry_sdk
 from aiohttp import web
 
-from ..settings import SETTINGS
+from ..settings import ACCESS, SETTINGS
+from . import devices
 from .core import (
+    DEVICE,
     HOME,
     OPEN_PATHS,
     SESSION_COOKIE,
-    SESSION_DAYS,
     TOKEN,
     respond,
     signature,
@@ -87,16 +88,12 @@ async def signed_in(
                 raise web.HTTPFound(SETTINGS.login_url or "/login")
             request[TOKEN] = signature("form:host")
         else:
-            session = (request.cookies.get(SESSION_COOKIE) or "").split(".")
-            if not (
-                len(session) == 3
-                and session[0] == "owner"
-                and session[1].isdigit()
-                and int(session[1]) > time.time()
-                and hmac.compare_digest(signature(".".join(session[:2])), session[2])
-            ):
+            device = devices.read(request)
+            if device is None:
                 return await login(request)
-            request[TOKEN] = signature(f"form:{session[1]}")
+            await devices.seen(device)
+            request[DEVICE] = device
+            request[TOKEN] = signature(f"form:{device['id']}:{device['session']}")
 
         if request.method == "POST":
             sent = (await request.post()).get("csrf", "")
@@ -148,18 +145,8 @@ async def login(request: web.Request) -> web.Response:
             problem_text = "Too many wrong tries. Wait 15 minutes."
         elif password_ok(str(sent.get("password", ""))[:200]):
             FAILS.clear()
-            value = f"owner.{int(time.time()) + SESSION_DAYS * 86400}"
             response = web.HTTPFound(home)
-            response.set_cookie(
-                SESSION_COOKIE,
-                f"{value}.{signature(value)}",
-                max_age=SESSION_DAYS * 86400,
-                path=home,
-                httponly=True,
-                secure=request.headers.get("X-Forwarded-Proto", request.scheme)
-                == "https",
-                samesite="Lax",
-            )
+            await devices.start(request, response)
             raise response
         else:
             FAILS.append(time.time())
@@ -169,15 +156,48 @@ async def login(request: web.Request) -> web.Response:
         "Crypto Scanner login",
         "<h1>Log In</h1>"
         + (f"<div class='card alert'>{problem_text}</div>" if problem_text else "")
-        + f"<div class='card'><form method='post' action='{home}login'>"
+        + "<div class='card'>"
+        + (
+            "<div id='finger-box' hidden><button id='finger' type='button' "
+            "class='wide'>Log In with Fingerprint</button>"
+            "<p id='finger-problem' class='down' hidden></p>"
+            "<p class='or muted'>or use your password</p></div>"
+            if ACCESS["passkeys"]
+            else ""
+        )
+        + f"<form method='post' action='{home}login'>"
         "<label>Password<input type='password' name='password' "
-        "autocomplete='current-password' required autofocus></label>"
-        "<button type='submit'>Log In</button></form></div>",
+        "autocomplete='current-password' required></label>"
+        "<button id='password-login' type='submit'>Log In</button></form></div>"
+        + (
+            "<script>(function(){var b=document.getElementById('finger'),"
+            "p=document.getElementById('finger-problem');"
+            "if(!window.PublicKeyCredential||!PublicKeyCredential."
+            "parseRequestOptionsFromJSON)return;"
+            "document.getElementById('finger-box').hidden=false;"
+            "document.getElementById('password-login').className='quiet';"
+            "b.addEventListener('click',function(){p.hidden=true;"
+            f"fetch('{home}passkey/login/options',{{method:'POST'}})"
+            ".then(function(r){return r.json()}).then(function(o){"
+            "return navigator.credentials.get({publicKey:PublicKeyCredential."
+            "parseRequestOptionsFromJSON(o)})}).then(function(c){"
+            f"return fetch('{home}passkey/login',{{method:'POST',headers:"
+            "{'Content-Type':'application/json'},body:JSON.stringify("
+            "{credential:c.toJSON()})})}).then(function(r){if(!r.ok)throw 0;"
+            "return r.json()}).then(function(d){location.href=d.to})"
+            """.catch(function(){p.textContent="Fingerprint login didn't work. """
+            """Use your password.";p.hidden=false})})})()</script>"""
+            if ACCESS["passkeys"]
+            else ""
+        ),
     )
 
 
 async def logout(request: web.Request) -> web.Response:
-    """Forget the session."""
+    """Log this device out. It stays on My Devices for next time."""
+    device = request.get(DEVICE)
+    if device:
+        await devices.end(device["id"])
     response = web.HTTPFound(request.app[HOME])
     response.del_cookie(SESSION_COOKIE, path=request.app[HOME])
     raise response

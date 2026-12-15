@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 import sentry_sdk
 
+from . import push
 from .db.alerts import alert_add
 from .db.options import option_set
 from .db.tokens import clear_archive, db_total_mb
@@ -37,7 +38,7 @@ NEXT_RUN: dict[str, datetime] = {}
 
 async def send_alert(text: str, links: list[tuple[str, str]] | None = None) -> None:
     """Keep an alert for the website's Alerts page, and pass it as plain text
-    to the host's notify, if it gave one. text is the scanner's message format:
+    to the host's notify if it gave one, or else push it to the owner's devices. text is the scanner's message format:
     *bold* titles and tree lines, shown as headings and lists on the website."""
     try:
         await alert_add(text, links)
@@ -50,6 +51,8 @@ async def send_alert(text: str, links: list[tuple[str, str]] | None = None) -> N
                 await sent
         except Exception as e:
             sentry_sdk.capture_exception(e)
+    else:
+        await push.send(plain(text))
 
 
 def _branches(lines: list[str]) -> str:

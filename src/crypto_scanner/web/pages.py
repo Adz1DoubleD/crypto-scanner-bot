@@ -246,7 +246,11 @@ dialog.confirm {
   border-radius: 12px; background: var(--card); color: var(--text);
 }
 dialog.confirm::backdrop { background: rgb(0 0 0 / 0.5); }
-dialog.confirm h2 { margin: 0 0 8px; font-size: 1.1rem; color: var(--text); }
+dialog.confirm h2 {
+  display: block; margin: 0 0 8px; font-size: 1.1rem; color: var(--text);
+  text-transform: none; letter-spacing: 0;
+}
+dialog.confirm label { margin: 0 0 16px; }
 dialog.confirm p { margin: 0 0 16px; color: var(--muted); }
 svg.icon {
   width: 1.1em; height: 1.1em; flex: none; vertical-align: -0.18em; margin-right: 6px;
@@ -275,6 +279,50 @@ button, a.button, nav a, .tabs a { transition: filter .15s, background-color .15
 }
 """
 
+DEVICE_SCRIPT = (
+    "<script>"
+    "(function(){var s=document.currentScript.dataset,home=s.home;"
+    "function post(p,f){var d=new FormData();d.append('csrf',s.token);for(var k in f)d.append(k,f[k]);"
+    "return fetch(home+p,{method:'POST',body:d,credentials:'same-origin'}).then(function(x){if(!x.ok)throw 0;return x})}"
+    "function bytes(k){var p='='.repeat((4-k.length%4)%4),r=atob((k+p).replace(/-/g,'+').replace(/_/g,'/')),a=new Uint8Array(r.length);"
+    "for(var i=0;i<r.length;i++)a[i]=r.charCodeAt(i);return a}"
+    "var canFinger=!!(window.PublicKeyCredential&&PublicKeyCredential.parseCreationOptionsFromJSON);"
+    "var canPush=!!(s.key&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window);"
+    "function fingerOn(){return post('passkey/register/options',{}).then(function(x){return x.json()}).then(function(o){"
+    "return navigator.credentials.create({publicKey:PublicKeyCredential.parseCreationOptionsFromJSON(o)})}).then(function(c){"
+    "return post('passkey/register',{credential:JSON.stringify(c.toJSON())})})}"
+    "function worker(){return navigator.serviceWorker.register(home+'sw.js').then(function(){return navigator.serviceWorker.ready})}"
+    "function pushOn(){return Notification.requestPermission().then(function(p){if(p!=='granted')throw 0;return worker()}).then(function(r){"
+    "return r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes(s.key)})}).then(function(sub){"
+    "return post('push',{phone:JSON.stringify(sub.toJSON())})})}"
+    "function pushOff(){return worker().then(function(r){return r.pushManager.getSubscription()}).then(function(sub){"
+    "return sub?sub.unsubscribe():null}).then(function(){return post('push',{off:'1'})})}"
+    "function wire(id,can,on,turnOn,turnOff){var r=document.getElementById(id);if(!r||!can)return;r.hidden=false;"
+    "var b=r.querySelector('button'),n=r.querySelector('.muted');b.onclick=function(){(on?turnOff():turnOn()).then(function(){"
+    'location.reload()}).catch(function(){n.textContent="Didn\'t work. Try again."})}}'
+    "wire('finger-row',canFinger,s.finger,fingerOn,function(){return post('passkey/remove',{})});"
+    "wire('push-row',canPush,s.push,pushOn,pushOff);"
+    "if(document.getElementById('finger-row')||!window.HTMLDialogElement||!matchMedia('(pointer: coarse)').matches)return;"
+    "try{if(localStorage.getItem('scanner-setup-asked'))return}catch(e){return}"
+    "var wantFinger=canFinger&&!s.finger&&PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?"
+    "PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable():Promise.resolve(false);"
+    "var wantPush=Promise.resolve(canPush&&!s.push&&Notification.permission==='default');"
+    "Promise.all([wantPush,wantFinger]).then(function(w){if(!w[0]&&!w[1])return;"
+    'function row(name,key){return \'<div class="row"><span class="grow">\'+name+\'</span><span class="muted">Off</span>\'+'
+    '\'<button type="button" class="small" data-setup="\'+key+\'">Turn On</button></div>\'}'
+    "var d=document.createElement('dialog');d.className='confirm';"
+    "d.innerHTML='<h2>Set Up This Device</h2><p>You can change these later in Settings.</p>'+"
+    "(w[0]?row('Notifications','push'):'')+(w[1]?row('Fingerprint Login','finger'):'')+"
+    '\'<div class="actions" style="margin-top:16px"><button type="button" class="ghost">Not Now</button></div>\';'
+    "var c=d.querySelector('.ghost');"
+    "d.querySelectorAll('[data-setup]').forEach(function(b){b.onclick=function(){var n=b.parentNode.querySelector('.muted');"
+    "(b.dataset.setup==='push'?pushOn():fingerOn()).then(function(){n.textContent='On';b.hidden=true;c.textContent='Done'})"
+    '.catch(function(){n.textContent="Didn\'t work. Try in Settings."})}});'
+    "c.onclick=function(){d.close()};d.addEventListener('close',function(){"
+    "try{localStorage.setItem('scanner-setup-asked','1')}catch(e){}d.remove()});"
+    "document.body.appendChild(d);d.showModal()}).catch(function(){})})()"
+    "</script>"
+)
 THEME = (
     "<script>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')"
     "document.documentElement.dataset.theme=t}catch(e){}"
@@ -299,7 +347,24 @@ CONFIRM_SCRIPT = (
     "b[0].onclick=function(){f.dataset.sure=1;d.close();f.requestSubmit()};"
     "b[1].onclick=function(){d.close()};"
     "d.addEventListener('close',function(){d.remove()});"
-    "document.body.appendChild(d);d.showModal()},true)</script>"
+    "document.body.appendChild(d);d.showModal()},true);"
+    "document.addEventListener('click',function(e){var a=e.target.closest("
+    "'a[data-ask]'),t=document.querySelector('[name=csrf]');"
+    "if(!a||!t||!window.HTMLDialogElement)return;e.preventDefault();"
+    "var d=document.createElement('dialog');d.className='confirm';"
+    'd.innerHTML=\'<h2></h2><form method="post"><input type="hidden" '
+    'name="csrf"><label><span></span><input name="name" required></label>'
+    '<div class="actions"><button type="submit"></button><button '
+    'type="button" class="ghost">Cancel</button></div></form>\';'
+    "var f=d.querySelector('form'),i=d.querySelector('[name=name]');"
+    "d.querySelector('h2').textContent=a.dataset.ask;"
+    "d.querySelector('label span').textContent=a.dataset.field;"
+    "f.action=a.href;f.elements.csrf.value=t.value;"
+    "i.maxLength=+a.dataset.max||100;i.value=a.dataset.value||'';"
+    "d.querySelector('[type=submit]').textContent=a.dataset.yes;"
+    "d.querySelector('.ghost').onclick=function(){d.close()};"
+    "d.addEventListener('close',function(){d.remove()});"
+    "document.body.appendChild(d);d.showModal();i.select()})</script>"
 )
 
 
@@ -350,6 +415,7 @@ def page(
     path: str = "",
     token: str = "",
     own_login: bool = True,
+    device_state: dict[str, str] | None = None,
     host: tuple[str, str] | None = None,
 ) -> str:
     """A whole page: the header, the menu when signed in, then the body. Log Out
@@ -378,6 +444,12 @@ def page(
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         f"<title>{html.escape(title)}</title>{FAVICON}{THEME}<style>{STYLE}</style>"
+        + (
+            f"<link rel='manifest' href='{home}manifest.webmanifest'>"
+            if own_login
+            else ""
+        )
+        + ""
         "</head><body><div class='top'><header>"
         f"<a href='{home}'>{icon('logo')}Crypto Scanner</a>"
         + (
@@ -386,5 +458,19 @@ def page(
             if host and token
             else logout
         )
-        + f"</header>{nav}</div><main>{body}</main>{CONFIRM_SCRIPT}</body></html>"
+        + f"</header>{nav}</div><main>{body}</main>{CONFIRM_SCRIPT}"
+        + (
+            DEVICE_SCRIPT.replace(
+                "<script>",
+                "<script "
+                + " ".join(
+                    f"data-{k}='{html.escape(v)}'" for k, v in device_state.items()
+                )
+                + ">",
+                1,
+            )
+            if device_state and token and own_login
+            else ""
+        )
+        + "</body></html>"
     )

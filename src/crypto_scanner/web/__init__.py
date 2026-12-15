@@ -3,13 +3,15 @@ host's login when a host runs it."""
 
 from aiohttp import web
 
-from . import auth, controls, status, views
+from .. import push
+from . import auth, controls, devices, passkeys, phone, status, views
 from .core import HOME
 
 
 def add_web_routes(app: web.Application, prefix: str = "/scanner") -> None:
     """Add the scanner's website to a host's aiohttp app, under prefix."""
     prefix = "/" + prefix.strip("/")
+    push.ALERTS["path"] = prefix + "/alerts"
     site = web.Application(middlewares=[auth.signed_in])
     site[HOME] = prefix + "/"
     site.router.add_get("/", views.overview)
@@ -30,6 +32,17 @@ def add_web_routes(app: web.Application, prefix: str = "/scanner") -> None:
     site.router.add_post("/settings", controls.settings)
     site.router.add_post("/clear/{what}", controls.clear)
     site.router.add_get("/export/{name:tokens|positions}", controls.export)
+    site.router.add_get("/sw.js", phone.service_worker)
+    site.router.add_get("/manifest.webmanifest", phone.manifest)
+    site.router.add_get("/icon.svg", phone.app_icon)
+    site.router.add_post("/push", phone.push_save)
+    site.router.add_post("/passkey/login/options", passkeys.login_options)
+    site.router.add_post("/passkey/login", passkeys.login)
+    site.router.add_post("/passkey/register/options", passkeys.register_options)
+    site.router.add_post("/passkey/register", passkeys.register)
+    site.router.add_post("/passkey/remove", passkeys.remove)
+    site.router.add_post("/devices/{id}/remove", devices.remove)
+    site.router.add_post("/devices/{id}/rename", devices.rename)
     site.router.add_get("/health", status.health)
     site.router.add_get("/balances", status.balances)
     site.on_response_prepare.append(auth.headers)

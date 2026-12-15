@@ -2,17 +2,27 @@
 
 import hashlib
 import hmac
+import html
 
 from aiohttp import web
 
-from ..settings import SETTINGS
+from ..push import public_key
+from ..settings import ACCESS, SETTINGS
 from .pages import page
 
 SESSION_COOKIE = "crypto_scanner_session"
 SESSION_DAYS = 30
 HOME = web.AppKey("home", str)
 TOKEN = web.RequestKey("form_token", str)
-OPEN_PATHS = ("/login",)
+DEVICE = web.RequestKey("device", dict)
+OPEN_PATHS = (
+    "/login",
+    "/passkey/login/options",
+    "/passkey/login",
+    "/sw.js",
+    "/manifest.webmanifest",
+    "/icon.svg",
+)
 
 
 def signature(text: str) -> str:
@@ -30,6 +40,38 @@ def form(request: web.Request, action: str, fields: str, button: str) -> str:
     )
 
 
+def ask_button(
+    request: web.Request,
+    action: str,
+    label: str,
+    ask: str,
+    yes: str,
+    detail: str = "",
+    danger: bool = False,
+    fields: str = "",
+    small: bool = True,
+    quiet: bool = False,
+) -> str:
+    """A button that asks first in a popup; red only when it deletes. Small in a
+    row, full size for a page's own actions, quiet for a lesser one."""
+    style = " ".join(
+        name
+        for name, wanted in (("small", small), ("danger", danger), ("quiet", quiet))
+        if wanted
+    )
+    return (
+        form(request, action, fields, label)
+        .replace(
+            "<form ",
+            f"<form data-confirm='{html.escape(ask)}' data-yes='{html.escape(yes)}' "
+            + (f"data-detail='{html.escape(detail)}' " if detail else "")
+            + ("" if danger else "data-safe "),
+            1,
+        )
+        .replace("<button type='submit'>", f"<button type='submit' class='{style}'>")
+    )
+
+
 def respond(
     request: web.Request, title: str, body: str, status: int = 200
 ) -> web.Response:
@@ -43,6 +85,23 @@ def respond(
             path=request.path[len(home) :] if request.path.startswith(home) else "",
             token=request.get(TOKEN, ""),
             own_login=SETTINGS.signed_in is None,
+            device_state={
+                "token": request.get(TOKEN, ""),
+                "home": home,
+                "key": public_key(SETTINGS.push_key),
+                "finger": "1"
+                if any(
+                    k.get("device") == request[DEVICE]["id"] for k in ACCESS["passkeys"]
+                )
+                else "",
+                "push": "1"
+                if any(
+                    p.get("device") == request[DEVICE]["id"] for p in ACCESS["phones"]
+                )
+                else "",
+            }
+            if request.get(DEVICE)
+            else None,
             host=(SETTINGS.home_url, SETTINGS.home_name or "Home")
             if SETTINGS.home_url
             else None,

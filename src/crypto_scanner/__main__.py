@@ -1,5 +1,6 @@
 """Run the scanner on its own with `python -m crypto_scanner`, or make the
-PASSWORD_HASH setting with `python -m crypto_scanner password`."""
+PASSWORD_HASH setting with `python -m crypto_scanner password` and the PUSH_KEY
+setting with `python -m crypto_scanner push-key`."""
 
 import asyncio
 import getpass
@@ -11,6 +12,7 @@ from aiohttp import web
 from dotenv import find_dotenv, load_dotenv
 
 from crypto_scanner import add_web_routes, start_scanner, stop_scanner
+from crypto_scanner.push import new_key
 from crypto_scanner.web.auth import hash_password
 
 
@@ -42,7 +44,9 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["password"]:
+    if sys.argv[1:] == ["push-key"]:
+        print(f"PUSH_KEY={new_key()}")
+    elif sys.argv[1:] == ["password"]:
         first = getpass.getpass("New password: ")
         if len(first) < 10 or first != getpass.getpass("Again: "):
             sys.exit("Use at least 10 characters, the same both times.")
