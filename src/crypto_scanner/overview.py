@@ -270,11 +270,37 @@ async def overview(request: web.Request) -> web.Response:
         for d, label in STATS_PERIODS.items()
     )
     modes = await controls.monitors(request)
+    ever = stats if days == 0 else (await tokens_get_stats(days=0))[0]
+    results = ""
+    for title, picked, count, avg in (
+        ("Live", MONITORS, "closed", "avg_pnl"),
+        ("Watch", MONITORS, "would_closed", "would_avg"),
+        ("v4 Beta", ("v4",), "would_closed", "would_avg"),
+    ):
+        done = sum(ever["monitors"][m][count] for m in picked)
+        made = (
+            sum(ever["monitors"][m][avg] * ever["monitors"][m][count] for m in picked)
+            / done
+            if done
+            else 0.0
+        )
+        results += (
+            f"<div class='card'><h3>{title}</h3>"
+            + (
+                f"<div class='result {'up' if made >= 0 else 'down'}'>{made:+.1f}%</div>"
+                f"<p class='muted'>Avg return, {done} closed</p>"
+                if done
+                else "<p class='muted'>Nothing closed yet.</p>"
+            )
+            + "</div>"
+        )
     return respond(
         request,
         "Crypto Scanner",
         heading("overview", "Overview")
         + await wallet
+        + heading("chart", "Results So Far", 2)
+        + f"<div class='grid three'>{results}</div>"
         + modes
         + heading("clock", "Activity", 2)
         + "<div class='card'><table>"

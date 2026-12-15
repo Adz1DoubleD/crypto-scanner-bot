@@ -237,10 +237,15 @@ async def test_overview_shows_stats_and_charts(client):
     assert r.status == 200
     assert (
         text.index("Balances</h2>")
+        < text.index("Results So Far</h2>")
         < text.index("Monitors</h2>")
         < text.index("Activity</h2>")
         < text.index("Stats</h2>")
     )
+    assert "<h3>Live</h3><div class='result up'>+5.0%</div>" in text
+    assert "Avg return, 4 closed" in text
+    assert "<h3>Watch</h3><div class='result up'>+12.0%</div>" in text
+    assert "<h3>v4 Beta</h3><div class='result down'>-23.5%</div>" in text
     assert "<td>Open positions</td>" in text and "Monitoring" not in text
     assert "0.2500 ETH" in text and "$750.00" in text and "Connection error" in text
     assert "+1.50% in the last 24 hours" in text
