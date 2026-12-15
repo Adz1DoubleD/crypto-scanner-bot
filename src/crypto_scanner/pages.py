@@ -261,6 +261,7 @@ label.row { margin: 0; color: var(--text); font-size: inherit; }
 label.row input { display: inline-block; margin: 0; flex: none; }
 label.row.bad input { border-color: var(--bad); }
 form.card > button[type=submit] { margin-top: 12px; }
+form.card > label.row:last-of-type { border-bottom: 0; }
 .row input { width: 110px; padding: 7px 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; text-align: right; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .actions form, .actions .button { margin: 0; }
