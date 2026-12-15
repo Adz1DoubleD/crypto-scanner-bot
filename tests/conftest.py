@@ -1,5 +1,4 @@
 from datetime import datetime
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
@@ -93,63 +92,6 @@ def patch_session(monkeypatch):
         return cursor
 
     return _patch
-
-
-class FakeJob:
-    def __init__(self, name, next_t=None):
-        self.name = name
-        self.next_t = next_t
-        self.removed = False
-
-    def schedule_removal(self):
-        self.removed = True
-
-
-class FakeJobQueue:
-    def __init__(self):
-        self._jobs = []
-        self.calls = []
-
-    def add_existing(self, name, next_t=None):
-        job = FakeJob(name, next_t)
-        self._jobs.append(job)
-        return job
-
-    def _record(self, kind, name, **kw):
-        self._jobs.append(FakeJob(name))
-        self.calls.append(SimpleNamespace(kind=kind, name=name, **kw))
-
-    def run_repeating(self, callback, interval, first=None, name=None, data=None):
-        self._record(
-            "repeating",
-            name,
-            callback=callback,
-            interval=interval,
-            first=first,
-            data=data,
-        )
-
-    def run_daily(self, callback, time, name=None, data=None):
-        self._record("daily", name, callback=callback, time=time, data=data)
-
-    def run_once(self, callback, when, chat_id=None, name=None, data=None):
-        self._record(
-            "once", name, callback=callback, when=when, chat_id=chat_id, data=data
-        )
-
-    def get_jobs_by_name(self, name):
-        return [j for j in self._jobs if j.name == name and not j.removed]
-
-    def jobs(self):
-        return [j for j in self._jobs if not j.removed]
-
-    def get(self, name):
-        return next(c for c in reversed(self.calls) if c.name == name)
-
-
-@pytest.fixture
-def jq():
-    return FakeJobQueue()
 
 
 TEST_KEY = "0x" + "11" * 32
