@@ -70,7 +70,7 @@ def passing_audit(monkeypatch):
 async def test_a_passing_pair_is_watched_not_bought(passing_audit, watch_only):
     marks, buy = passing_audit
 
-    result = await audit.audit_pair(None, [dict(PAIR)])
+    result = await audit.audit_pair([dict(PAIR)])
 
     buy.assert_not_awaited()
     marks.assert_awaited_once_with(PAIR["target_address"], "watched")
@@ -83,11 +83,11 @@ async def test_a_passing_pair_is_watched_not_bought(passing_audit, watch_only):
 async def test_a_manual_buy_says_trading_is_off(passing_audit, watch_only):
     marks, buy = passing_audit
 
-    result = await audit.audit_pair(None, dict(PAIR), force_buy=True)
+    result = await audit.audit_pair(dict(PAIR), force_buy=True)
 
     buy.assert_not_awaited()
     marks.assert_not_awaited()
-    assert "the New Monitor is on 👀 Watch" in result["text"]
+    assert "the New Monitor is on Watch" in result["text"]
 
 
 @pytest.mark.asyncio
@@ -133,7 +133,7 @@ async def test_the_strategy_watches_instead_of_buying(monkeypatch, watch_only):
     buy = AsyncMock()
     monkeypatch.setattr(trending, "execute_buy", buy)
 
-    result = await trending.run_trending_monitor(None)
+    result = await trending.run_trending_monitor()
 
     buy.assert_not_awaited()
     added.assert_awaited_once_with(
@@ -176,7 +176,7 @@ async def test_the_strategy_only_mentions_each_watched_token_once(
     audit_call = AsyncMock()
     monkeypatch.setattr(trending, "get_security_audit", audit_call)
 
-    result = await trending.run_trending_monitor(None)
+    result = await trending.run_trending_monitor()
 
     audit_call.assert_not_awaited()
     assert result.get("watched", []) == []
@@ -197,7 +197,7 @@ async def test_with_trading_on_watched_tokens_can_be_bought(monkeypatch):
         trending, "fetch_candidates", AsyncMock(return_value=([], None))
     )
 
-    await trending.run_trending_monitor(None)
+    await trending.run_trending_monitor()
 
     assert ("watched", "tokens") not in calls
 
@@ -295,7 +295,7 @@ async def test_a_token_with_one_big_holder_is_rejected(passing_audit, monkeypatc
         ),
     )
 
-    result = await audit.audit_pair(None, [dict(PAIR)])
+    result = await audit.audit_pair([dict(PAIR)])
 
     buy.assert_not_awaited()
     marks.assert_awaited_once_with(PAIR["target_address"], "whale")
@@ -306,7 +306,7 @@ async def test_a_token_with_one_big_holder_is_rejected(passing_audit, monkeypatc
 async def test_a_watched_pair_is_followed_as_a_pretend_position(
     passing_audit, watch_only
 ):
-    await audit.audit_pair(None, [dict(PAIR)])
+    await audit.audit_pair([dict(PAIR)])
 
     entry = audit.tokens_position_add.await_args.args[0]
     assert entry["status"] == "paper"
@@ -331,7 +331,7 @@ async def test_an_unchecked_sale_is_retried_not_called_a_honeypot(
     monkeypatch.setattr(audit, "simulate_sell", AsyncMock(return_value=sellable))
     monkeypatch.setattr(audit, "check_honeypot", AsyncMock(return_value=honeypot_safe))
 
-    await audit.audit_pair(None, [dict(PAIR)])
+    await audit.audit_pair([dict(PAIR)])
 
     marks.assert_awaited_once_with(PAIR["target_address"], status)
 
@@ -353,7 +353,7 @@ async def test_a_pool_without_liquidity_skips_the_other_checks(
     w3.eth.contract.return_value = contract
     monkeypatch.setattr(audit, "open_w3", AsyncMock(return_value=w3))
 
-    result = await audit.audit_pair(None, [dict(PAIR)])
+    result = await audit.audit_pair([dict(PAIR)])
 
     marks.assert_awaited_once_with(PAIR["target_address"], "low-liquidity")
     audit.get_security_audit.assert_not_awaited()
@@ -372,7 +372,7 @@ async def test_a_spam_name_is_rejected_before_any_check(
 ):
     marks, _ = passing_audit
 
-    result = await audit.audit_pair(None, [{**PAIR, **extra}])
+    result = await audit.audit_pair([{**PAIR, **extra}])
 
     marks.assert_awaited_once_with(PAIR["target_address"], "spam")
     audit.open_w3.assert_not_awaited()
@@ -383,7 +383,7 @@ async def test_a_spam_name_is_rejected_before_any_check(
 async def test_a_plain_space_in_a_name_is_not_spam(passing_audit, watch_only):
     marks, _ = passing_audit
 
-    await audit.audit_pair(None, [{**PAIR, "symbol": "Truth Oil"}])
+    await audit.audit_pair([{**PAIR, "symbol": "Truth Oil"}])
 
     marks.assert_awaited_once_with(PAIR["target_address"], "watched")
 
@@ -392,7 +392,7 @@ async def test_a_plain_space_in_a_name_is_not_spam(passing_audit, watch_only):
 async def test_a_preview_still_runs_every_check_and_names_the_spam(
     passing_audit, watch_only
 ):
-    preview = await audit.audit_pair(None, {**PAIR, "repeat_name": 1}, preview=True)
+    preview = await audit.audit_pair({**PAIR, "repeat_name": 1}, preview=True)
 
     assert "WOULD REJECT" in preview
     assert "Spam Name" in preview

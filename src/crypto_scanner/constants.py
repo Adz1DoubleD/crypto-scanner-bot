@@ -27,7 +27,7 @@ PAIR_RETRY_LIMITED = [
 STATUS_LABELS = {
     "pending": "Pending",
     "awaiting": "Awaiting",
-    "watched": "Would buy",
+    "watched": "Would Buy",
     "monitoring": "Bought",
     "completed": "Completed",
     **PAIR_LABELS,

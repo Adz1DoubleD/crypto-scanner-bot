@@ -1,18 +1,19 @@
-"""Scheduling the monitors and watchers, and sending their alerts."""
+"""Running the monitors and watchers on timers, and sending their alerts."""
 
 import asyncio
+import inspect
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import sentry_sdk
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import Application, ContextTypes
 
+from .db.alerts import alert_add
 from .db.options import option_set
 from .db.tokens import clear_archive, db_total_mb
 from .health import scanner_health
-from .helpers import close_kb
+from .helpers import plain
 from .settings import (
     MODE_LIVE,
     MODE_OFF,
@@ -26,22 +27,52 @@ from .trading.monitors import run_pairs_monitor, run_sell_monitor
 from .trading.trending import run_trending_monitor
 from .trading.watchers import watch_new_pairs, watch_pair_metadata
 
-application: Application | None = None
-shares_host = False
 DEFAULT_INTERVAL_MINUTES = 60
 LIVE_FIRST_RUN_SECONDS = 60
 REMIND_AFTER = timedelta(hours=12)
 REPORTED: dict[str, dict[str, Any]] = {}
+TASKS: dict[str, asyncio.Task] = {}
+NEXT_RUN: dict[str, datetime] = {}
 
 
-async def _send_buys(context: ContextTypes.DEFAULT_TYPE) -> None:
-    if context.job.name == "New Monitor":
-        result = await run_pairs_monitor(context)
+async def send_alert(text: str, links: list[tuple[str, str]] | None = None) -> None:
+    """Keep an alert for the website's Alerts page, and pass it as plain text
+    to the host's notify, if it gave one. text is the scanner's message format:
+    *bold* titles and tree lines, shown as headings and lists on the website."""
+    try:
+        await alert_add(text, links)
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+    if SETTINGS.notify is not None:
+        try:
+            sent = SETTINGS.notify(plain(text))
+            if inspect.isawaitable(sent):
+                await sent
+        except Exception as e:
+            sentry_sdk.capture_exception(e)
+
+
+def _branches(lines: list[str]) -> str:
+    return "\n".join(
+        f" {'└' if i == len(lines) - 1 else '├'} {line}" for i, line in enumerate(lines)
+    )
+
+
+def _charts(result: dict[str, Any]) -> list[tuple[str, str]]:
+    return [
+        (f"{symbol} Chart", f"https://dexscreener.com/base/{pair}")
+        for symbol, pair in result.get("charts", [])
+    ]
+
+
+async def _send_buys(name: str) -> None:
+    if name == "New Monitor":
+        result = await run_pairs_monitor()
         if isinstance(result, str):
             return
         source = "🆕 New"
     else:
-        result = await run_trending_monitor(context)
+        result = await run_trending_monitor()
         source = "📈 Trending"
 
     result = result or {}
@@ -55,57 +86,23 @@ async def _send_buys(context: ContextTypes.DEFAULT_TYPE) -> None:
     if not (buys or failed or watched):
         return
 
-    sections = []
-    if buys:
-        sections.append(
-            f"🛒 *{source}: bought*\n"
-            + "\n".join(
-                f" {'└' if i == len(buys) - 1 else '├'} {line}"
-                for i, line in enumerate(buys)
-            )
+    text = "\n\n".join(
+        f"{title}\n{_branches(lines)}"
+        for title, lines in (
+            (f"🛒 *{source}: Bought*", buys),
+            (f"👀 *{source}: Would Buy* (watch only)", watched),
+            (f"⚠️ *{source}: Buy Failed*", failed),
         )
-    if watched:
-        sections.append(
-            f"👀 *{source}: would buy* (watch-only)\n"
-            + "\n".join(
-                f" {'└' if i == len(watched) - 1 else '├'} {line}"
-                for i, line in enumerate(watched)
-            )
-        )
-    if failed:
-        sections.append(
-            f"⚠️ *{source}: buy failed*\n"
-            + "\n".join(
-                f" {'└' if i == len(failed) - 1 else '├'} {line}"
-                for i, line in enumerate(failed)
-            )
-        )
-    text = "\n\n".join(sections)
+        if lines
+    )
     if result.get("positions") and buys:
         held, max_positions = result["positions"]
         text += f"\n\n💼 Positions: {held}/{max_positions}"
-
-    await context.bot.send_message(
-        chat_id=SETTINGS.alerts_chat_id,
-        text=text,
-        parse_mode="Markdown",
-        reply_markup=InlineKeyboardMarkup(
-            [
-                [
-                    InlineKeyboardButton(
-                        f"📈 {symbol} Chart",
-                        url=f"https://dexscreener.com/base/{pair}",
-                    )
-                ]
-                for symbol, pair in result.get("charts", [])
-            ]
-            + list(close_kb().inline_keyboard)
-        ),
-    )
+    await send_alert(text, _charts(result))
 
 
-async def _send_sells(context: ContextTypes.DEFAULT_TYPE) -> None:
-    result = await run_sell_monitor(context) or {}
+async def _send_sells(name: str) -> None:
+    result = await run_sell_monitor() or {}
     sells = (
         result.get("sells", []) if int(OPTIONS.get("profit_alerts_enabled", 1)) else []
     )
@@ -119,43 +116,21 @@ async def _send_sells(context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     text = "\n\n".join(
-        title
-        + "\n"
-        + "\n".join(
-            f" {'└' if i == len(lines) - 1 else '├'} {line}"
-            for i, line in enumerate(lines)
-        )
+        f"{title}\n{_branches(lines)}"
         for title, lines in (
-            ("💰 *Sell*", sells),
+            ("💰 *Sold*", sells),
             ("🚨 *Lost*", losses),
-            ("👀 *Would have sold* (watch-only)", paper),
+            ("👀 *Would Have Sold* (watch only)", paper),
         )
         if lines
     )
     if result.get("positions") and (sells or losses):
         held, max_positions = result["positions"]
         text += f"\n\n💼 Positions: {held}/{max_positions}"
-
-    await context.bot.send_message(
-        chat_id=SETTINGS.alerts_chat_id,
-        text=text,
-        parse_mode="Markdown",
-        reply_markup=InlineKeyboardMarkup(
-            [
-                [
-                    InlineKeyboardButton(
-                        f"📈 {symbol} Chart",
-                        url=f"https://dexscreener.com/base/{pair}",
-                    )
-                ]
-                for symbol, pair in result.get("charts", [])
-            ]
-            + list(close_kb().inline_keyboard)
-        ),
-    )
+    await send_alert(text, _charts(result))
 
 
-async def _send_health(context: ContextTypes.DEFAULT_TYPE) -> None:
+async def _send_health(name: str) -> None:
     cleaned = []
     try:
         before = await db_total_mb()
@@ -164,7 +139,7 @@ async def _send_health(context: ContextTypes.DEFAULT_TYPE) -> None:
             removed = await clear_archive()
             after = await db_total_mb()
             cleaned.append(
-                f"🧹 *Database auto-cleaned* — {before:.2f} → {after:.2f} MB, "
+                f"🧹 *Database Auto-cleaned* — {before:.2f} → {after:.2f} MB, "
                 f"{removed} rejected tokens and old trades removed "
                 f"(limit {limit:g} MB)"
             )
@@ -183,7 +158,7 @@ async def _send_health(context: ContextTypes.DEFAULT_TYPE) -> None:
             except Exception as e:
                 sentry_sdk.capture_exception(e)
                 OPTIONS[f"{monitor}_mode"] = MODE_WATCH
-        apply_modes(context.application)
+        apply_modes()
         events.append("👀 *Switched to Watch* — insufficient ETH balance")
 
     now = datetime.now(timezone.utc)
@@ -204,17 +179,17 @@ async def _send_health(context: ContextTypes.DEFAULT_TYPE) -> None:
     sections = []
     if events or new:
         sections.append(
-            "🚨 *SCANNER HEALTH ALERT*\n\n"
+            "🚨 *Scanner Health Alert*\n\n"
             + "\n".join(f"• {alert}" for alert in events + new)
         )
     if reminders:
         sections.append(
-            "⏰ *STILL A PROBLEM* (over 12 hours)\n\n"
+            "⏰ *Still a Problem* (over 12 hours)\n\n"
             + "\n".join(f"• {alert}" for alert in reminders)
         )
     if fixed:
         sections.append(
-            "✅ *SCANNER HEALTH RECOVERED*\n\n"
+            "✅ *Scanner Health Recovered*\n\n"
             + "\n".join(
                 f"• {key} is fine again, after "
                 f"{int(gone.total_seconds() // 3600)}h "
@@ -224,25 +199,11 @@ async def _send_health(context: ContextTypes.DEFAULT_TYPE) -> None:
         )
 
     if sections:
-        await context.bot.send_message(
-            chat_id=SETTINGS.alerts_chat_id,
-            text="\n\n".join(sections),
-            parse_mode="Markdown",
-            reply_markup=InlineKeyboardMarkup(
-                (
-                    [
-                        [
-                            InlineKeyboardButton(
-                                "🔧 Open database dashboard",
-                                url=SETTINGS.db_dashboard_url,
-                            )
-                        ]
-                    ]
-                    if report.get("db_problem") and SETTINGS.db_dashboard_url
-                    else []
-                )
-                + list(close_kb().inline_keyboard)
-            ),
+        await send_alert(
+            "\n\n".join(sections),
+            [("Open Database Dashboard", SETTINGS.db_dashboard_url)]
+            if report.get("db_problem") and SETTINGS.db_dashboard_url
+            else None,
         )
 
 
@@ -286,91 +247,78 @@ JOBS: dict[str, dict[str, Any]] = {
 }
 
 
-def apply_modes(application: Application) -> None:
-    running_tasks = {
-        t.get_name() for t in application.bot_data.setdefault("scanner_bg_tasks", set())
-    }
-    for name, cfg in JOBS.items():
-        should_run = any(
-            current_mode(m) != MODE_OFF
-            for m in ((cfg["monitor"],) if cfg.get("monitor") else MONITORS)
-        )
-        if cfg["kind"] == "loop":
-            running = name in running_tasks
-        else:
-            running = bool(application.job_queue.get_jobs_by_name(name))
-        if should_run != running:
-            _set_job(
-                name, application, enabled=should_run, first=LIVE_FIRST_RUN_SECONDS
-            )
+def _wanted(name: str) -> bool:
+    cfg = JOBS[name]
+    return any(
+        current_mode(m) != MODE_OFF
+        for m in ((cfg["monitor"],) if cfg.get("monitor") else MONITORS)
+    )
 
 
-def apply_interval(
-    application: Application, interval_setting: str, minutes: float
-) -> tuple[str, bool] | None:
+def apply_modes() -> None:
+    """Start or stop each job to match the monitors' modes."""
+    for name in JOBS:
+        if _wanted(name) != (name in TASKS):
+            _set_job(name, enabled=_wanted(name), first=LIVE_FIRST_RUN_SECONDS)
+
+
+def apply_interval(interval_setting: str, minutes: float) -> tuple[str, bool] | None:
+    """Restart the job that uses this interval setting. Returns its name and
+    whether it's running."""
     for name, cfg in JOBS.items():
         if cfg.get("interval") == interval_setting:
-            return name, _set_job(
-                name, application, minutes=minutes, first=LIVE_FIRST_RUN_SECONDS
-            )
+            return name, _set_job(name, minutes=minutes, first=LIVE_FIRST_RUN_SECONDS)
     return None
 
 
-def start_jobs(application: Application) -> None:
+def start_jobs() -> None:
     for name in JOBS:
-        _set_job(name, application)
+        _set_job(name)
 
 
-async def stop_jobs(application: Application) -> None:
-    tasks = list(application.bot_data.setdefault("scanner_bg_tasks", set()))
-    for t in tasks:
-        t.cancel()
+async def stop_jobs() -> None:
+    tasks = list(TASKS.values())
+    TASKS.clear()
+    NEXT_RUN.clear()
+    for task in tasks:
+        task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
 
 
-def job_status(application: Application | None, job_name: str) -> tuple[str, str]:
-    jobs = application.job_queue.get_jobs_by_name(job_name) if application else []
-    if not jobs or jobs[0].next_t is None:
+def job_status(job_name: str) -> tuple[str, str]:
+    """When the job runs next, as ("14:05", "0h 3m"), or why it doesn't."""
+    next_run = NEXT_RUN.get(job_name)
+    if job_name not in TASKS or next_run is None:
         monitor = JOBS.get(job_name, {}).get("monitor")
         if monitor and current_mode(monitor) == MODE_OFF:
             return "⏸️ Off", "--"
+        if JOBS.get(job_name, {}).get("kind") == "loop" and job_name in TASKS:
+            return "Running", "--"
         return "Not Scheduled", "--"
 
     tz = ZoneInfo(SETTINGS.timezone)
-    next_run = jobs[0].next_t.astimezone(tz)
-    total_seconds = int((next_run - datetime.now(tz)).total_seconds())
-    if total_seconds < 0:
-        return next_run.strftime("%H:%M"), "Soon..."
-    hours, remainder = divmod(total_seconds, 3600)
-    minutes, _ = divmod(remainder, 60)
-    return next_run.strftime("%H:%M"), f"{hours}h {minutes}m"
+    when = next_run.astimezone(tz)
+    seconds = (when - datetime.now(tz)).total_seconds()
+    if seconds < 0:
+        return when.strftime("%H:%M"), "Soon..."
+    hours, minutes = divmod(math.ceil(seconds / 60), 60)
+    return when.strftime("%H:%M"), f"{hours}h {minutes}m"
 
 
 def _set_job(
     name: str,
-    application: Application,
     enabled: bool | None = None,
     minutes: float | None = None,
     first: float | None = None,
 ) -> bool:
     cfg = JOBS[name]
-    bg_tasks = application.bot_data.setdefault("scanner_bg_tasks", set())
-    job_queue = application.job_queue
-
-    if cfg["kind"] == "loop":
-        for t in list(bg_tasks):
-            if t.get_name() == name:
-                t.cancel()
-                bg_tasks.discard(t)
-    else:
-        for job in job_queue.get_jobs_by_name(name):
-            job.schedule_removal()
+    old = TASKS.pop(name, None)
+    NEXT_RUN.pop(name, None)
+    if old is not None:
+        old.cancel()
 
     if enabled is None:
-        enabled = any(
-            current_mode(m) != MODE_OFF
-            for m in ((cfg["monitor"],) if cfg.get("monitor") else MONITORS)
-        )
+        enabled = _wanted(name)
     if not enabled:
         return False
 
@@ -390,19 +338,27 @@ def _set_job(
                 else:
                     await asyncio.sleep(1)
 
-        task = asyncio.create_task(keep_running(), name=name)
-        bg_tasks.add(task)
-        task.add_done_callback(bg_tasks.discard)
+        TASKS[name] = asyncio.create_task(keep_running(), name=name)
         return True
 
     if minutes is None:
         minutes = float(OPTIONS.get(cfg["interval"]) or DEFAULT_INTERVAL_MINUTES)
     if minutes <= 0:
         return False
-    job_queue.run_repeating(
-        cfg["callback"],
-        interval=minutes * 60,
-        first=cfg["first"] if first is None else first,
-        name=name,
-    )
+
+    async def repeat(delay: float) -> None:
+        while True:
+            await asyncio.sleep(delay)
+            delay = minutes * 60
+            NEXT_RUN[name] = datetime.now(timezone.utc) + timedelta(seconds=delay)
+            try:
+                await cfg["callback"](name)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                sentry_sdk.capture_exception(e)
+
+    delay = cfg["first"] if first is None else first
+    NEXT_RUN[name] = datetime.now(timezone.utc) + timedelta(seconds=delay)
+    TASKS[name] = asyncio.create_task(repeat(delay), name=name)
     return True

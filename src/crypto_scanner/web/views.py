@@ -15,20 +15,20 @@ from ..db.tokens import (
     tokens_get_stats,
     tokens_list,
 )
-from ..health import scanner_health
 from ..helpers import format_timestamp
 from ..networks import NETWORKS
-from ..settings import MODE_NAMES, MONITORS, SETTINGS, current_mode
-from ..w3.tools import fetch_eth_usd_price, wallet_balances
+from ..settings import MODE_ICONS, MODE_NAMES, MONITORS, OPTIONS, current_mode
+from ..w3.tools import fetch_eth_usd_price
 from .charts import bars, chart
-from .core import HOME, respond
-from .pages import markdown
+from .controls import ask_button
+from .core import HOME, form, respond
+from .pages import heading, icon
 
-SOURCES = {"new": "🆕 New", "trending": "📈 Trending", "v4": "🦄 New v4"}
+SOURCES = {"new": "New", "trending": "Trending", "v4": "New v4"}
 PAIR_FILTERS = {
     "": ("All", ()),
     "waiting": ("Waiting", ("pending", "awaiting")),
-    "watched": ("Would buy", ("watched",)),
+    "watched": ("Would Buy", ("watched",)),
     "bought": ("Bought", ("monitoring", "completed")),
     "rejected": ("Rejected", tuple(PAIR_STATUS)),
 }
@@ -45,12 +45,12 @@ async def overview(request: web.Request) -> web.Response:
         key=lambda p: p["last_updated"],
     )
     monitors = {
-        "new": ("🆕 New", stats["monitors"]["new"]),
-        "trending": ("📈 Trending", stats["monitors"]["trending"]),
+        "new": ("New", stats["monitors"]["new"]),
+        "trending": ("Trending", stats["monitors"]["trending"]),
     }
     columns = list(monitors.values())
     if all(m["found"] or m["bought"] for _, m in columns):
-        columns.append(("📊 Total", stats["combined"]))
+        columns.append(("Total", stats["combined"]))
     eth_usd = (
         await fetch_eth_usd_price() if any(m["eth_counted"] for _, m in columns) else 0
     )
@@ -131,7 +131,7 @@ async def overview(request: web.Request) -> web.Response:
     for title, items, group, kind, link in (
         ("Running P&L (ETH)", points, counted, "line", "positions?show=closed"),
         (
-            "Return per sale (%)",
+            "Return per Sale (%)",
             [
                 (
                     f"${p['symbol'] or '?'} #{p['id']} · {float(p['pnl_percent']):+.1f}% · "
@@ -145,7 +145,7 @@ async def overview(request: web.Request) -> web.Response:
             "positions?show=closed",
         ),
         (
-            "Watch picks: would have made (%)",
+            "Watch Picks: Would Have Made (%)",
             [
                 (
                     f"${p['symbol'] or '?'} #{p['id']} · {SOURCES.get(p['source'], '')} · "
@@ -197,7 +197,7 @@ async def overview(request: web.Request) -> web.Response:
             format_timestamp(last_scan["found_at"])[1] if last_scan else "Never",
         ),
     ] + [
-        (f"Next {name}", "{} ({})".format(*jobs.job_status(jobs.application, name)))
+        (f"Next {name}", "{} ({})".format(*jobs.job_status(name)))
         for name in ("New Monitor", "Trending Monitor", "Sell Monitor")
         if name != "Sell Monitor" or stats.get("active_positions")
     ]
@@ -206,15 +206,21 @@ async def overview(request: web.Request) -> web.Response:
         for d, label in STATS_PERIODS.items()
     )
     modes = "".join(
-        f"<div class='card'><h3>{monitors[m][0]}</h3>{MODE_NAMES[current_mode(m)]}</div>"
+        f"<div class='card'><h3>{icon(m)}{monitors[m][0]} Monitor</h3>"
+        f"{icon(MODE_ICONS[current_mode(m)])}{MODE_NAMES[current_mode(m)]}</div>"
         for m in MONITORS
     )
     return respond(
         request,
         "Crypto Scanner",
-        f"<h1>Overview</h1><div class='grid'>{modes}</div><h2>Stats</h2>"
-        f"<div class='tabs'>{tabs}</div>{table}<h2>Charts</h2>{charts}"
-        "<h2>Activity</h2><div class='card'><table>"
+        heading("overview", "Overview")
+        + f"<div class='grid'>{modes}</div>"
+        + heading("overview", "Stats", 2)
+        + f"<div class='tabs'>{tabs}</div>{table}"
+        + heading("chart", "Charts", 2)
+        + charts
+        + heading("clock", "Activity", 2)
+        + "<div class='card'><table>"
         + "".join(
             f"<tr><td>{label}</td><td class='num'>{html.escape(value)}</td></tr>"
             for label, value in activity
@@ -240,7 +246,7 @@ async def positions(request: web.Request) -> web.Response:
         f"<a href='{home}{section}?show={s}'{' class=on' if s == show else ''}>{label}</a>"
         for s, label in (("open", "Open"), ("closed", "Closed"))
     )
-    title = "👀 Watch Picks" if watch else "📁 Positions"
+    title = "Watch Picks" if watch else "Positions"
     intro = (
         "<p class='muted'>Pretend positions: what the scanner would have bought in "
         "Watch mode, followed as if it had.</p>"
@@ -280,10 +286,25 @@ async def positions(request: web.Request) -> web.Response:
                 + "</tr>"
             )
         body += "</table></div>"
+    if found and not watch and show == "open":
+        body += (
+            "<div class='card'><div class='row'><span class='grow'>Sell Everything"
+            "<span class='sub'>Every open position, at the market price</span></span>"
+            + ask_button(
+                request,
+                "positions/sell-all",
+                "Sell All",
+                f"Sell all {len(found)} open position{'s' * (len(found) != 1)}?",
+                "Sell All",
+                "Each one is sold now at the market price.",
+            )
+            + "</div></div>"
+        )
     return respond(
         request,
-        title.split(" ", 1)[1],
-        f"<h1>{title}</h1>{intro}<div class='tabs'>{tabs}</div>{body}",
+        title,
+        heading("watch" if watch else "positions", title)
+        + f"{intro}<div class='tabs'>{tabs}</div>{body}",
     )
 
 
@@ -296,7 +317,7 @@ async def position(request: web.Request) -> web.Response:
         return respond(
             request,
             "Not found",
-            "<h1>Not found</h1><div class='card'>That position has been cleared.</div>",
+            "<h1>Not Found</h1><div class='card'>That position has been cleared.</div>",
             404,
         )
     conf = NETWORKS.get(p["network"] or "Base", NETWORKS["Base"])
@@ -335,23 +356,32 @@ async def position(request: web.Request) -> web.Response:
         ("Updated", " · ".join(format_timestamp(p["last_updated"]))),
     ]
     links = [
-        ("🌍 Token Explorer", f"{explorer}{p['target_address']}"),
-        ("📊 Chart", f"{conf['dex']}{p['pair_address']}"),
+        ("Token Explorer", f"{explorer}{p['target_address']}"),
+        ("Chart", f"{conf['dex']}{p['pair_address']}"),
     ] + [
         (label, f"{conf['scan']}{p[key]}")
-        for label, key in (("🧾 Buy", "buy_tx"), ("🧾 Sell", "sell_tx"))
+        for label, key in (
+            ("Buy Transaction", "buy_tx"),
+            ("Sell Transaction", "sell_tx"),
+        )
         if p[key]
     ]
     nav = "".join(
         f"<a class='button quiet' href='{home}positions/{i}'>{label}</a>"
-        for i, label in ((prev_id, "◀ Prev"), (next_id, "Next ▶"))
+        for i, label in (
+            (prev_id, icon("prev") + "Prev"),
+            (
+                next_id,
+                "Next" + icon("next").replace("class='icon'", "class='icon after'"),
+            ),
+        )
         if i
     )
     return respond(
         request,
         f"${p['symbol'] or '?'}",
         f"<p class='muted'><a href='{home}{'watch' if paper else 'positions'}'>"
-        f"{'👀 Watch Picks' if paper else '📁 Positions'}</a></p>"
+        f"{icon('prev')}{'Watch Picks' if paper else 'Positions'}</a></p>"
         f"<h1>${html.escape(p['symbol'] or '?')} #{row_id}</h1>"
         "<div class='card'><table>"
         + "".join(
@@ -362,10 +392,39 @@ async def position(request: web.Request) -> web.Response:
         "</table>"
         + "".join(
             f"<a class='button quiet' href='{html.escape(url)}' rel='noopener noreferrer'"
-            f" target='_blank'>{label}</a>"
+            f" target='_blank'>{icon('chart' if label == 'Chart' else 'link')}{label}</a>"
             for label, url in links
         )
-        + f"</div><div class='actions'>{nav}</div>",
+        + "<div class='actions'>"
+        + (
+            ask_button(
+                request,
+                f"positions/{row_id}/sell",
+                "Sell",
+                f"Sell ${p['symbol'] or '?'}?",
+                "Sell",
+                "All of it is sold now at the market price.",
+                small=False,
+            )
+            if p["status"] == "monitoring"
+            else ""
+        )
+        + (
+            ask_button(
+                request,
+                f"positions/{row_id}/remove",
+                "Remove",
+                f"Remove ${p['symbol'] or '?'}?",
+                "Remove",
+                "It's marked as completed and stops being watched. Tokens in the "
+                "wallet are not sold.",
+                danger=True,
+                small=False,
+            )
+            if p["status"] in ("monitoring", "paper")
+            else ""
+        )
+        + f"{nav}</div></div>",
     )
 
 
@@ -392,12 +451,12 @@ async def tokens(request: web.Request) -> web.Response:
         + "</div><div class='tabs'>"
         + "".join(
             f"<a href='{link(status, key)}'{' class=on' if key == source else ''}>{label}</a>"
-            for key, label in (("", "Every monitor"), *SOURCES.items())
+            for key, label in (("", "Every Monitor"), *SOURCES.items())
         )
         + "</div>"
     )
     chart_card = (
-        "<div class='card'><h3>Why tokens were rejected</h3>"
+        "<div class='card'><h3>Why Tokens Were Rejected</h3>"
         + bars([(PAIR_LABELS.get(s, s), c) for s, c in reasons.items() if c])
         + "<p class='muted'>Every rejected token still in the database.</p></div>"
         if any(reasons.values())
@@ -424,7 +483,9 @@ async def tokens(request: web.Request) -> web.Response:
                 else ""
             )
         )
-    return respond(request, "Tokens", f"<h1>🎯 Tokens</h1>{tabs}{chart_card}{table}")
+    return respond(
+        request, "Tokens", heading("tokens", "Tokens") + f"{tabs}{chart_card}{table}"
+    )
 
 
 async def pair(request: web.Request) -> web.Response:
@@ -436,7 +497,7 @@ async def pair(request: web.Request) -> web.Response:
         return respond(
             request,
             "Not found",
-            "<h1>Not found</h1><div class='card'>That token has been cleared.</div>",
+            "<h1>Not Found</h1><div class='card'>That token has been cleared.</div>",
             404,
         )
     conf = NETWORKS.get(p["network"] or "Base", NETWORKS["Base"])
@@ -455,13 +516,19 @@ async def pair(request: web.Request) -> web.Response:
     ]
     nav = "".join(
         f"<a class='button quiet' href='{home}tokens/{i}'>{label}</a>"
-        for i, label in ((prev_id, "◀ Prev"), (next_id, "Next ▶"))
+        for i, label in (
+            (prev_id, icon("prev") + "Prev"),
+            (
+                next_id,
+                "Next" + icon("next").replace("class='icon'", "class='icon after'"),
+            ),
+        )
         if i
     )
     return respond(
         request,
         f"${p['symbol'] or '?'}",
-        f"<p class='muted'><a href='{home}tokens'>🎯 Tokens</a></p>"
+        f"<p class='muted'><a href='{home}tokens'>{icon('prev')}Tokens</a></p>"
         f"<h1>${html.escape(p['symbol'] or '?')} #{row_id}</h1><div class='card'><table>"
         + "".join(
             f"<tr><td>{label}</td><td>{html.escape(value)}</td></tr>"
@@ -471,68 +538,40 @@ async def pair(request: web.Request) -> web.Response:
         f"<tr><td>Pool</td><td><code>{html.escape(p['pair_address'] or '')}</code></td></tr>"
         "</table>"
         f"<a class='button quiet' href='{html.escape(explorer + p['target_address'])}' "
-        "rel='noopener noreferrer' target='_blank'>🌍 Token Explorer</a>"
+        f"rel='noopener noreferrer' target='_blank'>{icon('link')}Token Explorer</a>"
         f"<a class='button quiet' href='{html.escape(conf['dex'] + (p['pair_address'] or ''))}' "
-        "rel='noopener noreferrer' target='_blank'>📊 Chart</a>"
-        f"</div><div class='actions'>{nav}</div>",
-    )
-
-
-async def health(request: web.Request) -> web.Response:
-    """The same health check as the bot's 🩺 Health."""
-    report = await scanner_health()
-    alerts = report["alerts"]
-    top = (
-        "<div class='card alert'><h3>🚨 Needs a look</h3>"
-        + "".join(f"<div>• {markdown(a)}</div>" for a in alerts)
-        + "</div>"
-        if alerts
-        else "<div class='card note'>💚 All OK</div>"
-    )
-    dashboard = (
-        f"<a class='button quiet' href='{html.escape(SETTINGS.db_dashboard_url)}' "
-        "rel='noopener noreferrer' target='_blank'>🔧 Open database dashboard</a>"
-        if report.get("db_problem") and SETTINGS.db_dashboard_url
-        else ""
-    )
-    sections = "".join(
-        f"<div class='card text'>{markdown(part)}</div>"
-        for part in report["text"].split("\n\n")
-    )
-    return respond(
-        request,
-        "Health",
-        f"<h1>🩺 Health</h1>{top}{dashboard}<div class='grid'>{sections}</div>",
-    )
-
-
-async def balances(request: web.Request) -> web.Response:
-    """The wallet's ETH on each network."""
-    wallet = await wallet_balances()
-    eth_usd, total, delta = wallet["eth_usd"], wallet["total"], wallet["delta"]
-    rows = "".join(
-        f"<tr><td>{html.escape(name)}</td>"
+        f"rel='noopener noreferrer' target='_blank'>{icon('chart')}Chart</a>"
+        "<div class='actions'>"
         + (
-            f"<td class='num'>{eth:.4f} ETH</td><td class='num'>${eth * eth_usd:.2f}</td>"
-            if eth is not None
-            else "<td class='num'>⚠️ Connection error</td><td></td>"
-        )
-        + f"<td><a href='{html.escape(NETWORKS[name]['scan'].replace('/tx/', ''))}/address/"
-        f"{html.escape(SETTINGS.wallet_address or '')}' rel='noopener noreferrer' "
-        "target='_blank'>View</a></td></tr>"
-        for name, eth in wallet["networks"]
-    )
-    return respond(
-        request,
-        "Balances",
-        "<h1>₿ Balances</h1><div class='card wide'><table>"
-        "<tr><th>Network</th><th class='num'>ETH</th><th class='num'>USD</th><th></th></tr>"
-        f"{rows}<tr><td><b>Total</b></td><td class='num'><b>{total:.4f} ETH</b></td>"
-        f"<td class='num'><b>${total * eth_usd:.2f}</b></td><td></td></tr></table>"
-        + (
-            f"<p class='muted'>{delta:+.2f}% in the last 24 hours</p>"
-            if delta is not None
+            form(request, f"tokens/{row_id}/preview", "", "Preview Buy").replace(
+                "<button type='submit'>", "<button type='submit' class='ghost'>"
+            )
+            + ask_button(
+                request,
+                f"tokens/{row_id}/buy",
+                "Buy",
+                f"Buy ${p['symbol'] or '?'}?",
+                "Buy",
+                f"It spends {OPTIONS['buy_amount_eth']:g} ETH from your wallet now, "
+                "after the usual checks.",
+                small=False,
+            )
+            if p["source"] != "v4" and p["status"] != "completed"
             else ""
         )
-        + "</div>",
+        + (
+            ask_button(
+                request,
+                f"tokens/{row_id}/remove",
+                "Remove",
+                f"Remove ${p['symbol'] or '?'}?",
+                "Remove",
+                "It's marked as completed and stops being watched.",
+                danger=True,
+                small=False,
+            )
+            if p["status"] != "completed"
+            else ""
+        )
+        + f"{nav}</div></div>",
     )

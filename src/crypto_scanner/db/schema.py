@@ -104,6 +104,17 @@ async def init_scanner_db() -> None:
                 )
             """)
 
+        await cur.execute("SHOW TABLES LIKE 'scanner_alerts'")
+        if not await cur.fetchone():
+            await cur.execute("""
+                CREATE TABLE scanner_alerts (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    text TEXT NOT NULL,
+                    links TEXT NULL
+                )
+            """)
+
         await cur.execute(
             "UPDATE IGNORE scanner_settings SET name = CASE name "
             "WHEN 'pairs_mode' THEN 'new_mode' "

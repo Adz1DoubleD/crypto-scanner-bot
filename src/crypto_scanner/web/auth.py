@@ -1,27 +1,72 @@
-"""Logging in with Telegram, the session cookie and the checks on every request."""
+"""Logging in, the session cookie and the checks on every request. On its own the
+scanner has a password; inside a host it uses the host's login instead."""
 
 import hashlib
 import hmac
 import html
+import inspect
+import os
 import time
 from collections.abc import Awaitable, Callable
 
 import sentry_sdk
 from aiohttp import web
 
-from .. import jobs
-from ..settings import is_owner
+from ..settings import SETTINGS
 from .core import (
     HOME,
-    LOGIN_MAX_AGE,
     OPEN_PATHS,
     SESSION_COOKIE,
     SESSION_DAYS,
     TOKEN,
-    bot_token,
     respond,
     signature,
 )
+
+TRIES = 5
+LOCKED_FOR = 15 * 60
+FAILS: list[float] = []
+
+
+def hash_password(password: str) -> str:
+    """The PASSWORD_HASH setting for a password: scrypt with a random salt."""
+    salt = os.urandom(16)
+    digest = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
+    return f"scrypt$16384$8$1${salt.hex()}${digest.hex()}"
+
+
+def password_ok(password: str) -> bool:
+    try:
+        _, n, r, p, salt, digest = str(SETTINGS.password_hash or "").split("$")
+        found = hashlib.scrypt(
+            password.encode(), salt=bytes.fromhex(salt), n=int(n), r=int(r), p=int(p)
+        )
+        return hmac.compare_digest(found.hex(), digest)
+    except ValueError:
+        return False
+
+
+def locked() -> bool:
+    now = time.time()
+    FAILS[:] = [t for t in FAILS if t > now - LOCKED_FOR]
+    return len(FAILS) >= TRIES
+
+
+async def host_signed_in(request: web.Request) -> bool:
+    found = SETTINGS.signed_in(request)
+    return bool(await found) if inspect.isawaitable(found) else bool(found)
+
+
+def problem(request: web.Request, title: str, said: str, status: int) -> web.Response:
+    home = request.app[HOME]
+    return respond(
+        request,
+        title,
+        f"<h1>{html.escape(title)}</h1><div class='card'>{html.escape(said)}</div>"
+        f"<a class='button' href='{home}'>Go to Overview</a>"
+        "<a class='button quiet' href='javascript:history.back()'>Go Back</a>",
+        status,
+    )
 
 
 @web.middleware
@@ -29,26 +74,30 @@ async def signed_in(
     request: web.Request,
     handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
 ) -> web.StreamResponse:
-    """Let through only the owner with a valid session, and only forms that carry
-    their token."""
+    """Let through only the owner, and only forms that carry their token."""
     try:
+        home = request.app[HOME]
         if request.match_info.route.resource is None or any(
-            request.path == request.app[HOME].rstrip("/") + p for p in OPEN_PATHS
+            request.path == home.rstrip("/") + p for p in OPEN_PATHS
         ):
             return await handler(request)
 
-        session = (request.cookies.get(SESSION_COOKIE) or "").split(".")
-        if not (
-            len(session) == 3
-            and session[0].isdigit()
-            and session[1].isdigit()
-            and int(session[1]) > time.time()
-            and hmac.compare_digest(signature(".".join(session[:2])), session[2])
-            and is_owner(session[0])
-        ):
-            return await login(request)
+        if SETTINGS.signed_in is not None:
+            if not await host_signed_in(request):
+                raise web.HTTPFound(SETTINGS.login_url or "/login")
+            request[TOKEN] = signature("form:host")
+        else:
+            session = (request.cookies.get(SESSION_COOKIE) or "").split(".")
+            if not (
+                len(session) == 3
+                and session[0] == "owner"
+                and session[1].isdigit()
+                and int(session[1]) > time.time()
+                and hmac.compare_digest(signature(".".join(session[:2])), session[2])
+            ):
+                return await login(request)
+            request[TOKEN] = signature(f"form:{session[1]}")
 
-        request[TOKEN] = signature(f"form:{session[0]}:{session[1]}")
         if request.method == "POST":
             sent = (await request.post()).get("csrf", "")
             if not (
@@ -57,17 +106,24 @@ async def signed_in(
                 raise web.HTTPForbidden(
                     text="This form has expired. Go back and try again."
                 )
-
         return await handler(request)
+    except (web.HTTPNotFound, web.HTTPMethodNotAllowed):
+        return problem(
+            request, "Page Not Found", "There's nothing at this address.", 404
+        )
+    except (web.HTTPForbidden, web.HTTPBadRequest, web.HTTPConflict) as e:
+        said = e.text or ""
+        if said[:3].isdigit():
+            said = "That didn't work. Go back and try again."
+        return problem(request, "Can't Do That", said, e.status)
     except web.HTTPException:
         raise
     except Exception as e:
         sentry_sdk.capture_exception(e)
-        return respond(
+        return problem(
             request,
-            "Something went wrong",
-            "<h1>Something went wrong</h1><div class='card'>It's been logged. "
-            "Please try again.</div>",
+            "Something Went Wrong",
+            "It's been logged. Please try again.",
             500,
         )
 
@@ -81,65 +137,42 @@ async def headers(request: web.Request, response: web.StreamResponse) -> None:
 
 
 async def login(request: web.Request) -> web.Response:
-    """The Telegram login button, and the page Telegram sends people back to."""
+    """The password page, or the host's login when the scanner runs inside one."""
     home = request.app[HOME]
-    params = dict(request.query)
-    given = params.pop("hash", "")
-    refused = False
-    if given:
-        check = "\n".join(f"{k}={params[k]}" for k in sorted(params))
-        expected = hmac.new(
-            hashlib.sha256(bot_token().encode()).digest(),
-            check.encode(),
-            hashlib.sha256,
-        ).hexdigest()
-        auth_date = params.get("auth_date", "")
-        if (
-            bot_token()
-            and hmac.compare_digest(expected, given)
-            and params.get("id", "").isdigit()
-            and auth_date.isdigit()
-            and time.time() - int(auth_date) < LOGIN_MAX_AGE
-        ):
-            if not is_owner(params["id"]):
-                refused = True
-            else:
-                value = f"{params['id']}.{int(time.time()) + SESSION_DAYS * 86400}"
-                response = web.HTTPFound(home)
-                response.set_cookie(
-                    SESSION_COOKIE,
-                    f"{value}.{signature(value)}",
-                    max_age=SESSION_DAYS * 86400,
-                    path=home,
-                    httponly=True,
-                    secure=request.headers.get("X-Forwarded-Proto", request.scheme)
-                    == "https",
-                    samesite="Lax",
-                )
-                raise response
-
-    bot = jobs.application.bot if jobs.application is not None else None
-    name = bot.username if bot is not None else ""
-    proto = request.headers.get("X-Forwarded-Proto", request.scheme)
-    auth_url = f"{proto}://{request.host}{home}login"
-    note = (
-        "<p class='muted'>This dashboard is only for the scanner's owner.</p>"
-        if refused
-        else "<p class='muted'>That login didn't work or has expired. Please try "
-        "again.</p>"
-        if given
-        else ""
-    )
+    if SETTINGS.signed_in is not None:
+        raise web.HTTPFound(SETTINGS.login_url or "/login")
+    problem_text = ""
+    if request.method == "POST" and request.path == f"{home}login":
+        sent = await request.post()
+        if locked():
+            problem_text = "Too many wrong tries. Wait 15 minutes."
+        elif password_ok(str(sent.get("password", ""))[:200]):
+            FAILS.clear()
+            value = f"owner.{int(time.time()) + SESSION_DAYS * 86400}"
+            response = web.HTTPFound(home)
+            response.set_cookie(
+                SESSION_COOKIE,
+                f"{value}.{signature(value)}",
+                max_age=SESSION_DAYS * 86400,
+                path=home,
+                httponly=True,
+                secure=request.headers.get("X-Forwarded-Proto", request.scheme)
+                == "https",
+                samesite="Lax",
+            )
+            raise response
+        else:
+            FAILS.append(time.time())
+            problem_text = "That password isn't right."
     return respond(
         request,
         "Crypto Scanner login",
-        "<h1>Log in</h1><div class='card'><p>Log in with your Telegram account. "
-        "Only the scanner's owner can see this dashboard.</p>"
-        f"{note}"
-        "<script async src='https://telegram.org/js/telegram-widget.js?22' "
-        f"data-telegram-login='{html.escape(name)}' data-size='large' "
-        f"data-auth-url='{html.escape(auth_url)}'></script></div>",
-        403 if refused else 200,
+        "<h1>Log In</h1>"
+        + (f"<div class='card alert'>{problem_text}</div>" if problem_text else "")
+        + f"<div class='card'><form method='post' action='{home}login'>"
+        "<label>Password<input type='password' name='password' "
+        "autocomplete='current-password' required autofocus></label>"
+        "<button type='submit'>Log In</button></form></div>",
     )
 
 

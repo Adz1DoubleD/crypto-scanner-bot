@@ -1,6 +1,6 @@
 from datetime import datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -24,18 +24,6 @@ def freeze_datetime(monkeypatch, fixed_utc, module):
             return fixed_utc.astimezone(tz) if tz else fixed_utc
 
     monkeypatch.setattr(module, "datetime", FakeDatetime)
-
-
-def make_ctx(job=True, data=None, own_jq=True):
-    return SimpleNamespace(
-        job=SimpleNamespace(data=data, chat_id=555) if job else None,
-        job_queue=SimpleNamespace(run_once=MagicMock()) if own_jq else None,
-        application=SimpleNamespace(
-            create_task=MagicMock(),
-            job_queue=SimpleNamespace(run_once=MagicMock()),
-        ),
-        bot=SimpleNamespace(send_message=AsyncMock()),
-    )
 
 
 class FakeCursor:
@@ -204,9 +192,11 @@ def addr_word(addr):
 @pytest.fixture(autouse=True)
 def scanner_settings(monkeypatch):
     for name, value in {
-        "token": "test-token",
-        "owner_id": "1",
-        "alerts_chat_id": "-100",
+        "password_hash": None,
+        "secret_key": "test-secret",
+        "signed_in": None,
+        "login_url": None,
+        "notify": None,
         "db_url": None,
         "wallet_address": "0x" + "22" * 20,
         "private_key": TEST_KEY,

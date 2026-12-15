@@ -1,30 +1,30 @@
 import pytest
 
-from crypto_scanner import settings
 from crypto_scanner.settings import OPTION_DEFAULTS, SETTINGS, option_value, setup
 
 
 def test_printing_settings_never_shows_secrets(monkeypatch):
     monkeypatch.setattr(SETTINGS, "private_key", "0x" + "ab" * 32)
-    monkeypatch.setattr(SETTINGS, "token", "123:secret-token")
+    monkeypatch.setattr(SETTINGS, "secret_key", "secret-token")
+    monkeypatch.setattr(SETTINGS, "password_hash", "scrypt$hash-secret")
     monkeypatch.setattr(SETTINGS, "db_url", "mysql://u:p@h/db")
     monkeypatch.setattr(SETTINGS, "alchemy_api_key", "alchemy-secret")
 
     shown = repr(SETTINGS)
 
-    for secret in ("ab" * 32, "secret-token", "u:p@h", "alchemy-secret"):
+    for secret in ("ab" * 32, "secret-token", "hash-secret", "u:p@h", "alchemy-secret"):
         assert secret not in shown
     assert "'private_key': '***'" in shown
     assert SETTINGS.wallet_address in shown
 
 
 def test_setup_reads_the_environment_then_options(monkeypatch):
-    monkeypatch.setenv("OWNER_ID", "42")
+    monkeypatch.setenv("PASSWORD_HASH", "scrypt$42")
     monkeypatch.setenv("TIMEZONE", "UTC")
 
     setup(timezone="Europe/Paris")
 
-    assert SETTINGS.owner_id == "42"
+    assert SETTINGS.password_hash == "scrypt$42"
     assert SETTINGS.timezone == "Europe/Paris"
 
 
@@ -71,11 +71,14 @@ def test_option_values_keep_their_type(name, raw, expected):
     assert type(value) is type(OPTION_DEFAULTS[name])
 
 
-@pytest.mark.parametrize("user_id,owner", [(1, True), ("1", True), (2, False)])
-def test_only_the_owner_is_the_owner(user_id, owner):
-    assert settings.is_owner(user_id) is owner
+def test_a_host_can_pass_its_login_and_alerts(monkeypatch):
+    def signed_in(request):
+        return True
 
+    async def notify(text):
+        return None
 
-def test_nobody_is_the_owner_without_an_owner_id(monkeypatch):
-    monkeypatch.setattr(SETTINGS, "owner_id", None)
-    assert settings.is_owner(1) is False
+    setup("SCANNER_", signed_in=signed_in, login_url="/login", notify=notify)
+
+    assert SETTINGS.signed_in is signed_in and SETTINGS.notify is notify
+    assert SETTINGS.login_url == "/login"

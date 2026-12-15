@@ -67,8 +67,8 @@ async def test_all_well(chain):
     assert report["low_eth"] is False
     assert report["eth"] == 0.5
     assert "Net0: 🟢 1/1 up" in report["text"]
-    assert "🆕 New: 💰 Live" in report["text"]
-    assert "📈 Trending: 💰 Live" in report["text"]
+    assert "🆕 New: Live" in report["text"]
+    assert "📈 Trending: Live" in report["text"]
 
 
 @pytest.mark.asyncio
@@ -76,7 +76,7 @@ async def test_low_eth_is_flagged_only_while_a_monitor_is_live(chain):
     chain(balances=(0.001,))
     report = await health.scanner_health()
     assert report["low_eth"] is True
-    assert any("LOW ETH BALANCE" in a for a in report["alerts"])
+    assert any("Low ETH Balance" in a for a in report["alerts"])
 
     OPTIONS.update(new_mode=1, trending_mode=0)
     chain(balances=(0.001,))
@@ -92,7 +92,7 @@ async def test_unknown_balance_is_not_treated_as_low(chain):
 
     assert report["low_eth"] is False
     assert report["eth"] is None
-    assert any("ETH BALANCE UNKNOWN" in a for a in report["alerts"])
+    assert any("ETH Balance Unknown" in a for a in report["alerts"])
 
 
 @pytest.mark.asyncio
@@ -112,7 +112,7 @@ async def test_rpc_outage_and_quiet_pairs_are_reported(chain):
 
     assert "🔥 *Net0 RPC*: all 2 nodes down" in report["alerts"]
     assert (
-        "📦 *NEW TOKENS BACKLOG*: `50` overdue to be checked, 0 found in the "
+        "📦 *New Tokens Backlog*: `50` overdue to be checked, 0 found in the "
         "last 24h. Checking 20 every 5 min, under 1h"
     ) in report["alerts"]
     assert any("none for 3h" in a for a in report["alerts"])
@@ -124,7 +124,7 @@ async def test_watch_only_is_shown(chain):
     chain()
 
     text = (await health.scanner_health())["text"]
-    assert "🆕 New: 👀 Watch" in text and "📈 Trending: ⏸️ Off" in text
+    assert "🆕 New: Watch" in text and "📈 Trending: Off" in text
 
 
 @pytest.mark.asyncio
@@ -165,7 +165,7 @@ async def test_a_fresh_start_gets_time_to_find_pairs(chain, database, monkeypatc
     chain(stats=({"awaiting": 0}, None, None, None))
     database()
     alerts = (await health.scanner_health())["alerts"]
-    assert alerts == ["📉 *NO NEW TOKENS*: none found"]
+    assert alerts == ["📉 *No New Tokens*: none found"]
 
 
 @pytest.mark.asyncio
@@ -184,7 +184,7 @@ async def test_tokens_still_in_their_cooldown_are_not_a_backlog(chain):
 
     alerts = (await health.scanner_health())["alerts"]
 
-    assert not any("BACKLOG" in a for a in alerts)
+    assert not any("Backlog" in a for a in alerts)
 
 
 @pytest.mark.asyncio
@@ -247,10 +247,10 @@ async def test_the_strategy_side_is_checked_too(chain, monkeypatch, run, alert):
     OPTIONS.update(trending_mode=1, trending_monitor_interval=60)
     chain()
 
-    alerts = [a for a in (await health.scanner_health())["alerts"] if "TRENDING" in a]
+    alerts = [a for a in (await health.scanner_health())["alerts"] if "*Trending*" in a]
 
     assert len(alerts) == (1 if alert else 0)
-    assert all(a.startswith(f"📈 *TRENDING*: {alert}") for a in alerts)
+    assert all(a.startswith(f"📈 *Trending*: {alert}") for a in alerts)
 
 
 @pytest.mark.asyncio
@@ -259,4 +259,4 @@ async def test_a_strategy_that_is_off_is_not_checked(chain, monkeypatch):
     OPTIONS["trending_mode"] = 0
     chain()
 
-    assert not any("TRENDING" in a for a in (await health.scanner_health())["alerts"])
+    assert not any("*Trending*" in a for a in (await health.scanner_health())["alerts"])

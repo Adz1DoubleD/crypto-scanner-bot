@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 from typing import Any
 
 import sentry_sdk
-from telegram.ext import ContextTypes
 
 from ..db.tokens import (
     tokens_get_by_status,
@@ -40,9 +39,7 @@ PAPER_CHECK_SECONDS = 270
 _PAPER_CHECKED: dict[int, float] = {}
 
 
-async def run_pairs_monitor(
-    context: ContextTypes.DEFAULT_TYPE | None,
-) -> dict[str, Any] | str:
+async def run_pairs_monitor() -> dict[str, Any] | str:
     max_positions = int(OPTIONS.get("max_positions", 5))
     active_count = await tokens_get_status_count("monitoring", "positions")
     slots = max_positions - active_count
@@ -52,7 +49,7 @@ async def run_pairs_monitor(
     elif not (ready_to_audit := await tokens_get_for_audit()):
         result = "📭 No new tokens ready to audit"
     else:
-        result = await audit_pair(context, ready_to_audit, max_buys=slots)
+        result = await audit_pair(ready_to_audit, max_buys=slots)
         if isinstance(result, dict):
             result["positions"] = (
                 active_count + len(result["charts"]),
@@ -70,9 +67,7 @@ async def run_pairs_monitor(
     return result
 
 
-async def run_sell_monitor(
-    context: ContextTypes.DEFAULT_TYPE | None,
-) -> dict[str, Any]:
+async def run_sell_monitor() -> dict[str, Any]:
     active_positions = await tokens_get_by_status(
         status="monitoring", table="positions"
     )
@@ -424,7 +419,7 @@ async def run_sell_monitor(
     }
 
 
-async def run_sell_all(context: ContextTypes.DEFAULT_TYPE | None) -> str:
+async def run_sell_all() -> str:
     rows = await tokens_get_by_status(status=None, table="positions") or []
     seen = set()
     sold, skipped, failed = [], [], []

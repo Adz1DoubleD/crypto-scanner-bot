@@ -4,7 +4,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import sentry_sdk
-from telegram.ext import ContextTypes
 
 from ..constants import PAIR_LABELS
 from ..db.tokens import tokens_get_by_status, tokens_position_add, tokens_trending_add
@@ -23,9 +22,7 @@ from ..w3.trade import execute_buy, simulate_sell
 TRENDING_RUN: dict[str, Any] = {}
 
 
-async def run_trending_monitor(
-    context: ContextTypes.DEFAULT_TYPE | None,
-) -> dict[str, Any]:
+async def run_trending_monitor() -> dict[str, Any]:
     s = OPTIONS
     conf = NETWORKS["Base"]
 

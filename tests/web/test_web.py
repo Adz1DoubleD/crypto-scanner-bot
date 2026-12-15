@@ -1,37 +1,20 @@
-import hashlib
-import hmac
 import re
-import time
 from datetime import datetime, timezone
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
+import crypto_scanner.web.auth as auth
+import crypto_scanner.web.status as status_page
 import crypto_scanner.web.views as views
-from crypto_scanner import add_web_routes, jobs
+from crypto_scanner import add_web_routes
 from crypto_scanner.settings import SETTINGS
 from crypto_scanner.web.charts import bars, chart
 
-TOKEN = "123456:test-token"
-OWNER = 9999
-STRANGER = 2222
+PASSWORD = "right horse battery"
 WHEN = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
-
-
-def login_query(user_id=OWNER, auth_date=None, token=TOKEN):
-    params = {
-        "id": str(user_id),
-        "first_name": "Sam",
-        "auth_date": str(int(auth_date or time.time())),
-    }
-    check = "\n".join(f"{k}={params[k]}" for k in sorted(params))
-    params["hash"] = hmac.new(
-        hashlib.sha256(token.encode()).digest(), check.encode(), hashlib.sha256
-    ).hexdigest()
-    return params
 
 
 def position(row_id, status, pnl, spent=None, back=None, source="new"):
@@ -83,16 +66,9 @@ MONITOR = {
 
 @pytest.fixture
 def site(monkeypatch):
-    monkeypatch.setattr(
-        jobs,
-        "application",
-        SimpleNamespace(
-            bot=SimpleNamespace(token=TOKEN, username="scan_bot"),
-            job_queue=SimpleNamespace(get_jobs_by_name=lambda name: []),
-        ),
-    )
-    monkeypatch.setattr(SETTINGS, "owner_id", str(OWNER))
+    monkeypatch.setattr(SETTINGS, "password_hash", auth.hash_password(PASSWORD))
     monkeypatch.setattr(SETTINGS, "wallet_address", "0xWallet")
+    monkeypatch.setattr(auth, "FAILS", [])
     stats = {
         "active_positions": 1,
         "monitors": {"new": dict(MONITOR), "trending": dict(MONITOR)},
@@ -126,9 +102,9 @@ async def client(site):
         yield c
 
 
-async def signed_in(client, user_id=OWNER):
-    r = await client.get(
-        "/scanner/login", params=login_query(user_id), allow_redirects=False
+async def signed_in(client, password=PASSWORD):
+    r = await client.post(
+        "/scanner/login", data={"password": password}, allow_redirects=False
     )
     assert r.status == 302
     cookie = r.cookies["crypto_scanner_session"]
@@ -136,35 +112,54 @@ async def signed_in(client, user_id=OWNER):
     return {"Cookie": f"crypto_scanner_session={cookie.value}"}
 
 
+async def form_token(client, headers):
+    page = await (await client.get("/scanner/settings", headers=headers)).text()
+    return re.search(r"name='csrf' value='([0-9a-f]+)'", page).group(1)
+
+
 async def test_pages_need_a_login(client):
     r = await client.get("/scanner/positions")
     text = await r.text()
-    assert "data-telegram-login='scan_bot'" in text
-    assert "📁 Positions" not in text
+    assert "<input type='password' name='password'" in text
+    assert "Positions</h1>" not in text
 
 
-async def test_a_bad_or_old_login_is_refused(client):
-    bad = login_query()
-    bad["hash"] = "0" * 64
-    for params in (bad, login_query(auth_date=time.time() - 90000)):
-        r = await client.get("/scanner/login", params=params, allow_redirects=False)
-        assert r.status == 200
-        assert "didn't work" in await r.text()
+async def test_a_wrong_password_is_refused_and_five_lock_it(client):
+    for _ in range(5):
+        r = await client.post("/scanner/login", data={"password": "nope"})
+        assert "That password isn't right." in await r.text()
+
+    r = await client.post("/scanner/login", data={"password": PASSWORD})
+
+    assert "Too many wrong tries. Wait 15 minutes." in await r.text()
 
 
-async def test_only_the_owner_can_log_in(client):
-    r = await client.get(
-        "/scanner/login", params=login_query(STRANGER), allow_redirects=False
-    )
-    assert r.status == 403
-    assert "only for the scanner's owner" in await r.text()
+async def test_a_forged_session_is_not_trusted(client):
+    text = await (
+        await client.get(
+            "/scanner/", headers={"Cookie": "crypto_scanner_session=owner.9999999999.0"}
+        )
+    ).text()
+    assert "Log In</button>" in text
 
 
-async def test_a_session_from_someone_else_is_not_trusted(client, monkeypatch):
+async def test_inside_a_host_the_hosts_login_decides(client, monkeypatch):
+    allowed = {"yes": False}
+    monkeypatch.setattr(SETTINGS, "signed_in", lambda request: allowed["yes"])
+    monkeypatch.setattr(SETTINGS, "login_url", "/login")
+
+    out = await client.get("/scanner/positions", allow_redirects=False)
+    allowed["yes"] = True
+    page = await (await client.get("/scanner/positions")).text()
+
+    assert out.status == 302 and out.headers["Location"] == "/login"
+    assert "Positions</h1>" in page and "Log Out" not in page
+
+
+async def test_unknown_pages_are_styled(client):
     headers = await signed_in(client)
-    monkeypatch.setattr(SETTINGS, "owner_id", str(STRANGER))
-    text = await (await client.get("/scanner/", headers=headers)).text()
-    assert "Log in" in text
+    r = await client.get("/scanner/nothing-here", headers=headers)
+    assert r.status == 404 and "<h1>Page Not Found</h1>" in await r.text()
 
 
 async def test_overview_shows_stats_and_charts(client):
@@ -172,10 +167,10 @@ async def test_overview_shows_stats_and_charts(client):
     r = await client.get("/scanner/?days=7", headers=headers)
     text = await r.text()
     assert r.status == 200
-    assert "📊 Total" in text
+    assert ">Total</th>" in text
     assert "+0.002000 ETH (+$6.00)" in text
     assert "Running P&amp;L (ETH)" in text
-    assert "Watch picks: would have made (%)" in text
+    assert "Watch Picks: Would Have Made (%)" in text
     assert text.count("<svg class='chart'") == 3
     assert "class=on>7 Days" in text
     assert "Next Sell Monitor" in text
@@ -205,8 +200,8 @@ async def test_position_detail(client, monkeypatch):
     assert "$T5 #5" in text
     assert "+7.50%" in text
     assert "basescan.org/tx/0xBuy" in text
-    assert "/scanner/positions/2'>Next ▶" in text
-    assert "◀ Prev" not in text
+    assert "/scanner/positions/2'>Next<svg" in text
+    assert ">Prev</a>" not in text
 
 
 async def test_a_missing_position_is_404(client, monkeypatch):
@@ -239,13 +234,13 @@ async def test_pairs_filters_and_reasons(client, monkeypatch):
     assert found.await_args.args[1] == "v4"
     assert "spam" in found.await_args.args[0]
     assert "&lt;b&gt;X&lt;/b&gt;" in text
-    assert "Why tokens were rejected" in text
+    assert "Why Tokens Were Rejected" in text
     assert "Spam Name: 4" in text
 
 
 async def test_health_page(client, monkeypatch):
     monkeypatch.setattr(
-        views,
+        status_page,
         "scanner_health",
         AsyncMock(
             return_value={
@@ -267,8 +262,7 @@ async def test_logout_needs_the_form_token(client):
         "/scanner/logout", data={"csrf": "x"}, headers=headers, allow_redirects=False
     )
     assert r.status == 403
-    page = await (await client.get("/scanner/", headers=headers)).text()
-    token = re.search(r"name='csrf' value='([0-9a-f]+)'", page).group(1)
+    token = await form_token(client, headers)
     r = await client.post(
         "/scanner/logout", data={"csrf": token}, headers=headers, allow_redirects=False
     )

@@ -7,7 +7,6 @@ from typing import Any
 
 import httpx
 import sentry_sdk
-from telegram.ext import ContextTypes
 from web3 import Web3
 
 from ..constants import PAIR_LABELS
@@ -34,7 +33,6 @@ getcontext().prec = 50
 
 
 async def audit_pair(
-    context: ContextTypes.DEFAULT_TYPE | None,
     entries: dict[str, Any] | list[dict[str, Any]],
     preview: bool = False,
     force_buy: bool = False,

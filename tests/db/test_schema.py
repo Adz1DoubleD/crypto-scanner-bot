@@ -56,7 +56,7 @@ async def test_a_new_database_gets_its_tables_and_safe_defaults(
 
     await db.init_scanner_db()
 
-    assert cur.tables == {"tokens", "positions", "scanner_settings"}
+    assert cur.tables == {"tokens", "positions", "scanner_settings", "scanner_alerts"}
     assert capsys.readouterr().out.splitlines() == [
         f"✅ Crypto scanner database ready: 12 tokens, 3 positions, "
         f"{len(OPTION_DEFAULTS)} settings"
@@ -159,7 +159,7 @@ async def test_the_old_pairs_table_and_settings_get_their_new_names(
     await db.init_scanner_db()
 
     sql = [" ".join(c[0].split()) for c in cur.calls]
-    assert cur.tables == {"tokens", "positions", "scanner_settings"}
+    assert cur.tables == {"tokens", "positions", "scanner_settings", "scanner_alerts"}
     assert "RENAME TABLE pairs TO tokens" in sql
     assert (
         "UPDATE tokens SET source = IF(source = 'strat', 'trending', 'new') "

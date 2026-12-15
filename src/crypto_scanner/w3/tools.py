@@ -88,7 +88,7 @@ async def eth_balance_delta(current_eth: float) -> float | None:
 
 
 async def wallet_balances() -> dict[str, Any]:
-    """The wallet's ETH on each network, for the bot's and the website's Balances.
+    """The wallet's ETH on each network, for the website's Balances.
 
     Returns "networks" as [(name, eth or None when it couldn't be read)], plus
     "total", "eth_usd" and "delta", the % change over the last day or None.

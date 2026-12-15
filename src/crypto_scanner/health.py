@@ -109,12 +109,12 @@ async def scanner_health() -> dict:
     eth_low = not failed and total_eth < minimum
     if trading_on and eth_low:
         alerts.append(
-            f"⚠️ *LOW ETH BALANCE*: `{total_eth:.4f} ETH`, "
+            f"⚠️ *Low ETH Balance*: `{total_eth:.4f} ETH`, "
             f"below the {minimum:g} ETH minimum"
         )
     elif trading_on and failed and total_eth < minimum:
         alerts.append(
-            f"⚠️ *ETH BALANCE UNKNOWN*: couldn't read {', '.join(failed)}, "
+            f"⚠️ *ETH Balance Unknown*: couldn't read {', '.join(failed)}, "
             f"the rest add up to `{total_eth:.4f} ETH` "
             f"(minimum {minimum:g})"
         )
@@ -132,7 +132,7 @@ async def scanner_health() -> dict:
                 hours = waiting / batch * minutes / 60
                 new = stats.get("monitors", {}).get("new", {}).get("found", 0)
                 alerts.append(
-                    f"📦 *NEW TOKENS BACKLOG*: `{waiting}` overdue to be checked, "
+                    f"📦 *New Tokens Backlog*: `{waiting}` overdue to be checked, "
                     f"{new} found in the last 24h. Checking {batch} every "
                     f"{minutes:g} min, "
                     + (f"about {hours:.0f}h to clear" if hours >= 1 else "under 1h")
@@ -145,23 +145,23 @@ async def scanner_health() -> dict:
                 found = found.replace(tzinfo=timezone.utc)
             age = datetime.now(timezone.utc) - max(found or STARTED_AT, STARTED_AT)
             if age >= interval and found is None:
-                alerts.append("📉 *NO NEW TOKENS*: none found")
+                alerts.append("📉 *No New Tokens*: none found")
             elif age >= interval:
                 hours, minutes = divmod(int(age.total_seconds() // 60), 60)
-                alerts.append(f"📉 *NO NEW TOKENS*: none for {hours}h {minutes}m")
+                alerts.append(f"📉 *No New Tokens*: none for {hours}h {minutes}m")
 
     if current_mode("trending") != MODE_OFF:
         every = timedelta(minutes=float(OPTIONS.get("trending_monitor_interval") or 60))
         if TRENDING_RUN.get("error"):
-            alerts.append(f"📈 *TRENDING*: pool list failed ({TRENDING_RUN['error']})")
+            alerts.append(f"📈 *Trending*: pool list failed ({TRENDING_RUN['error']})")
         elif TRENDING_RUN and not TRENDING_RUN.get("fetched"):
-            alerts.append("📈 *TRENDING*: the pool list came back empty")
+            alerts.append("📈 *Trending*: the pool list came back empty")
         elif (
             datetime.now(timezone.utc) - TRENDING_RUN.get("at", STARTED_AT) >= 2 * every
         ):
             last = TRENDING_RUN.get("at")
             alerts.append(
-                "📈 *TRENDING*: hasn't run "
+                "📈 *Trending*: hasn't run "
                 + (
                     f"since {last.astimezone(ZoneInfo(SETTINGS.timezone)):%H:%M}"
                     if last
