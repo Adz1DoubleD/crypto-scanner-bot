@@ -12,6 +12,7 @@ from web3 import Web3
 from ..helpers import GECKO_POOLS, fetch, to_float
 from ..networks import (
     ERC20_ABI,
+    NATIVE_ETH,
     NETWORKS,
     V3_POOL_ABI,
     V4_STATE_VIEW_ABI,
@@ -20,6 +21,7 @@ from ..networks import (
 from . import open_w3, pool_kind
 
 getcontext().prec = 50
+GECKO_PAUSE = 2.1
 
 
 async def check_honeypot(token_addr: str, chain_id: int = 8453) -> bool | None:
@@ -46,6 +48,10 @@ async def check_honeypot(token_addr: str, chain_id: int = 8453) -> bool | None:
 async def fetch_candidates(
     pages: int = 3,
 ) -> tuple[list[dict[str, Any]], str | None]:
+    """The busiest pools on each exchange in the network's gecko_dexes, from
+    GeckoTerminal, priced against ETH: WETH, or native ETH in a Uniswap v4 pool
+    (named by its 32-byte ID, with "v4" set). One pool per token, the deepest.
+    Returns them and the error when no list could be fetched."""
     conf = NETWORKS["Base"]
     weth = conf["weth"].lower()
     base_url = GECKO_POOLS
@@ -58,6 +64,8 @@ async def fetch_candidates(
             + "?sort=h24_volume_usd_desc&page="
         )
         for page in range(1, pages + 1):
+            if by_token or error:
+                await asyncio.sleep(GECKO_PAUSE)
             data = await fetch(f"{url}{page}")
 
             if not isinstance(data, dict) or data.get("error"):
@@ -76,7 +84,12 @@ async def fetch_candidates(
                 token_addr = base_ref.split("_", 1)[-1] if "_" in base_ref else ""
                 quote_addr = quote_ref.split("_", 1)[-1] if "_" in quote_ref else ""
                 pair_addr = attr.get("address", "")
-                if not token_addr.startswith("0x") or quote_addr.lower() != weth:
+                is_v4 = len(pair_addr) == 66
+                eth_sides = (weth, NATIVE_ETH) if is_v4 else (weth,)
+                if (
+                    not token_addr.startswith("0x")
+                    or quote_addr.lower() not in eth_sides
+                ):
                     continue
 
                 try:
@@ -97,6 +110,7 @@ async def fetch_candidates(
                     "liq_usd": liq_usd,
                     "change_h1": change_h1,
                     "created_at": attr.get("pool_created_at"),
+                    "v4": is_v4,
                 }
 
             if not pools:

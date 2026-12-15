@@ -1,4 +1,5 @@
-"""The Trending Token Monitor: buys established pools with strong momentum."""
+"""The Trending Token Monitor: buys established pools with strong momentum, on
+Uniswap v2, v3 and v4 and Aerodrome."""
 
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -8,7 +9,7 @@ import sentry_sdk
 from ..constants import PAIR_LABELS
 from ..db.tokens import tokens_get_by_status, tokens_position_add, tokens_trending_add
 from ..helpers import escape_markdown
-from ..networks import NETWORKS
+from ..networks import NETWORKS, V4_HOOKS
 from ..settings import MODE_LIVE, OPTIONS, current_mode
 from ..w3.audit import (
     check_honeypot,
@@ -18,6 +19,7 @@ from ..w3.audit import (
 )
 from ..w3.tools import dex_name, fetch_eth_usd_price, trade_result
 from ..w3.trade import execute_buy, simulate_sell
+from ..w3.v4trade import execute_v4_buy, pool_key_for, simulate_v4
 
 TRENDING_RUN: dict[str, Any] = {}
 
@@ -104,18 +106,39 @@ async def run_trending_monitor() -> dict[str, Any]:
         token_addr = c["token_addr"]
         symbol = escape_markdown(c["symbol"])
         try:
+            pool_key = (
+                await pool_key_for(conf, c["pair_addr"], c.get("created_at"))
+                if c.get("v4")
+                else None
+            )
+            hook = pool_key.split(",")[4].lower() if pool_key else None
             pool = await get_token_metrics(
-                {"pair_address": c["pair_addr"], "target_address": token_addr}, conf
+                {
+                    "pair_address": c["pair_addr"],
+                    "target_address": token_addr,
+                    "pool_key": pool_key,
+                },
+                conf,
             )
             onchain_usd = float(pool.get("liq_eth") or 0) * 2 * eth_usd
             sec_status, is_renounced, gp_data = await get_security_audit(
                 token_addr, conf["chain_id"]
             )
             is_safe = await check_honeypot(token_addr, conf["chain_id"])
-            sellable = await simulate_sell(conf, token_addr, c["pair_addr"])
+            sellable = (
+                await simulate_v4(conf, pool_key, token_addr, buy_amount)
+                if pool_key
+                else await simulate_sell(conf, token_addr, c["pair_addr"])
+            )
+            if pool_key and is_safe is None:
+                is_safe = sellable
             tax_pct = float((gp_data or {}).get("sell_tax") or 0) * 100
 
-            if not pool.get("success"):
+            if c.get("v4") and pool_key is None:
+                status, detail = "metrics-rejected", "v4 pool not found"
+            elif hook is not None and hook not in V4_HOOKS:
+                status, detail = "unknown-hook", ""
+            elif not pool.get("success"):
                 status, detail = "metrics-rejected", "pool can't be read"
             elif onchain_usd < min_liq_usd:
                 status, detail = "low-liquidity", f"${onchain_usd:,.0f} in the pool"
@@ -157,6 +180,7 @@ async def run_trending_monitor() -> dict[str, Any]:
                     {
                         "target_address": token_addr,
                         "pair_address": c["pair_addr"],
+                        "pool_key": pool_key,
                         "symbol": c["symbol"],
                         "network": "Base",
                         "eth_spent": buy_amount,
@@ -172,13 +196,15 @@ async def run_trending_monitor() -> dict[str, Any]:
                 )
                 results.append(f"👀 {watched[-1]} · would buy")
                 continue
-            tx_hash, buy_error = await execute_buy(
-                conf,
-                token_addr,
-                buy_amount,
-                c["pair_addr"],
-                monitor="trending",
-                buy_tax=(gp_data or {}).get("buy_tax"),
+            buy_tax = (gp_data or {}).get("buy_tax")
+            tx_hash, buy_error = (
+                await execute_v4_buy(
+                    conf, pool_key, token_addr, buy_amount, buy_tax=buy_tax
+                )
+                if pool_key
+                else await execute_buy(
+                    conf, token_addr, buy_amount, c["pair_addr"], buy_tax=buy_tax
+                )
             )
             if not tx_hash:
                 failed.append(f"❌ {symbol} — {escape_markdown(buy_error)}")
@@ -188,6 +214,7 @@ async def run_trending_monitor() -> dict[str, Any]:
             entry = {
                 "target_address": token_addr,
                 "pair_address": c["pair_addr"],
+                "pool_key": pool_key,
                 "symbol": c["symbol"],
                 "network": "Base",
                 "buy_tx": tx_hash,

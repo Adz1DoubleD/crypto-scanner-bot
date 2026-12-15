@@ -8,6 +8,7 @@ router's v4 swap, with ETH wrapped first or WETH unwrapped last when the pool
 is paired with WETH."""
 
 import time
+from datetime import datetime
 from typing import Any, cast
 
 import sentry_sdk
@@ -24,6 +25,7 @@ from ..networks import (
     V4_ACTIONS,
     V4_CALLER,
     V4_COMMANDS,
+    V4_INITIALIZE_TOPIC,
     V4_QUOTER_ABI,
     V4_ROUTER_ABI,
     V4_ROUTER_ITSELF,
@@ -45,6 +47,10 @@ CONTRACT_BALANCE = 1 << 255
 MAX_UINT160 = 2**160 - 1
 MAX_UINT48 = 2**48 - 1
 MOST_LOST_ON_A_ROUND_TRIP = 0.2
+PACE_SAMPLE = 100_000
+LOG_SEARCH = 1000
+LOG_STEP = 500
+POOL_KEYS: dict[str, str | None] = {}
 
 Route = tuple[bytes, list[bytes], int]
 
@@ -145,6 +151,52 @@ def round_trip_route(pool_key: str, token: str, amount_in: int, min_back: int) -
         ),
         amount_in,
     )
+
+
+async def pool_key_for(
+    conf: dict[str, Any], pool_id: str, created_at: str | None
+) -> str | None:
+    """A v4 pool's key, read from the PoolManager's Initialize event in the
+    blocks around when the pool was created. Kept after the first look; None
+    when it isn't there."""
+    if pool_id in POOL_KEYS:
+        return POOL_KEYS[pool_id]
+    if not created_at:
+        return None
+    w3 = await open_w3(conf)
+    latest = await w3.eth.block_number
+    born = datetime.fromisoformat(created_at).timestamp()
+    tip = (await w3.eth.get_block(latest))["timestamp"]
+    back = (await w3.eth.get_block(latest - PACE_SAMPLE))["timestamp"]
+    per_block = (tip - back) / PACE_SAMPLE
+    around = latest - int((tip - born) / per_block)
+    for _ in range(3):
+        when = (await w3.eth.get_block(around))["timestamp"]
+        around = min(latest, around - int((when - born) / per_block))
+    found = None
+    for start in range(around - LOG_SEARCH, around + LOG_SEARCH, LOG_STEP):
+        logs = await w3.eth.get_logs(
+            {
+                "fromBlock": max(start, 0),
+                "toBlock": min(start + LOG_STEP - 1, latest),
+                "address": Web3.to_checksum_address(conf["v4_pool_manager"]),
+                "topics": [V4_INITIALIZE_TOPIC, pool_id],
+            }
+        )
+        if logs:
+            topics, data = logs[0]["topics"], bytes(logs[0]["data"])
+            found = ",".join(
+                [
+                    "0x" + bytes(topics[2])[-20:].hex(),
+                    "0x" + bytes(topics[3])[-20:].hex(),
+                    str(int.from_bytes(data[0:32])),
+                    str(int.from_bytes(data[32:64], signed=True)),
+                    "0x" + data[76:96].hex(),
+                ]
+            )
+            break
+    POOL_KEYS[pool_id] = found
+    return found
 
 
 async def quote(

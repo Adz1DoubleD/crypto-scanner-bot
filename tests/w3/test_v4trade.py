@@ -111,3 +111,71 @@ async def test_the_round_trip_check(monkeypatch, outcome, expected):
     monkeypatch.setattr(v4trade, "open_w3", AsyncMock(return_value=w3))
 
     assert await v4trade.simulate_v4(CONF, NATIVE_POOL, TOKEN, 0.0001) is expected
+
+
+@pytest.mark.asyncio
+async def test_a_pool_key_is_read_from_its_creation_event(monkeypatch):
+    from hexbytes import HexBytes
+
+    v4trade.POOL_KEYS.clear()
+    hook = "b429d62f8f3bffb98cdb9569533ea23bf0ba28cc"
+    log = {
+        "topics": [
+            HexBytes("0x" + "dd" * 32),
+            HexBytes("0x" + "cd" * 32),
+            HexBytes("0x" + "00" * 32),
+            HexBytes("0x" + "00" * 12 + "ab" * 20),
+        ],
+        "data": HexBytes(
+            (8388608).to_bytes(32, "big")
+            + (200).to_bytes(32, "big", signed=True)
+            + bytes(12)
+            + bytes.fromhex(hook)
+            + bytes(64)
+        ),
+    }
+    w3 = MagicMock()
+    w3.eth.block_number = asyncio_value(1_000_000)
+    w3.eth.get_block = AsyncMock(
+        side_effect=lambda n: {"timestamp": 1_700_000_000 - (1_000_000 - n) * 0.2}
+    )
+    w3.eth.get_logs = AsyncMock(side_effect=[[], [log]])
+    monkeypatch.setattr(v4trade, "open_w3", AsyncMock(return_value=w3))
+    conf = {"v4_pool_manager": "0x498581fF718922c3f8e6A244956aF099B2652b2b"}
+    born = "2023-11-14T22:12:20+00:00"
+
+    key = await v4trade.pool_key_for(conf, "0x" + "cd" * 32, born)
+
+    assert key == f"{NATIVE_ETH},0x{'ab' * 20},8388608,200,0x{hook}"
+    asked = w3.eth.get_logs.await_args.args[0]
+    assert asked["topics"][1] == "0x" + "cd" * 32
+    assert asked["toBlock"] - asked["fromBlock"] == v4trade.LOG_STEP - 1
+    w3.eth.get_logs.reset_mock()
+    assert await v4trade.pool_key_for(conf, "0x" + "cd" * 32, born) == key
+    w3.eth.get_logs.assert_not_awaited()
+
+
+def asyncio_value(value):
+    import asyncio
+
+    done = asyncio.Future()
+    done.set_result(value)
+    return done
+
+
+@pytest.mark.asyncio
+async def test_a_v4_position_is_sold_through_the_v4_router(monkeypatch):
+    import crypto_scanner.w3.trade as trade
+    from crypto_scanner.settings import OPTIONS, SETTINGS
+
+    OPTIONS["trending_mode"] = 2
+    monkeypatch.setattr(SETTINGS, "private_key", "0x" + "11" * 32)
+    sold = AsyncMock(return_value=("0xsold", None))
+    monkeypatch.setattr(v4trade, "execute_v4_sell", sold)
+    pos = {"target_address": TOKEN, "pool_key": NATIVE_POOL}
+
+    assert await trade.execute_sell({"chain_id": 8453}, pos, half=True) == (
+        "0xsold",
+        None,
+    )
+    sold.assert_awaited_once_with({"chain_id": 8453}, pos, half=True)

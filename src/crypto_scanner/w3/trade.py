@@ -19,7 +19,6 @@ from ..networks import (
     V3_QUOTER_ABI,
     V3_ROUTER_ABI,
     V3_ROUTER_SELF,
-    V4_QUOTER_ABI,
 )
 from ..settings import MODE_LIVE, MODE_OFF, MONITORS, OPTIONS, SETTINGS, current_mode
 from . import open_w3, pool_kind
@@ -174,6 +173,10 @@ async def execute_sell(
         return None, OFF
     if not quote and not SETTINGS.private_key:
         return None, NO_KEY
+    if pos.get("pool_key") and not quote:
+        from .v4trade import execute_v4_sell
+
+        return await execute_v4_sell(conf, pos, half=half)
     private_key = SETTINGS.private_key
 
     total_slippage = float(pos.get("sell_tax") or 0) * 100 + float(
@@ -204,25 +207,12 @@ async def execute_sell(
         deadline = int(time.time()) + 120
 
         if pos.get("pool_key"):
-            if not quote:
-                return None, "Selling on Uniswap v4 isn't supported yet"
-            c0, c1, fee, spacing, hook = pos["pool_key"].split(",")
-            v4_quoter = w3.eth.contract(
-                address=Web3.to_checksum_address(conf["v4_quoter"]), abi=V4_QUOTER_ABI
+            from .v4trade import quote as v4_quote
+
+            return (
+                await v4_quote(w3, conf, pos["pool_key"], token_addr, balance, False),
+                None,
             )
-            key = (
-                Web3.to_checksum_address(c0),
-                Web3.to_checksum_address(c1),
-                int(fee),
-                int(spacing),
-                Web3.to_checksum_address(hook),
-            )
-            eth_out = (
-                await v4_quoter.functions.quoteExactInputSingle(
-                    (key, token_addr.lower() == c0.lower(), balance, b"")
-                ).call()
-            )[0]
-            return eth_out, None
 
         pair_addr = pos.get("pair_address")
         stable, fee = await pool_kind(w3, conf, pair_addr)

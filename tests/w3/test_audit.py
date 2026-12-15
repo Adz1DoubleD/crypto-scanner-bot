@@ -10,6 +10,11 @@ from crypto_scanner.networks import (
 )
 
 
+@pytest.fixture(autouse=True)
+def no_pause_between_requests(monkeypatch):
+    monkeypatch.setattr(w3_audit, "GECKO_PAUSE", 0)
+
+
 def gecko_pool(addr, base, quote, name):
     return {
         "attributes": {
@@ -293,3 +298,45 @@ async def test_owner_controls_are_kept_apart_from_real_traps(
 
     assert sec_status == status
     assert gp["is_honeypot"] is trap
+
+
+def v4_gecko_pool(address, token, quote, liq=500_000):
+    return {
+        "attributes": {
+            "address": address,
+            "name": f"{token[-4:]} / ETH",
+            "reserve_in_usd": str(liq),
+            "price_change_percentage": {"h1": "5"},
+            "pool_created_at": "2026-12-01T00:00:00Z",
+        },
+        "relationships": {
+            "base_token": {"data": {"id": f"base_{token}"}},
+            "quote_token": {"data": {"id": f"base_{quote}"}},
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_candidates_include_v4_pools_paired_with_native_eth(monkeypatch):
+    v4_id = "0x" + "cd" * 32
+    native = "0x" + "00" * 20
+    usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+    pages = {
+        "uniswap-v4-base": [
+            v4_gecko_pool(v4_id, "0x" + "aa" * 20, native),
+            v4_gecko_pool("0x" + "ef" * 32, "0x" + "bb" * 20, usdc),
+        ],
+        "uniswap-v2-base": [v4_gecko_pool("0x" + "12" * 20, "0x" + "cc" * 20, native)],
+    }
+
+    async def fetch(url):
+        dex = url.split("/dexes/")[1].split("/")[0]
+        return {"data": pages.get(dex, []) if url.endswith("page=1") else []}
+
+    monkeypatch.setattr(w3_audit, "fetch", fetch)
+    monkeypatch.setattr(w3_audit, "GECKO_PAUSE", 0)
+
+    found, error = await w3_audit.fetch_candidates(pages=1)
+
+    assert error is None
+    assert [(c["pair_addr"], c["v4"]) for c in found] == [(v4_id, True)]

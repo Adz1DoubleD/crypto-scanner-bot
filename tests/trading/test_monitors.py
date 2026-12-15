@@ -89,7 +89,7 @@ async def test_strategy_filters_by_liquidity_and_momentum(strat):
     assert "Fetched: `3` pools" in summary
     assert "Found: `1`" in summary
     strat.buy.assert_awaited_once_with(
-        strat.conf, "0xedge", 0.0001, "0xpair-edge", monitor="trending", buy_tax=None
+        strat.conf, "0xedge", 0.0001, "0xpair-edge", buy_tax=None
     )
 
 
@@ -107,9 +107,7 @@ async def test_strategy_uses_configured_thresholds_and_buy_amount(strat):
 
     await trending.run_trending_monitor()
 
-    strat.buy.assert_awaited_once_with(
-        strat.conf, "0xb", 0.5, "0xpair-b", monitor="trending", buy_tax=None
-    )
+    strat.buy.assert_awaited_once_with(strat.conf, "0xb", 0.5, "0xpair-b", buy_tax=None)
 
 
 @pytest.mark.asyncio
@@ -202,7 +200,7 @@ async def test_strategy_keeps_going_past_rejections_to_fill_slots(strat):
     summary = (await trending.run_trending_monitor())["text"]
 
     strat.buy.assert_awaited_once_with(
-        strat.conf, "0xb", 0.0001, "0xpair-b", monitor="trending", buy_tax=None
+        strat.conf, "0xb", 0.0001, "0xpair-b", buy_tax=None
     )
     assert "🛡️ Passed: `1`" in summary
     assert "🛒 Bought: `1` (1/1 positions)" in summary
@@ -246,6 +244,7 @@ async def test_strategy_records_successful_buy(strat):
     entry = {
         "target_address": "0xa",
         "pair_address": "0xpair-a",
+        "pool_key": None,
         "symbol": "A",
         "network": "Base",
         "buy_tx": "0xbuytx",
@@ -1335,3 +1334,67 @@ async def test_strategy_buys_established_tokens_with_owner_controls(strat):
 
     assert "🛒 Bought: `1` (1/5 positions)" in summary
     strat.strat_add.assert_awaited_once_with("0xa", "0xpair-a", "A", "monitoring")
+
+
+V4_POOL = "0x" + "cd" * 32
+CLANKER = "0xb429d62f8f3bffb98cdb9569533ea23bf0ba28cc"
+
+
+def v4_key(hook):
+    return f"0x{'0' * 40},0xv,0,60,{hook}"
+
+
+@pytest.fixture
+def v4(monkeypatch, strat):
+    m = SimpleNamespace(
+        key=AsyncMock(return_value=v4_key(CLANKER)),
+        round_trip=AsyncMock(return_value=True),
+        buy=AsyncMock(return_value=("0xv4buy", None)),
+    )
+    monkeypatch.setattr(trending, "pool_key_for", m.key)
+    monkeypatch.setattr(trending, "simulate_v4", m.round_trip)
+    monkeypatch.setattr(trending, "execute_v4_buy", m.buy)
+    strat.candidates.return_value = (
+        [{**cand("V"), "pair_addr": V4_POOL, "v4": True}],
+        None,
+    )
+    return m
+
+
+@pytest.mark.asyncio
+async def test_a_v4_pool_is_checked_by_round_trip_and_bought_through_v4(strat, v4):
+    await trending.run_trending_monitor()
+
+    v4.key.assert_awaited_once_with(strat.conf, V4_POOL, "2024-01-01T00:00:00Z")
+    v4.round_trip.assert_awaited_once_with(strat.conf, v4_key(CLANKER), "0xv", 0.0001)
+    strat.simulate.assert_not_awaited()
+    v4.buy.assert_awaited_once_with(
+        strat.conf, v4_key(CLANKER), "0xv", 0.0001, buy_tax=None
+    )
+    strat.buy.assert_not_awaited()
+    assert strat.position_add.await_args.args[0]["pool_key"] == v4_key(CLANKER)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "key,status",
+    [(None, "metrics-rejected"), (v4_key("0x" + "77" * 20), "unknown-hook")],
+    ids=["pool-not-found", "unknown-hook"],
+)
+async def test_a_v4_pool_it_cant_trust_is_rejected(strat, v4, key, status):
+    v4.key.return_value = key
+
+    await trending.run_trending_monitor()
+
+    v4.buy.assert_not_awaited()
+    strat.strat_add.assert_awaited_once_with("0xv", V4_POOL, "V", status)
+
+
+@pytest.mark.asyncio
+async def test_a_failed_v4_round_trip_is_a_honeypot(strat, v4):
+    v4.round_trip.return_value = False
+
+    await trending.run_trending_monitor()
+
+    v4.buy.assert_not_awaited()
+    strat.strat_add.assert_awaited_once_with("0xv", V4_POOL, "V", "honey-pot")

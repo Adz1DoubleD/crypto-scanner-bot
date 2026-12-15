@@ -50,7 +50,12 @@ def _build_networks() -> dict[str, dict[str, Any]]:
             "chain_id": 8453,
             "scan": "https://basescan.org/tx/",
             "dex": "https://dexscreener.com/base/",
-            "gecko_dexes": ("uniswap-v2-base", "uniswap-v3-base", "aerodrome-base"),
+            "gecko_dexes": (
+                "uniswap-v2-base",
+                "uniswap-v3-base",
+                "uniswap-v4-base",
+                "aerodrome-base",
+            ),
             "router": "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24",
             "v2_factory": "0x8909Dc15e40173Ff4699343b6eB8132c65e18eC6",
             "v3_factory": "0x33128a8fC17869897dcE68Ed026d694621f6FDfD",
