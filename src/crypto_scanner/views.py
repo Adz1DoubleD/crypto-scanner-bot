@@ -82,35 +82,36 @@ async def positions(request: web.Request) -> web.Response:
         body = f"<div class='card muted'>No {show} {'picks' if watch else 'positions'}.</div>"
     else:
         body = (
-            "<div class='card wide'><table><tr><th>#</th><th>Token</th>"
+            "<div class='card wide'><table><tr><th>Token</th>"
             + ("<th>Found by</th>" if group != "beta" else "")
-            + "<th>Opened</th><th>Updated</th><th class='num'>P&L</th>"
-            "<th class='num'>Peak</th>"
+            + f"<th>{'Opened' if show == 'open' else 'Closed'}</th>"
+            "<th class='num'>P&L</th>"
             + ("" if watch else "<th class='num'>ETH in / out</th>")
             + "</tr>"
         )
         for p in found:
             pnl = float(p["pnl_percent"] or 0)
             spent, back = p["eth_spent"], p["eth_received"]
+            when = format_timestamp(
+                p["tracked_at"] if show == "open" else p["last_updated"]
+            )
             body += (
-                f"<tr><td>{p['id']}</td><td><a href='{home}positions/{p['id']}'>"
+                f"<tr><td><a href='{home}positions/{p['id']}'>"
                 f"${html.escape(p['symbol'] or '?')}</a></td>"
                 + (
                     f"<td>{SOURCES.get(p['source'], '')}</td>"
                     if group != "beta"
                     else ""
                 )
-                + f"<td>{format_timestamp(p['tracked_at'])[0]}</td>"
-                f"<td>{format_timestamp(p['last_updated'])[1]}</td>"
+                + f"<td title='{when[0]}'>{when[1]}</td>"
                 f"<td class='num {'up' if pnl >= 0 else 'down'}'>{pnl:+.1f}%</td>"
-                f"<td class='num'>{float(p['peak_pnl_percent'] or 0):+.1f}%</td>"
                 + (
                     ""
                     if watch
                     else "<td class='num'>"
-                    + (f"{float(spent):.5f}" if spent is not None else "–")
+                    + (f"{float(spent):.4f}" if spent is not None else "–")
                     + " / "
-                    + (f"{float(back):.5f}" if back is not None else "–")
+                    + (f"{float(back):.4f}" if back is not None else "–")
                     + "</td>"
                 )
                 + "</tr>"
@@ -299,14 +300,15 @@ async def tokens(request: web.Request) -> web.Response:
         table = "<div class='card muted'>No tokens here.</div>"
     else:
         table = (
-            "<div class='card wide'><table><tr><th>#</th><th>Token</th>"
+            "<div class='card wide'><table><tr><th>Token</th>"
             "<th>Found by</th><th>Status</th><th>Found</th></tr>"
             + "".join(
-                f"<tr><td>{p['id']}</td><td><a href='{home}tokens/{p['id']}'>"
+                f"<tr><td><a href='{home}tokens/{p['id']}'>"
                 f"${html.escape(p['symbol'] or '?')}</a></td>"
                 f"<td>{SOURCES.get(p['source'], '')}</td>"
                 f"<td>{html.escape(STATUS_LABELS.get(p['status'], p['status']))}</td>"
-                f"<td>{format_timestamp(p['found_at'])[1]}</td></tr>"
+                f"<td title='{format_timestamp(p['found_at'])[0]}'>"
+                f"{format_timestamp(p['found_at'])[1]}</td></tr>"
                 for p in found
             )
             + "</table></div>"

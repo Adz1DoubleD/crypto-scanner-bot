@@ -274,6 +274,8 @@ async def test_positions_has_live_watch_and_v4_beta(client):
     views.positions_list.assert_awaited_with(("paper-closed",))
     assert "buying on v4 isn" in text and "ETH in / out" not in text
     assert "href='/scanner/positions/3'" in text
+    assert "<th>Closed</th>" in text and ">Peak</th>" not in text
+    assert "<th>Found by</th>" not in text and "<td title='" in text
 
     text = await (
         await client.get("/scanner/positions?group=watch&show=closed", headers=headers)
