@@ -166,7 +166,7 @@ async def test_a_spam_name_is_rejected_without_a_quote(checks, extra):
 
 
 @pytest.mark.asyncio
-async def test_a_good_pool_becomes_a_pretend_position(checks):
+async def test_a_good_pool_is_followed_as_if_bought(checks):
     await v4.audit_v4([pool()])
 
     entry, metrics, sec_status, is_renounced, gp_data = checks.positions.call_args.args
@@ -179,7 +179,7 @@ async def test_a_good_pool_becomes_a_pretend_position(checks):
 
 
 @pytest.mark.asyncio
-async def test_no_pretend_position_without_a_price(checks):
+async def test_not_followed_without_a_price(checks):
     checks.metrics.return_value = {"success": False}
 
     result = await v4.audit_v4([pool()])

@@ -40,10 +40,10 @@ async def crypto_today() -> list[str | tuple[str, str]]:
     stats, *_ = await tokens_get_stats(days=1)
     each = stats["monitors"]
     live = [each[m] for m in MONITORS]
-    pretend = [each[m] for m in SCANS]
+    unbought = [each[m] for m in SCANS]
     bought, sold = sum(m["bought"] for m in live), sum(m["closed"] for m in live)
     eth_pnl = sum(m["eth_pnl"] for m in live)
-    closed = sum(m["would_closed"] for m in pretend)
+    closed = sum(m["would_closed"] for m in unbought)
     lines.append(
         "Monitors: "
         + ", ".join(
@@ -59,9 +59,9 @@ async def crypto_today() -> list[str | tuple[str, str]]:
             + (f", P&L {eth_pnl:+.6f} ETH" if sold else "")
         )
     if closed:
-        made = sum(m["would_avg"] * m["would_closed"] for m in pretend) / closed
+        made = sum(m["would_avg"] * m["would_closed"] for m in unbought) / closed
         lines.append(
-            f"Pretend, last 24 hours: {closed} closed, would have made {made:+.1f}% "
+            f"Watch & Beta, last 24 hours: {closed} closed, would have made {made:+.1f}% "
             "each"
         )
     return lines
@@ -124,7 +124,7 @@ async def overview(request: web.Request) -> web.Response:
             ),
             True,
         ),
-        ("Pretend", None, False),
+        ("Watch & Beta", None, False),
         ("Picks", lambda m: m["watched"], False),
         (
             "Would have made",
@@ -141,7 +141,8 @@ async def overview(request: web.Request) -> web.Response:
         + "".join(f"<th class='num'>{html.escape(t)}</th>" for t, _, _ in columns)
         + "</tr>"
         + "".join(
-            f"<tr class='group'><th colspan='{len(columns) + 1}'>{label}</th></tr>"
+            f"<tr class='group'><th colspan='{len(columns) + 1}'>"
+            f"{html.escape(label)}</th></tr>"
             if show is None
             else f"<tr><td>{label}</td>"
             + "".join(
@@ -153,7 +154,7 @@ async def overview(request: web.Request) -> web.Response:
             for label, show, live in rows
         )
         + "</table></div>"
-        + "<p class='muted'>Live is real money. Pretend is what Watch mode and v4 "
+        + "<p class='muted'>Live is real money. Watch & Beta is what Watch mode and v4 "
         "Beta would have done.</p>"
     )
 
@@ -175,7 +176,7 @@ async def overview(request: web.Request) -> web.Response:
                 running,
             )
         )
-    pretend = [
+    unbought = [
         (title, [p for p in paper if (p["source"] == "v4") == beta], group)
         for title, beta, group in (
             ("Watch: Would Have Made (%)", False, "watch"),
@@ -215,7 +216,7 @@ async def overview(request: web.Request) -> web.Response:
                 "columns",
                 f"positions?group={kind}&show=closed",
             )
-            for title, picks, kind in pretend
+            for title, picks, kind in unbought
         ),
     ):
         if not items:

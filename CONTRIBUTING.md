@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. To get a copy running, follow [Run it on its own](README.md#run-it-on-its-own) in the README. Keep both monitors on 👀 Watch while you test: nothing is bought, and Watch picks are followed as pretend positions so you can see what would have happened.
+Thanks for helping. To get a copy running, follow [Run it on its own](README.md#run-it-on-its-own) in the README. Keep both monitors on 👀 Watch while you test: nothing is bought, and Watch picks are followed as if bought, so you can see what would have happened.
 
 ## Making a change
 

@@ -246,7 +246,7 @@ async def test_overview_shows_stats_and_charts(client):
     assert "+1.50% in the last 24 hours" in text
     assert ">v4 Beta</th>" in text and ">Total</th>" not in text
     assert "<tr class='group'><th colspan='4'>Live</th></tr>" in text
-    assert "<tr class='group'><th colspan='4'>Pretend</th></tr>" in text
+    assert "<tr class='group'><th colspan='4'>Watch &amp; Beta</th></tr>" in text
     assert "<td>Picks</td>" in text and "<td class='num'>9</td>" in text
     assert "+0.001000 ETH (+$3.00)" in text
     assert "Live: Running P&amp;L (ETH)" in text
@@ -278,7 +278,7 @@ async def test_positions_has_live_watch_and_v4_beta(client):
     text = await (
         await client.get("/scanner/positions?group=watch&show=closed", headers=headers)
     ).text()
-    assert "Pretend positions" in text
+    assert "Not real money" in text and "Pretend" not in text
     assert "href='/scanner/positions/3'" not in text
     assert (await client.get("/scanner/watch", headers=headers)).status == 404
 

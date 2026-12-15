@@ -68,7 +68,7 @@ async def run_v4_monitor() -> dict[str, Any]:
 
 async def run_sell_monitor() -> dict[str, Any]:
     """Follow every open position and sell on your rules. Real positions only
-    while the New or Trending Token Monitor is on; pretend ones (Watch and v4
+    while the New or Trending Token Monitor is on; Watch and v4 Beta picks (not
     Beta) whenever the sell monitor runs."""
     active_positions = (
         await tokens_get_by_status(status="monitoring", table="positions")

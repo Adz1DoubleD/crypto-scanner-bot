@@ -1,4 +1,4 @@
-"""Checking new Uniswap v4 pools. Watch-only: picks become pretend positions."""
+"""Checking new Uniswap v4 pools. Beta: picks are followed as if bought."""
 
 import unicodedata
 from decimal import Decimal
@@ -18,7 +18,7 @@ from .audit import get_security_audit, get_token_metrics
 
 
 async def audit_v4(entries: list[dict[str, Any]]) -> dict[str, Any]:
-    """Check v4 pools; the ones that pass are watched and tracked as pretend buys.
+    """Check v4 pools; the ones that pass are followed as if bought.
 
     Returns "text" (one line per pool) and "watched".
     """

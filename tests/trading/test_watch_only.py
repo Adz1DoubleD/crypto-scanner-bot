@@ -303,9 +303,7 @@ async def test_a_token_with_one_big_holder_is_rejected(passing_audit, monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_a_watched_pair_is_followed_as_a_pretend_position(
-    passing_audit, watch_only
-):
+async def test_a_watched_pair_is_followed_as_if_bought(passing_audit, watch_only):
     await audit.audit_pair([dict(PAIR)])
 
     entry = audit.tokens_position_add.await_args.args[0]

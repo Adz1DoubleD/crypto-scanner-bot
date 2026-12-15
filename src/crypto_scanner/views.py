@@ -25,7 +25,7 @@ POSITION_GROUPS = {
     "live": ("Live", "Real positions, bought with your wallet."),
     "watch": (
         "Watch",
-        "Pretend positions: what the New and Trending Token Monitors would have "
+        "Not real money: what the New and Trending Token Monitors would have "
         "bought on Watch, followed as if they had.",
     ),
     "beta": (
