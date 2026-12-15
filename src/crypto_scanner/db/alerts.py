@@ -35,6 +35,10 @@ async def alerts_get(limit: int = 50) -> list[dict[str, Any]]:
     return rows
 
 
-async def alerts_clear() -> None:
+async def alerts_clear(alert_id: int | None = None) -> None:
+    """Remove one alert, or every one."""
     async with db_session() as cur:
-        await cur.execute("DELETE FROM scanner_alerts")
+        if alert_id is None:
+            await cur.execute("DELETE FROM scanner_alerts")
+        else:
+            await cur.execute("DELETE FROM scanner_alerts WHERE id = %s", (alert_id,))

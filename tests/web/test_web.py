@@ -330,6 +330,7 @@ async def test_health_page(client, monkeypatch):
         AsyncMock(
             return_value=[
                 {
+                    "id": 7,
                     "sent_at": datetime(2026, 1, 2, 9, 30, tzinfo=timezone.utc),
                     "text": "⚠️ *Health Problem*\n\n• 🗄️ *Database*: read-only",
                     "links": [["Open Database Dashboard", "https://db.example/x"]],
@@ -341,9 +342,12 @@ async def test_health_page(client, monkeypatch):
     text = await (await client.get("/scanner/health", headers=headers)).text()
     assert "<b>Base RPC</b>" in text
     assert text.count("class='card text'") == 2
-    assert "<h2 id='alerts'>" in text and "<b>Health Problem</b>" in text
-    assert "href='https://db.example/x'" in text
-    assert "data-confirm='Clear the recent alerts?'" in text
+    assert "<div class='heading' id='alerts'>" in text
+    assert "<b>Health Problem</b>" in text and "href='https://db.example/x'" in text
+    assert "action='/scanner/alerts/clear'" in text and ">Clear All</button>" in text
+    assert "action='/scanner/alerts/7/remove'" in text
+    assert "aria-label='Clear this one'>✕</button>" in text
+    assert "data-confirm" not in text.split("id='alerts'")[1].split("<script")[0]
 
 
 async def test_clearing_alerts_empties_the_list(client, monkeypatch):
@@ -358,13 +362,16 @@ async def test_clearing_alerts_empties_the_list(client, monkeypatch):
     headers = await signed_in(client)
     token = await form_token(client, headers)
 
+    one = await client.post(
+        "/scanner/alerts/7/remove", data={"csrf": token}, headers=headers
+    )
     r = await client.post(
         "/scanner/alerts/clear", data={"csrf": token}, headers=headers
     )
 
-    cleared.assert_awaited_once()
-    text = await r.text()
-    assert "Alerts cleared." in text and "No alerts." in text
+    assert [c.args for c in cleared.await_args_list] == [(7,), (None,)]
+    assert one.url.path == "/scanner/health"
+    assert "No alerts." in await r.text()
     assert (await client.get("/scanner/alerts", headers=headers)).status == 404
 
 

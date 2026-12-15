@@ -176,6 +176,11 @@ h2 {
   color: var(--muted); margin: 20px 0 8px; display: flex; align-items: center;
 }
 h3 { font-size: 0.95rem; margin: 0 0 8px; }
+.heading { display: flex; align-items: center; justify-content: space-between; margin: 20px 0 8px; }
+.heading h2 { margin: 0; }
+.alerted { position: relative; }
+.alerted .close { position: absolute; top: 8px; right: 8px; }
+.alerted > p:first-of-type { padding-right: 40px; }
 a { color: var(--accent); }
 .card {
   background: var(--card); border: 1px solid var(--line); border-radius: 12px;
