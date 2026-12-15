@@ -87,7 +87,6 @@ EMOJI_ICONS = {
 NAV = (
     ("", "overview", "Overview"),
     ("positions", "positions", "Positions"),
-    ("watch", "watch", "Watch Picks"),
     ("tokens", "tokens", "Tokens"),
 )
 FAVICON = (
@@ -194,6 +193,10 @@ a { color: var(--accent); }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .grid .card { margin: 0; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+tr.group th {
+  text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--muted); padding-top: 14px;
+}
 .tabs a {
   padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
   color: var(--text); text-decoration: none; font-size: 0.9rem; background: var(--card);

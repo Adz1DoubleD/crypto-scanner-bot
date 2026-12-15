@@ -9,6 +9,7 @@ from aiohttp.test_utils import TestClient, TestServer
 import crypto_scanner.auth as auth
 import crypto_scanner.controls as controls
 import crypto_scanner.devices as devices
+import crypto_scanner.overview as overview
 import crypto_scanner.passkeys as passkeys
 import crypto_scanner.phone as phone
 import crypto_scanner.status as status_page
@@ -81,26 +82,27 @@ def site(monkeypatch):
         monkeypatch.setattr(module, "access_save", access_save)
     stats = {
         "active_positions": 1,
-        "monitors": {"new": dict(MONITOR), "trending": dict(MONITOR)},
-        "combined": {**MONITOR, "eth_pnl": 0.002, "eth_counted": 4},
+        "monitors": {
+            "new": dict(MONITOR),
+            "trending": dict(MONITOR),
+            "v4": {**MONITOR, "watched": 9, "would_avg": -23.5},
+        },
     }
     monkeypatch.setattr(
-        views,
+        overview,
         "tokens_get_stats",
         AsyncMock(return_value=(stats, {"found_at": WHEN}, None, {"found_at": WHEN})),
     )
-    monkeypatch.setattr(
-        views,
-        "positions_list",
-        AsyncMock(
-            return_value=[
-                position(1, "completed", 40.0, 0.001, 0.0014),
-                position(2, "completed", -30.0, 0.001, 0.0007),
-                position(3, "paper-closed", 12.0, source="v4"),
-            ]
-        ),
+    listed = AsyncMock(
+        return_value=[
+            position(1, "completed", 40.0, 0.001, 0.0014),
+            position(2, "completed", -30.0, 0.001, 0.0007),
+            position(3, "paper-closed", 12.0, source="v4"),
+        ]
     )
-    monkeypatch.setattr(views, "fetch_eth_usd_price", AsyncMock(return_value=3000.0))
+    monkeypatch.setattr(views, "positions_list", listed)
+    monkeypatch.setattr(overview, "positions_list", listed)
+    monkeypatch.setattr(overview, "fetch_eth_usd_price", AsyncMock(return_value=3000.0))
     monkeypatch.setattr(views, "get_neighbours", AsyncMock(return_value=(None, 2)))
     monkeypatch.setattr(
         controls,
@@ -239,10 +241,15 @@ async def test_overview_shows_stats_and_charts(client):
     assert "<td>Open positions</td>" in text and "Monitoring" not in text
     assert "0.2500 ETH" in text and "$750.00" in text and "Connection error" in text
     assert "+1.50% in the last 24 hours" in text
-    assert ">Total</th>" in text
-    assert "+0.002000 ETH (+$6.00)" in text
-    assert "Running P&amp;L (ETH)" in text
-    assert "Watch Picks: Would Have Made (%)" in text
+    assert ">v4 Beta</th>" in text and ">Total</th>" not in text
+    assert "<tr class='group'><th colspan='4'>Live</th></tr>" in text
+    assert "<tr class='group'><th colspan='4'>Pretend</th></tr>" in text
+    assert "<td>Picks</td>" in text and "<td class='num'>9</td>" in text
+    assert "+0.001000 ETH (+$3.00)" in text
+    assert "Live: Running P&amp;L (ETH)" in text
+    assert "v4 Beta: Would Have Made (%)" in text
+    assert "href='/scanner/positions?group=beta&show=closed'" in text
+    assert "Watch: Would Have Made" not in text
     assert text.count("<svg class='chart'") == 3
     assert "href='/scanner/?days=7#stats' class=on>7 Days" in text
     assert "<h2 id='stats'>" in text
@@ -250,17 +257,27 @@ async def test_overview_shows_stats_and_charts(client):
     assert "⏸" not in text and "(--)" not in text
 
 
-async def test_positions_and_watch_picks(client):
+async def test_positions_has_live_watch_and_v4_beta(client):
     headers = await signed_in(client)
     text = await (await client.get("/scanner/positions", headers=headers)).text()
     views.positions_list.assert_awaited_with(("monitoring",))
-    assert "ETH in / out" in text
+    assert "ETH in / out" in text and "Real positions" in text
+    assert "group=live&show=open' class=on>Live" in text
+    assert ">Watch</a>" in text and ">v4 Beta</a>" in text
+
     text = await (
-        await client.get("/scanner/watch?show=closed", headers=headers)
+        await client.get("/scanner/positions?group=beta&show=closed", headers=headers)
     ).text()
     views.positions_list.assert_awaited_with(("paper-closed",))
+    assert "buying on v4 isn" in text and "ETH in / out" not in text
+    assert "href='/scanner/positions/3'" in text
+
+    text = await (
+        await client.get("/scanner/positions?group=watch&show=closed", headers=headers)
+    ).text()
     assert "Pretend positions" in text
-    assert "ETH in / out" not in text
+    assert "href='/scanner/positions/3'" not in text
+    assert (await client.get("/scanner/watch", headers=headers)).status == 404
 
 
 async def test_position_detail(client, monkeypatch):

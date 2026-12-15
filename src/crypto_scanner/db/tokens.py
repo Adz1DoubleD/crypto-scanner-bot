@@ -254,7 +254,7 @@ async def tokens_get_stats(
                 "would_avg": 0.0,
                 "would_wins": 0,
             }
-            for monitor in ("new", "trending")
+            for monitor in ("new", "trending", "v4")
         },
     }
 
@@ -278,7 +278,7 @@ async def tokens_get_stats(
         await cur.execute(
             f"""
             SELECT
-                IF(source = 'trending', 'trending', 'new') AS monitor,
+                IF(source IN ('trending', 'v4'), source, 'new') AS monitor,
                 COUNT(*) AS found,
                 SUM(status IN ({rejection_placeholders})) AS rejected,
                 SUM(status = 'watched') AS watched
@@ -300,7 +300,12 @@ async def tokens_get_stats(
         await cur.execute(
             f"""
             SELECT
-                IF(p.source = 'trending', 'trending', 'new') AS monitor,
+                CASE
+                    WHEN p.source = 'trending' THEN 'trending'
+                    WHEN p.source = 'v4' OR (p.source IS NULL AND x.pool_key IS NOT NULL)
+                        THEN 'v4'
+                    ELSE 'new'
+                END AS monitor,
                 SUM(
                     x.status IN ('monitoring', 'completed')
                     AND {window.format(col="x.tracked_at")}
@@ -338,16 +343,6 @@ async def tokens_get_stats(
         )
         pos_res = await cur.fetchone()
         stats_dict["active_positions"] = int(pos_res["active"] or 0) if pos_res else 0
-
-        a, b = stats_dict["monitors"]["new"], stats_dict["monitors"]["trending"]
-        combined = {k: a[k] + b[k] for k in a}
-        for avg, count in (("avg_pnl", "closed"), ("would_avg", "would_closed")):
-            combined[avg] = (
-                (a[avg] * a[count] + b[avg] * b[count]) / combined[count]
-                if combined[count]
-                else 0.0
-            )
-        stats_dict["combined"] = combined
 
         await cur.execute("""
             SELECT id, target_address, symbol, pnl_percent, tracked_at as found_at, status

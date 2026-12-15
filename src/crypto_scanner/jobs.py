@@ -62,8 +62,8 @@ def _branches(lines: list[str]) -> str:
 
 
 async def _send_buys(name: str) -> None:
-    """Run a buying monitor. Buys show on Positions and Watch Picks; only a
-    failed buy is an alert."""
+    """Run a buying monitor. Buys and picks show on Positions; only a failed
+    buy is an alert."""
     if name == "New Token Monitor":
         result = await run_pairs_monitor()
         if isinstance(result, str):

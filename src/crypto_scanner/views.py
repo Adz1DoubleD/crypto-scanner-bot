@@ -1,32 +1,39 @@
-"""The website's pages: overview (with the balances), positions, watch picks and
-pairs."""
+"""The website's pages: positions (Live, Watch and v4 Beta) and pairs."""
 
-import asyncio
 import html
 from typing import Any
 
 from aiohttp import web
 
-from . import controls, jobs
-from .charts import bars, chart
-from .constants import PAIR_LABELS, PAIR_STATUS, STATS_PERIODS, STATUS_LABELS
+from .charts import bars
+from .constants import PAIR_LABELS, PAIR_STATUS, STATUS_LABELS
 from .core import HOME, ask_button, form, respond
 from .db.core import get_neighbours
 from .db.tokens import (
     positions_list,
     tokens_get_by_id,
     tokens_get_rejection_counts,
-    tokens_get_stats,
     tokens_list,
 )
 from .helpers import format_timestamp
 from .networks import NETWORKS
 from .pages import heading, icon
 from .settings import OPTIONS
-from .status import balances
-from .w3.tools import fetch_eth_usd_price
 
-SOURCES = {"new": "New", "trending": "Trending", "v4": "New v4"}
+SOURCES = {"new": "New", "trending": "Trending", "v4": "v4 Beta"}
+POSITION_GROUPS = {
+    "live": ("Live", "Real positions, bought with your wallet."),
+    "watch": (
+        "Watch",
+        "Pretend positions: what the New and Trending Token Monitors would have "
+        "bought on Watch, followed as if they had.",
+    ),
+    "beta": (
+        "v4 Beta",
+        "Test picks from new Uniswap v4 pools, followed as if bought. Beta: they're "
+        "checked and followed, but buying on v4 isn't built yet.",
+    ),
+}
 PAIR_FILTERS = {
     "": ("All", ()),
     "waiting": ("Waiting", ("pending", "awaiting")),
@@ -36,231 +43,43 @@ PAIR_FILTERS = {
 }
 
 
-async def overview(request: web.Request) -> web.Response:
-    """The wallet's balances, stats per monitor for a period, the P&L charts and
-    what runs next."""
-    wallet = asyncio.create_task(balances())
-    home = request.app[HOME]
-    chosen = request.query.get("days", "1")
-    days = int(chosen) if chosen in ("0", "1", "7", "30") else 1
-    stats, last_buy, last_sell, last_scan = await tokens_get_stats(days=days)
-    closed = sorted(
-        await positions_list(("completed", "paper-closed"), days=days),
-        key=lambda p: p["last_updated"],
-    )
-    monitors = {
-        "new": ("New", stats["monitors"]["new"]),
-        "trending": ("Trending", stats["monitors"]["trending"]),
-    }
-    columns = list(monitors.values())
-    if all(m["found"] or m["bought"] for _, m in columns):
-        columns.append(("Total", stats["combined"]))
-    eth_usd = (
-        await fetch_eth_usd_price() if any(m["eth_counted"] for _, m in columns) else 0
-    )
-
-    rows: list[tuple[str, Any]] = [
-        ("Found", lambda m: m["found"]),
-        ("Rejected", lambda m: m["rejected"]),
-        ("Would buy", lambda m: m["watched"]),
-        ("Bought", lambda m: m["bought"]),
-        ("Sold", lambda m: m["closed"]),
-        (
-            "Avg return",
-            lambda m: f"{m['avg_pnl']:+.2f}%" if m["closed"] else "–",
-        ),
-        (
-            "Win rate",
-            lambda m: (
-                f"{m['wins'] / m['closed'] * 100:.0f}% ({m['wins']}/{m['closed']})"
-                if m["closed"]
-                else "–"
-            ),
-        ),
-        (
-            "Would have made",
-            lambda m: (
-                f"{m['would_avg']:+.2f}% ({m['would_wins']}/{m['would_closed']} up)"
-                if m["would_closed"]
-                else "–"
-            ),
-        ),
-        (
-            "P&L",
-            lambda m: (
-                f"{m['eth_pnl']:+.6f} ETH"
-                + (
-                    f" ({'-' if m['eth_pnl'] < 0 else '+'}${abs(m['eth_pnl'] * eth_usd):.2f})"
-                    if eth_usd
-                    else ""
-                )
-                if m["eth_counted"]
-                else "–"
-            ),
-        ),
-    ]
-    table = (
-        "<div class='card wide'><table><tr><th></th>"
-        + "".join(f"<th class='num'>{html.escape(t)}</th>" for t, _ in columns)
-        + "</tr>"
-        + "".join(
-            f"<tr><td>{label}</td>"
-            + "".join(
-                f"<td class='num'>{html.escape(str(show(m)))}</td>" for _, m in columns
-            )
-            + "</tr>"
-            for label, show in rows
-        )
-        + "</table></div>"
-    )
-
-    sold = [p for p in closed if p["status"] == "completed"]
-    counted = [
-        p for p in sold if p["eth_spent"] is not None and p["eth_received"] is not None
-    ]
-    paper = [p for p in closed if p["status"] == "paper-closed"]
-    charts = ""
-    running = 0.0
-    points = []
-    for p in counted:
-        running += float(p["eth_received"]) - float(p["eth_spent"])
-        points.append(
-            (
-                f"${p['symbol'] or '?'} #{p['id']} · "
-                f"{float(p['eth_received']) - float(p['eth_spent']):+.6f} ETH · "
-                f"total {running:+.6f} ETH · {format_timestamp(p['last_updated'])[0]}",
-                running,
-            )
-        )
-    for title, items, group, kind, link in (
-        ("Running P&L (ETH)", points, counted, "line", "positions?show=closed"),
-        (
-            "Return per Sale (%)",
-            [
-                (
-                    f"${p['symbol'] or '?'} #{p['id']} · {float(p['pnl_percent']):+.1f}% · "
-                    f"{format_timestamp(p['last_updated'])[0]}",
-                    float(p["pnl_percent"]),
-                )
-                for p in sold
-            ],
-            sold,
-            "columns",
-            "positions?show=closed",
-        ),
-        (
-            "Watch Picks: Would Have Made (%)",
-            [
-                (
-                    f"${p['symbol'] or '?'} #{p['id']} · {SOURCES.get(p['source'], '')} · "
-                    f"{float(p['pnl_percent']):+.1f}% · "
-                    f"{format_timestamp(p['last_updated'])[0]}",
-                    float(p["pnl_percent"]),
-                )
-                for p in paper
-            ],
-            paper,
-            "columns",
-            "watch?show=closed",
-        ),
-    ):
-        if not items:
-            continue
-        charts += (
-            f"<div class='card'><h3>{html.escape(title)}</h3>"
-            + chart(
-                items,
-                kind,
-                (
-                    format_timestamp(group[0]["last_updated"])[0],
-                    format_timestamp(group[-1]["last_updated"])[0],
-                ),
-            )
-            + f"<p class='muted'><a href='{home}{link}'>See them as a table</a></p></div>"
-        )
-    if not charts:
-        charts = (
-            f"<div class='card muted'>Nothing sold or closed in the last "
-            f"{STATS_PERIODS[days]}, so there's nothing to chart yet.</div>"
-            if days
-            else "<div class='card muted'>Nothing sold or closed yet.</div>"
-        )
-
-    activity = [
-        ("Open positions", str(stats.get("active_positions", 0))),
-        (
-            "Last buy",
-            format_timestamp(last_buy["found_at"])[1] if last_buy else "Never",
-        ),
-        (
-            "Last sell",
-            format_timestamp(last_sell["found_at"])[1] if last_sell else "Never",
-        ),
-        (
-            "Last scan",
-            format_timestamp(last_scan["found_at"])[1] if last_scan else "Never",
-        ),
-    ] + [
-        (name, f"Next at {when}, in {wait}" if wait else when)
-        for name in ("New Token Monitor", "Trending Token Monitor", "Sell Monitor")
-        for when, wait in [jobs.job_status(name)]
-        if when != "Off" and (name != "Sell Monitor" or stats.get("active_positions"))
-    ]
-    tabs = "".join(
-        f"<a href='{home}?days={d}#stats'{' class=on' if d == days else ''}>{label}</a>"
-        for d, label in STATS_PERIODS.items()
-    )
-    modes = await controls.monitors(request)
-    return respond(
-        request,
-        "Crypto Scanner",
-        heading("overview", "Overview")
-        + await wallet
-        + modes
-        + heading("clock", "Activity", 2)
-        + "<div class='card'><table>"
-        + "".join(
-            f"<tr><td>{label}</td><td class='num'>{html.escape(value)}</td></tr>"
-            for label, value in activity
-        )
-        + "</table></div>"
-        + heading("overview", "Stats", 2).replace("<h2", "<h2 id='stats'", 1)
-        + f"<div class='tabs'>{tabs}</div>{table}"
-        + heading("chart", "Charts", 2)
-        + charts,
-    )
-
-
 async def positions(request: web.Request) -> web.Response:
-    """Real positions, or Watch picks, open or closed, as a table."""
+    """Positions, open or closed, in three groups: Live (real money), Watch
+    (what Watch mode would have bought) and v4 Beta (v4 test picks)."""
     home = request.app[HOME]
-    watch = request.path.rstrip("/").endswith("/watch")
-    section = "watch" if watch else "positions"
+    group = request.query.get("group", "live")
+    group = group if group in POSITION_GROUPS else "live"
     show = "closed" if request.query.get("show") == "closed" else "open"
+    watch = group != "live"
     statuses = {
         (False, "open"): ("monitoring",),
         (False, "closed"): ("completed",),
         (True, "open"): ("paper",),
         (True, "closed"): ("paper-closed",),
     }[(watch, show)]
-    found = await positions_list(statuses)
+    found = [
+        p
+        for p in await positions_list(statuses)
+        if not watch or (p["source"] == "v4") == (group == "beta")
+    ]
+    groups = "".join(
+        f"<a href='{home}positions?group={g}&show={show}'"
+        f"{' class=on' if g == group else ''}>{label}</a>"
+        for g, (label, _) in POSITION_GROUPS.items()
+    )
     tabs = "".join(
-        f"<a href='{home}{section}?show={s}'{' class=on' if s == show else ''}>{label}</a>"
+        f"<a href='{home}positions?group={group}&show={s}'"
+        f"{' class=on' if s == show else ''}>{label}</a>"
         for s, label in (("open", "Open"), ("closed", "Closed"))
     )
-    title = "Watch Picks" if watch else "Positions"
-    intro = (
-        "<p class='muted'>Pretend positions: what the scanner would have bought in "
-        "Watch mode, followed as if it had.</p>"
-        if watch
-        else ""
-    )
+    intro = f"<p class='muted'>{POSITION_GROUPS[group][1]}</p>"
     if not found:
         body = f"<div class='card muted'>No {show} {'picks' if watch else 'positions'}.</div>"
     else:
         body = (
-            "<div class='card wide'><table><tr><th>#</th><th>Token</th><th>Found by</th>"
-            "<th>Opened</th><th>Updated</th><th class='num'>P&L</th>"
+            "<div class='card wide'><table><tr><th>#</th><th>Token</th>"
+            + ("<th>Found by</th>" if group != "beta" else "")
+            + "<th>Opened</th><th>Updated</th><th class='num'>P&L</th>"
             "<th class='num'>Peak</th>"
             + ("" if watch else "<th class='num'>ETH in / out</th>")
             + "</tr>"
@@ -271,8 +90,12 @@ async def positions(request: web.Request) -> web.Response:
             body += (
                 f"<tr><td>{p['id']}</td><td><a href='{home}positions/{p['id']}'>"
                 f"${html.escape(p['symbol'] or '?')}</a></td>"
-                f"<td>{SOURCES.get(p['source'], '')}</td>"
-                f"<td>{format_timestamp(p['tracked_at'])[0]}</td>"
+                + (
+                    f"<td>{SOURCES.get(p['source'], '')}</td>"
+                    if group != "beta"
+                    else ""
+                )
+                + f"<td>{format_timestamp(p['tracked_at'])[0]}</td>"
                 f"<td>{format_timestamp(p['last_updated'])[1]}</td>"
                 f"<td class='num {'up' if pnl >= 0 else 'down'}'>{pnl:+.1f}%</td>"
                 f"<td class='num'>{float(p['peak_pnl_percent'] or 0):+.1f}%</td>"
@@ -304,9 +127,9 @@ async def positions(request: web.Request) -> web.Response:
         )
     return respond(
         request,
-        title,
-        heading("watch" if watch else "positions", title)
-        + f"{intro}<div class='tabs'>{tabs}</div>{body}",
+        "Positions",
+        heading("positions", "Positions")
+        + f"<div class='tabs'>{groups}</div>{intro}<div class='tabs'>{tabs}</div>{body}",
     )
 
 
@@ -326,6 +149,7 @@ async def position(request: web.Request) -> web.Response:
     explorer = conf["scan"].replace("/tx/", "/address/")
     prev_id, next_id = await get_neighbours(row_id, "positions")
     paper = p["status"].startswith("paper")
+    back = ("beta" if p.get("pool_key") else "watch") if paper else "live"
 
     def eth(v: Any) -> str:
         return f"{float(v):.8f} ETH" if v is not None else "–"
@@ -382,8 +206,8 @@ async def position(request: web.Request) -> web.Response:
     return respond(
         request,
         f"${p['symbol'] or '?'}",
-        f"<p class='muted'><a href='{home}{'watch' if paper else 'positions'}'>"
-        f"{icon('prev')}{'Watch Picks' if paper else 'Positions'}</a></p>"
+        f"<p class='muted'><a href='{home}positions?group={back}'>"
+        f"{icon('prev')}{POSITION_GROUPS[back][0]}</a></p>"
         f"<h1>${html.escape(p['symbol'] or '?')} #{row_id}</h1>"
         "<div class='card'><table>"
         + "".join(

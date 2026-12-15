@@ -433,7 +433,7 @@ async def test_pairs_list_filters(make_cursor, patch_session):
 
 
 @pytest.mark.asyncio
-async def test_stats_add_both_monitors_together(make_cursor, patch_session):
+async def test_stats_keep_each_monitor_and_v4_apart(make_cursor, patch_session):
     sales = {
         "bought": 2,
         "eth_pnl": 0.001,
@@ -453,6 +453,7 @@ async def test_stats_add_both_monitors_together(make_cursor, patch_session):
                 [
                     {"monitor": "new", "found": 4, "rejected": 1, "watched": 0},
                     {"monitor": "trending", "found": 2, "rejected": 2, "watched": 1},
+                    {"monitor": "v4", "found": 3, "rejected": 0, "watched": 3},
                 ],
                 [
                     {
@@ -478,10 +479,8 @@ async def test_stats_add_both_monitors_together(make_cursor, patch_session):
     stats, *_ = await tokens.tokens_get_stats(days=7)
 
     assert (stats["awaiting"], stats["due"], stats["total"]) == (353, 4, 363)
-    combined = stats["combined"]
-    assert combined["found"] == 6
-    assert combined["closed"] == 4
-    assert combined["wins"] == 2
-    assert combined["avg_pnl"] == 0.0
-    assert combined["eth_pnl"] == pytest.approx(0.002)
-    assert combined["would_avg"] == 0.0
+    new, trending, v4 = (stats["monitors"][m] for m in ("new", "trending", "v4"))
+    assert (new["found"], new["closed"], new["wins"]) == (4, 3, 2)
+    assert (trending["found"], trending["avg_pnl"]) == (2, -30.0)
+    assert v4["found"] == 3 and v4["watched"] == 3
+    assert "combined" not in stats

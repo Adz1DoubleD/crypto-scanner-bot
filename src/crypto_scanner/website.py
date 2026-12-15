@@ -3,7 +3,7 @@ host's login when a host runs it."""
 
 from aiohttp import web
 
-from . import auth, controls, devices, passkeys, phone, push, status, views
+from . import auth, controls, devices, overview, passkeys, phone, push, status, views
 from .core import HOME
 
 
@@ -13,13 +13,12 @@ def add_web_routes(app: web.Application, prefix: str = "/scanner") -> None:
     push.ALERTS["path"] = prefix + "/health#alerts"
     site = web.Application(middlewares=[auth.signed_in])
     site[HOME] = prefix + "/"
-    site.router.add_get("/", views.overview)
+    site.router.add_get("/", overview.overview)
     site.router.add_get("/login", auth.login)
     site.router.add_post("/login", auth.login)
     site.router.add_post("/logout", auth.logout)
     site.router.add_get("/positions", views.positions)
     site.router.add_post("/positions/sell-all", controls.sell_all)
-    site.router.add_get("/watch", views.positions)
     site.router.add_get(r"/positions/{id:\d+}", views.position)
     site.router.add_post(r"/positions/{id:\d+}/sell", controls.sell)
     site.router.add_get("/tokens", views.tokens)
