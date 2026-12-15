@@ -44,7 +44,6 @@ def add_web_routes(app: web.Application, prefix: str = "/scanner") -> None:
     site.router.add_post("/devices/{id}/remove", devices.remove)
     site.router.add_post("/devices/{id}/rename", devices.rename)
     site.router.add_get("/health", status.health)
-    site.router.add_get("/balances", status.balances)
     site.on_response_prepare.append(auth.headers)
 
     async def to_home(request: web.Request) -> web.Response:

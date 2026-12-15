@@ -1,4 +1,4 @@
-"""The New monitor and the position monitor that sells on your rules."""
+"""The New Token Monitor and the position monitor that sells on your rules."""
 
 import asyncio
 import time

@@ -158,7 +158,7 @@ async def audit_pair(
             if current_mode("new") != MODE_LIVE:
                 if force_buy:
                     results.append(
-                        f"👀 {symbol} — the New Monitor is on "
+                        f"👀 {symbol} — the New Token Monitor is on "
                         f"{MODE_NAMES[current_mode('new')]}. Switch it to "
                         "💰 Live in ⚙️ Settings to buy."
                     )

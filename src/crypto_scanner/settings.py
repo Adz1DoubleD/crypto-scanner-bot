@@ -208,8 +208,8 @@ GROUPS = {
 }
 
 LABELS = {
-    "new_mode": ("New Monitor", ""),
-    "trending_mode": ("Trending Monitor", ""),
+    "new_mode": ("New Token Monitor", ""),
+    "trending_mode": ("Trending Token Monitor", ""),
     "buy_alerts_enabled": ("Buy Alerts", ""),
     "profit_alerts_enabled": ("Profit Sell Alerts", ""),
     "loss_alerts_enabled": ("Loss Sell Alerts", ""),
@@ -237,9 +237,9 @@ LABELS = {
     "dead_token_threshold": ("Dead Token Move", "%"),
     "dead_token_hours": ("Dead Token After", "h"),
     "max_hold_hours": ("Max Hold", "h"),
-    "new_monitor_interval": ("New Monitor", "min"),
+    "new_monitor_interval": ("New Token Monitor", "min"),
     "sell_monitor_interval": ("Sell Monitor", "min"),
-    "trending_monitor_interval": ("Trending Monitor", "min"),
+    "trending_monitor_interval": ("Trending Token Monitor", "min"),
     "health_check_interval": ("Health Check", "min"),
     "db_cleanup_mb": ("Auto-clean Database At", "MB"),
 }

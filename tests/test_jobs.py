@@ -41,7 +41,7 @@ async def test_buy_alert_lists_buys_watched_and_failures(monkeypatch, alerts):
         ),
     )
 
-    await jobs._send_buys("New Monitor")
+    await jobs._send_buys("New Token Monitor")
 
     text, links = last(alerts)
     assert text == (
@@ -88,7 +88,7 @@ async def test_watch_only_alerts_have_no_positions_line(monkeypatch, alerts):
         AsyncMock(return_value={"watched": ["$BBB"], "positions": (0, 3)}),
     )
 
-    await jobs._send_buys("Trending Monitor")
+    await jobs._send_buys("Trending Token Monitor")
 
     text = last(alerts)[0]
     assert text.startswith("👀 *📈 Trending: Would Buy*")
@@ -105,7 +105,7 @@ async def test_quiet_runs_send_nothing(monkeypatch, alerts, result, alerts_on):
     OPTIONS["buy_alerts_enabled"] = alerts_on
     monkeypatch.setattr(jobs, "run_pairs_monitor", AsyncMock(return_value=result))
 
-    await jobs._send_buys("New Monitor")
+    await jobs._send_buys("New Token Monitor")
 
     alerts.assert_not_awaited()
 
@@ -186,7 +186,7 @@ async def test_with_buy_alerts_off_would_buys_and_failures_still_arrive(
         ),
     )
 
-    await jobs._send_buys("New Monitor")
+    await jobs._send_buys("New Token Monitor")
 
     assert last(alerts) == (
         "👀 *🆕 New: Would Buy* (watch only)\n └ $BBB\n\n"
@@ -215,7 +215,9 @@ async def test_low_eth_switches_live_monitors_to_watch_and_alerts(monkeypatch, a
     await jobs._send_health("Scanner Health")
 
     assert saved == [("new_mode", 1)]
-    assert "New Monitor" in jobs.TASKS and "Trending Monitor" not in jobs.TASKS
+    assert (
+        "New Token Monitor" in jobs.TASKS and "Trending Token Monitor" not in jobs.TASKS
+    )
     text = last(alerts)[0]
     assert "Low ETH Balance" in text and "Switched to Watch" in text
 
@@ -286,19 +288,26 @@ async def test_start_schedules_only_what_is_switched_on():
 
     jobs.start_jobs()
 
-    assert sorted(jobs.TASKS) == ["Scanner Health", "Sell Monitor", "Trending Monitor"]
-    assert jobs.job_status("Trending Monitor")[1] == "0h 8m"
+    assert sorted(jobs.TASKS) == [
+        "Scanner Health",
+        "Sell Monitor",
+        "Trending Token Monitor",
+    ]
+    assert jobs.job_status("Trending Token Monitor")[1] == "0h 8m"
 
 
 @pytest.mark.asyncio
 async def test_changing_an_interval_reschedules_its_job():
     jobs.start_jobs()
-    old = jobs.TASKS["New Monitor"]
+    old = jobs.TASKS["New Token Monitor"]
 
-    assert jobs.apply_interval("new_monitor_interval", 10) == ("New Monitor", True)
+    assert jobs.apply_interval("new_monitor_interval", 10) == (
+        "New Token Monitor",
+        True,
+    )
     await asyncio_tick()
-    assert old.cancelled() and jobs.TASKS["New Monitor"] is not old
-    assert jobs.job_status("New Monitor")[1] == "0h 1m"
+    assert old.cancelled() and jobs.TASKS["New Token Monitor"] is not old
+    assert jobs.job_status("New Token Monitor")[1] == "0h 1m"
 
 
 async def asyncio_tick():
@@ -310,7 +319,7 @@ async def asyncio_tick():
 def test_job_status_when_switched_off():
     OPTIONS["new_mode"] = 0
 
-    assert jobs.job_status("New Monitor") == ("⏸️ Off", "--")
+    assert jobs.job_status("New Token Monitor") == ("⏸️ Off", "--")
     assert jobs.job_status("Scanner Health") == ("Not Scheduled", "--")
 
 
@@ -388,12 +397,12 @@ async def test_both_off_schedules_nothing():
 async def test_changing_a_mode_only_touches_the_jobs_it_affects():
     OPTIONS.update(new_mode=0, trending_mode=1)
     jobs.start_jobs()
-    sell, trending = jobs.TASKS["Sell Monitor"], jobs.TASKS["Trending Monitor"]
+    sell, trending = jobs.TASKS["Sell Monitor"], jobs.TASKS["Trending Token Monitor"]
 
     OPTIONS["trending_mode"] = 2
     jobs.apply_modes()
     assert jobs.TASKS["Sell Monitor"] is sell
-    assert jobs.TASKS["Trending Monitor"] is trending
+    assert jobs.TASKS["Trending Token Monitor"] is trending
 
     OPTIONS["trending_mode"] = 0
     jobs.apply_modes()
@@ -439,7 +448,7 @@ async def test_watch_alerts_are_off_unless_switched_on(monkeypatch, alerts):
         AsyncMock(return_value={"sells": [], "losses": [], "paper": ["$W"]}),
     )
 
-    await jobs._send_buys("New Monitor")
+    await jobs._send_buys("New Token Monitor")
     text = last(alerts)[0]
     alerts.reset_mock()
     await jobs._send_sells("Sell Monitor")

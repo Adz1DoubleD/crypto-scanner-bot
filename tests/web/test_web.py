@@ -101,6 +101,18 @@ def site(monkeypatch):
     )
     monkeypatch.setattr(views, "fetch_eth_usd_price", AsyncMock(return_value=3000.0))
     monkeypatch.setattr(views, "get_neighbours", AsyncMock(return_value=(None, 2)))
+    monkeypatch.setattr(
+        status_page,
+        "wallet_balances",
+        AsyncMock(
+            return_value={
+                "networks": [("Base", 0.25), ("Ethereum", None)],
+                "total": 0.25,
+                "eth_usd": 3000.0,
+                "delta": 1.5,
+            }
+        ),
+    )
 
 
 @pytest.fixture
@@ -195,6 +207,9 @@ async def test_overview_shows_stats_and_charts(client):
     r = await client.get("/scanner/?days=7", headers=headers)
     text = await r.text()
     assert r.status == 200
+    assert text.index("Balances</h2>") < text.index("Monitors</h2>")
+    assert "0.2500 ETH" in text and "$750.00" in text and "Connection error" in text
+    assert "+1.50% in the last 24 hours" in text
     assert ">Total</th>" in text
     assert "+0.002000 ETH (+$6.00)" in text
     assert "Running P&amp;L (ETH)" in text

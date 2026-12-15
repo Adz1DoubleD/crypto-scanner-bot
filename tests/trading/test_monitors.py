@@ -163,7 +163,7 @@ async def test_strategy_nothing_to_buy(strat):
 
     summary = (await trending.run_trending_monitor())["text"]
 
-    assert summary.startswith("📈 *Trending Monitor*")
+    assert summary.startswith("📈 *Trending Token Monitor*")
     assert "Fetched: `0` pools" in summary
     assert "🚫 Nothing to buy" in summary
 

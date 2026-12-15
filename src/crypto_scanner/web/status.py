@@ -1,4 +1,4 @@
-"""The health check and the wallet's balances."""
+"""The health check, and the wallet's balances for the Overview."""
 
 import html
 
@@ -44,8 +44,8 @@ async def health(request: web.Request) -> web.Response:
     )
 
 
-async def balances(request: web.Request) -> web.Response:
-    """The wallet's ETH on each network."""
+async def balances() -> str:
+    """The wallet's ETH on each network, as the Overview's Balances section."""
     wallet = await wallet_balances()
     eth_usd, total, delta = wallet["eth_usd"], wallet["total"], wallet["delta"]
     rows = "".join(
@@ -60,10 +60,8 @@ async def balances(request: web.Request) -> web.Response:
         "target='_blank'>View</a></td></tr>"
         for name, eth in wallet["networks"]
     )
-    return respond(
-        request,
-        "Balances",
-        heading("balances", "Balances") + "<div class='card wide'><table>"
+    return (
+        heading("balances", "Balances", 2) + "<div class='card wide'><table>"
         "<tr><th>Network</th><th class='num'>ETH</th><th class='num'>USD</th><th></th></tr>"
         f"{rows}<tr><td><b>Total</b></td><td class='num'><b>{total:.4f} ETH</b></td>"
         f"<td class='num'><b>${total * eth_usd:.2f}</b></td><td></td></tr></table>"
@@ -72,5 +70,5 @@ async def balances(request: web.Request) -> web.Response:
             if delta is not None
             else ""
         )
-        + "</div>",
+        + "</div>"
     )

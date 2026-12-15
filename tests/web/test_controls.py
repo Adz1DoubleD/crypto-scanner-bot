@@ -44,7 +44,7 @@ async def test_settings_lists_every_group_and_the_data_tools(client, saved):  # 
 
     for title in ("Monitors &amp; Alerts", "Trading", "Token Audit", "Selling", "Data"):
         assert title in text
-    assert "data-confirm='Turn New Monitor to Live?' data-yes='Go Live'" in text
+    assert "data-confirm='Turn New Token Monitor to Live?' data-yes='Go Live'" in text
     assert "data-confirm='Clear all tokens?' data-yes='Clear All Tokens'" in text
     assert "class='small danger'>Clear</button>" in text
     assert "href='/scanner/export/positions'>Download</a>" in text
@@ -84,7 +84,7 @@ async def test_a_number_is_checked_against_its_limits(client, saved):  # noqa: F
     assert "Max Positions must be between 1 and 50." in await bad.text()
     assert saved == [("new_monitor_interval", 7.0)]
     controls.jobs.apply_interval.assert_called_once_with("new_monitor_interval", 7.0)
-    assert "New Monitor saved." in await good.text()
+    assert "New Token Monitor saved." in await good.text()
 
 
 async def test_alert_switches_turn_on_and_off(client, saved):  # noqa: F811

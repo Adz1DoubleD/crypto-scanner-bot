@@ -1,4 +1,4 @@
-"""The Trending monitor: buys established pools with strong momentum."""
+"""The Trending Token Monitor: buys established pools with strong momentum."""
 
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -71,7 +71,7 @@ async def run_trending_monitor() -> dict[str, Any]:
     )
 
     scan = [
-        "📈 *Trending Monitor*\n",
+        "📈 *Trending Token Monitor*\n",
         f"🔎 Fetched: `{len(candidates)}` pools",
         f"🎯 Found: `{len(picks)}`",
     ]

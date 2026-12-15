@@ -1,5 +1,7 @@
-"""The website's pages: overview, positions, watch picks, pairs, health and balances."""
+"""The website's pages: overview (with the balances), positions, watch picks and
+pairs."""
 
+import asyncio
 import html
 from typing import Any
 
@@ -22,6 +24,7 @@ from ..w3.tools import fetch_eth_usd_price
 from .charts import bars, chart
 from .core import HOME, ask_button, form, respond
 from .pages import heading, icon
+from .status import balances
 
 SOURCES = {"new": "New", "trending": "Trending", "v4": "New v4"}
 PAIR_FILTERS = {
@@ -34,7 +37,9 @@ PAIR_FILTERS = {
 
 
 async def overview(request: web.Request) -> web.Response:
-    """Stats per monitor for a period, the P&L charts and what runs next."""
+    """The wallet's balances, stats per monitor for a period, the P&L charts and
+    what runs next."""
+    wallet = asyncio.create_task(balances())
     home = request.app[HOME]
     chosen = request.query.get("days", "1")
     days = int(chosen) if chosen in ("0", "1", "7", "30") else 1
@@ -197,7 +202,7 @@ async def overview(request: web.Request) -> web.Response:
         ),
     ] + [
         (f"Next {name}", "{} ({})".format(*jobs.job_status(name)))
-        for name in ("New Monitor", "Trending Monitor", "Sell Monitor")
+        for name in ("New Token Monitor", "Trending Token Monitor", "Sell Monitor")
         if name != "Sell Monitor" or stats.get("active_positions")
     ]
     tabs = "".join(
@@ -205,7 +210,7 @@ async def overview(request: web.Request) -> web.Response:
         for d, label in STATS_PERIODS.items()
     )
     modes = "".join(
-        f"<div class='card'><h3>{icon(m)}{monitors[m][0]} Monitor</h3>"
+        f"<div class='card'><h3>{icon(m)}{monitors[m][0]} Token Monitor</h3>"
         f"{icon(MODE_ICONS[current_mode(m)])}{MODE_NAMES[current_mode(m)]}</div>"
         for m in MONITORS
     )
@@ -213,6 +218,8 @@ async def overview(request: web.Request) -> web.Response:
         request,
         "Crypto Scanner",
         heading("overview", "Overview")
+        + await wallet
+        + heading("pause", "Monitors", 2)
         + f"<div class='grid'>{modes}</div>"
         + heading("overview", "Stats", 2)
         + f"<div class='tabs'>{tabs}</div>{table}"

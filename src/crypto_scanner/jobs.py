@@ -69,7 +69,7 @@ def _charts(result: dict[str, Any]) -> list[tuple[str, str]]:
 
 
 async def _send_buys(name: str) -> None:
-    if name == "New Monitor":
+    if name == "New Token Monitor":
         result = await run_pairs_monitor()
         if isinstance(result, str):
             return
@@ -221,7 +221,7 @@ JOBS: dict[str, dict[str, Any]] = {
         "callback": watch_pair_metadata,
         "monitor": "new",
     },
-    "New Monitor": {
+    "New Token Monitor": {
         "kind": "repeating",
         "callback": _send_buys,
         "monitor": "new",
@@ -234,7 +234,7 @@ JOBS: dict[str, dict[str, Any]] = {
         "interval": "sell_monitor_interval",
         "first": 360,
     },
-    "Trending Monitor": {
+    "Trending Token Monitor": {
         "kind": "repeating",
         "callback": _send_buys,
         "monitor": "trending",

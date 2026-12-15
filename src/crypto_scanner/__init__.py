@@ -49,13 +49,13 @@ def scanner_modes() -> dict[str, str]:
 
 
 def crypto_tile(prefix: str = "/scanner") -> dict[str, str]:
-    """A tile for a host's home page that opens the wallet balances, as
+    """A tile for a host's home page that opens the scanner, as
     {"title": "Crypto", "sub": ..., "href": ...}. Use the same prefix as
     add_web_routes."""
     return {
         "title": "Crypto",
-        "sub": "Wallet balances",
-        "href": "/" + prefix.strip("/") + "/balances",
+        "sub": "Scanner and balances",
+        "href": "/" + prefix.strip("/") + "/",
     }
 
 

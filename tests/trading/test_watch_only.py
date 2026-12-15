@@ -87,7 +87,7 @@ async def test_a_manual_buy_says_trading_is_off(passing_audit, watch_only):
 
     buy.assert_not_awaited()
     marks.assert_not_awaited()
-    assert "the New Monitor is on Watch" in result["text"]
+    assert "the New Token Monitor is on Watch" in result["text"]
 
 
 @pytest.mark.asyncio
