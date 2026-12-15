@@ -8,7 +8,7 @@ import sentry_sdk
 from eth_abi import encode
 from eth_utils import keccak, to_hex
 from web3 import AsyncWeb3, Web3
-from web3.exceptions import TimeExhausted
+from web3.exceptions import ContractLogicError, TimeExhausted
 from web3.types import TxParams
 
 from ..networks import (
@@ -29,6 +29,7 @@ WATCH_ONLY = "Watch mode: no buys"
 OFF = "Off: no trades are sent"
 NO_KEY = "No private key is set"
 RECEIPT_TIMEOUT = 60
+OZ_ERC20_STORAGE = 0x52C63247E1F47DB19D5CE0460030C497F067CA4CEBF71BA98EEADABE20BACE00
 
 
 class NonceManager:
@@ -412,49 +413,10 @@ async def simulate_sell(
             )
 
         token = w3.eth.contract(address=token_addr, abi=ERC20_ABI)
-
-        decimals = await token.functions.decimals().call()
-        amount_in = 10**decimals
-        big_int = 10 ** (decimals + 9)
-        big_hex = to_hex(big_int.to_bytes(32, "big"))
-
-        bal_key = None
-        for slot in range(30):
-            key = to_hex(keccak(encode(["address", "uint256"], [wallet, slot])))
-            ov: Any = {token_addr: {"stateDiff": {key: big_hex}}}
-            try:
-                if (
-                    await token.functions.balanceOf(wallet).call(state_override=ov)
-                    == big_int
-                ):
-                    bal_key = key
-                    break
-            except Exception:
-                continue
-
-        allow_key = None
-        for slot in range(30):
-            inner = keccak(encode(["address", "uint256"], [wallet, slot]))
-            key = to_hex(keccak(encode(["address"], [router_addr]) + inner))
-            ov = {token_addr: {"stateDiff": {key: big_hex}}}
-            try:
-                if (
-                    await token.functions.allowance(wallet, router_addr).call(
-                        state_override=ov
-                    )
-                    == big_int
-                ):
-                    allow_key = key
-                    break
-            except Exception:
-                continue
-
-        if bal_key is None or allow_key is None:
+        amount_in = 10 ** await token.functions.decimals().call()
+        state_override = await fake_holding(w3, token_addr, wallet, router_addr)
+        if state_override is None:
             return None
-
-        state_override: Any = {
-            token_addr: {"stateDiff": {bal_key: big_hex, allow_key: big_hex}}
-        }
 
         if stable is not None:
             router = w3.eth.contract(address=router_addr, abi=AERO_ROUTER_ABI)
@@ -479,12 +441,56 @@ async def simulate_sell(
         try:
             await swap.call({"from": wallet}, "latest", state_override=state_override)
             return True
+        except ContractLogicError:
+            return False
         except Exception as e:
             err = str(e).lower()
             return False if ("revert" in err or "execution reverted" in err) else None
 
     except Exception:
         return None
+
+
+async def fake_holding(
+    w3: AsyncWeb3, token_addr: str, wallet: str, spender: str
+) -> Any:
+    """A simulation-only state change that gives the wallet a large balance of
+    the token and lets the spender move all of it, or None when the token
+    doesn't keep its balances where a standard or OpenZeppelin upgradeable
+    token does. Nothing is sent."""
+    token = w3.eth.contract(address=Web3.to_checksum_address(token_addr), abi=ERC20_ABI)
+    big = 10**36
+    big_hex = to_hex(big.to_bytes(32, "big"))
+    slots = [*range(30), OZ_ERC20_STORAGE, OZ_ERC20_STORAGE + 1]
+    found = {}
+    for name, read, place in (
+        (
+            "balance",
+            lambda ov: token.functions.balanceOf(wallet).call(state_override=ov),
+            lambda slot: keccak(encode(["address", "uint256"], [wallet, slot])),
+        ),
+        (
+            "allowance",
+            lambda ov: token.functions.allowance(wallet, spender).call(
+                state_override=ov
+            ),
+            lambda slot: keccak(
+                encode(["address"], [spender])
+                + keccak(encode(["address", "uint256"], [wallet, slot]))
+            ),
+        ),
+    ):
+        for slot in slots:
+            key = to_hex(place(slot))
+            try:
+                if await read({token_addr: {"stateDiff": {key: big_hex}}}) == big:
+                    found[name] = key
+                    break
+            except Exception:
+                continue
+        else:
+            return None
+    return {token_addr: {"stateDiff": {key: big_hex for key in found.values()}}}
 
 
 def _aero_route(

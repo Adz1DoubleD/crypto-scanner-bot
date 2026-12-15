@@ -61,6 +61,8 @@ def _build_networks() -> dict[str, dict[str, Any]]:
             "v4_pool_manager": "0x498581fF718922c3f8e6A244956aF099B2652b2b",
             "v4_quoter": "0x0d5e0f971ed27fbff6c2837bf31316121532048d",
             "v4_state_view": "0xa3c0c9b65bad0b08107aa264b0f3db444b867a71",
+            "v4_router": "0x6fF5693b99212Da76ad316178A184AB56D299b43",
+            "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
             "weth": "0x4200000000000000000000000000000000000006",
             "gas_multiplier": 1.1,
             "min_sweep_wei": 100000000000000,
@@ -507,3 +509,59 @@ V4_STATE_VIEW_ABI = [
 ]
 
 V4_NOT_ENOUGH_LIQUIDITY = "7a5ed734"
+
+V4_ROUTER_ABI = [
+    {
+        "name": "execute",
+        "type": "function",
+        "stateMutability": "payable",
+        "inputs": [
+            {"name": "commands", "type": "bytes"},
+            {"name": "inputs", "type": "bytes[]"},
+            {"name": "deadline", "type": "uint256"},
+        ],
+        "outputs": [],
+    }
+]
+
+PERMIT2_ABI = [
+    {
+        "name": "allowance",
+        "type": "function",
+        "stateMutability": "view",
+        "inputs": [
+            {"name": "user", "type": "address"},
+            {"name": "token", "type": "address"},
+            {"name": "spender", "type": "address"},
+        ],
+        "outputs": [
+            {"name": "amount", "type": "uint160"},
+            {"name": "expiration", "type": "uint48"},
+            {"name": "nonce", "type": "uint48"},
+        ],
+    },
+    {
+        "name": "approve",
+        "type": "function",
+        "stateMutability": "nonpayable",
+        "inputs": [
+            {"name": "token", "type": "address"},
+            {"name": "spender", "type": "address"},
+            {"name": "amount", "type": "uint160"},
+            {"name": "expiration", "type": "uint48"},
+        ],
+        "outputs": [],
+    },
+]
+
+V4_COMMANDS = {"WRAP_ETH": 0x0B, "UNWRAP_WETH": 0x0C, "V4_SWAP": 0x10}
+V4_ACTIONS = {
+    "SWAP_EXACT_IN_SINGLE": 0x06,
+    "SETTLE": 0x0B,
+    "SETTLE_ALL": 0x0C,
+    "TAKE": 0x0E,
+    "TAKE_ALL": 0x0F,
+}
+V4_CALLER = "0x0000000000000000000000000000000000000001"
+V4_ROUTER_ITSELF = "0x0000000000000000000000000000000000000002"
+NATIVE_ETH = "0x0000000000000000000000000000000000000000"
