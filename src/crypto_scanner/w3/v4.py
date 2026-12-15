@@ -6,15 +6,29 @@ from typing import Any
 
 import sentry_sdk
 from web3 import Web3
-from web3.exceptions import ContractLogicError
+from web3.exceptions import BadFunctionCallOutput, ContractLogicError
 
 from ..constants import PAIR_LABELS
 from ..db.tokens import tokens_mark_audit_complete, tokens_position_add
 from ..helpers import escape_markdown
 from ..networks import NETWORKS, V4_HOOKS, V4_NOT_ENOUGH_LIQUIDITY, V4_QUOTER_ABI
-from ..settings import OPTIONS
+from ..settings import OPTIONS, SETTINGS
 from . import open_w3
 from .audit import get_security_audit, get_token_metrics
+
+DEAD = "0x000000000000000000000000000000000000dEaD"
+TRANSFER_ABI = [
+    {
+        "name": "transfer",
+        "type": "function",
+        "stateMutability": "nonpayable",
+        "inputs": [
+            {"name": "to", "type": "address"},
+            {"name": "amount", "type": "uint256"},
+        ],
+        "outputs": [{"name": "", "type": "bool"}],
+    }
+]
 
 
 async def audit_v4(entries: list[dict[str, Any]]) -> dict[str, Any]:
@@ -101,6 +115,21 @@ async def audit_v4(entries: list[dict[str, Any]]) -> dict[str, Any]:
                         status = "high-tax"
                 except ContractLogicError:
                     status = "honey-pot"
+
+            if status is None and conf.get("v4_pool_manager"):
+                token = w3.eth.contract(
+                    address=Web3.to_checksum_address(token_addr), abi=TRANSFER_ABI
+                )
+                try:
+                    moved = await token.functions.transfer(
+                        Web3.to_checksum_address(SETTINGS.wallet_address or DEAD), 1
+                    ).call({"from": Web3.to_checksum_address(conf["v4_pool_manager"])})
+                    if moved is False:
+                        status = "honey-pot"
+                except ContractLogicError:
+                    status = "honey-pot"
+                except BadFunctionCallOutput:
+                    pass
 
             if status:
                 await tokens_mark_audit_complete(token_addr, status)

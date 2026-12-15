@@ -14,9 +14,11 @@ TOKEN = "0x" + "ab" * 20
 WETH = "0x4200000000000000000000000000000000000006"
 DOPPLER = "0xbdf938149ac6a781f94faa0ed45e6a0e984c6544"
 NO_HOOK = "0x" + "00" * 20
+POOL_MANAGER = "0x498581ff718922c3f8e6a244956af099b2652b2b"
 CONF = {
     "chain_id": 8453,
     "v4_quoter": "0x0d5e0f971ed27fbff6c2837bf31316121532048d",
+    "v4_pool_manager": POOL_MANAGER,
 }
 
 
@@ -37,10 +39,13 @@ def checks(monkeypatch):
     quoter.functions.quoteExactOutputSingle.return_value.call = quote
     trade = AsyncMock(return_value=(10**14, 100_000))
     quoter.functions.quoteExactInputSingle.return_value.call = trade
+    moved = AsyncMock(return_value=True)
+    quoter.functions.transfer.return_value.call = moved
     w3 = SimpleNamespace(eth=SimpleNamespace(contract=MagicMock(return_value=quoter)))
     m = SimpleNamespace(
         quote=quote,
         quoter=quoter,
+        moved=moved,
         audit=AsyncMock(
             return_value=("clear", True, {"sell_tax": 0, "top_holder_pct": 2})
         ),
@@ -57,6 +62,40 @@ def checks(monkeypatch):
     monkeypatch.setattr(v4, "tokens_position_add", m.positions)
     OPTIONS.update(min_liquidity_eth=0.5, max_top_holder_pct=10, buy_amount_eth=0.0001)
     return m
+
+
+@pytest.mark.asyncio
+async def test_the_token_must_move_from_the_pool_to_the_wallet(checks, monkeypatch):
+    from crypto_scanner.settings import SETTINGS
+
+    wallet = "0x" + "12" * 20
+    monkeypatch.setattr(SETTINGS, "wallet_address", wallet)
+
+    await v4.audit_v4([pool()])
+
+    to, amount = checks.quoter.functions.transfer.call_args.args
+    assert (to.lower(), amount) == (wallet, 1)
+    assert checks.moved.await_args.args[0]["from"].lower() == POOL_MANAGER
+    checks.marks.assert_awaited_once_with(TOKEN, "watched")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "outcome",
+    [ContractLogicError("blocked"), False],
+    ids=["reverts", "returns-false"],
+)
+async def test_a_token_that_wont_move_is_a_honeypot(checks, outcome):
+    if isinstance(outcome, Exception):
+        checks.moved.side_effect = outcome
+    else:
+        checks.moved.return_value = outcome
+
+    result = await v4.audit_v4([pool()])
+
+    checks.marks.assert_awaited_once_with(TOKEN, "honey-pot")
+    assert result["watched"] == []
+    checks.positions.assert_not_awaited()
 
 
 @pytest.mark.asyncio
