@@ -208,7 +208,7 @@ async def overview(request: web.Request) -> web.Response:
         if when != "Off" and (name != "Sell Monitor" or stats.get("active_positions"))
     ]
     tabs = "".join(
-        f"<a href='{home}?days={d}'{' class=on' if d == days else ''}>{label}</a>"
+        f"<a href='{home}?days={d}#stats'{' class=on' if d == days else ''}>{label}</a>"
         for d, label in STATS_PERIODS.items()
     )
     modes = await controls.monitors(request)
@@ -218,7 +218,7 @@ async def overview(request: web.Request) -> web.Response:
         heading("overview", "Overview")
         + await wallet
         + modes
-        + heading("overview", "Stats", 2)
+        + heading("overview", "Stats", 2).replace("<h2", "<h2 id='stats'", 1)
         + f"<div class='tabs'>{tabs}</div>{table}"
         + heading("chart", "Charts", 2)
         + charts

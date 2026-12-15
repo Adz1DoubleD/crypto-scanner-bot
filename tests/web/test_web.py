@@ -238,7 +238,8 @@ async def test_overview_shows_stats_and_charts(client):
     assert "Running P&amp;L (ETH)" in text
     assert "Watch Picks: Would Have Made (%)" in text
     assert text.count("<svg class='chart'") == 3
-    assert "class=on>7 Days" in text
+    assert "href='/scanner/?days=7#stats' class=on>7 Days" in text
+    assert "<h2 id='stats'>" in text
     assert "<td>Sell Monitor</td>" in text and "Next Sell" not in text
     assert "⏸" not in text and "(--)" not in text
 

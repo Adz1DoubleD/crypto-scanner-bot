@@ -156,6 +156,7 @@ header {
 header a { color: var(--text); text-decoration: none; font-weight: 700; font-size: 22px; }
 header a.home { font-size: 15px; font-weight: 600; color: var(--muted); }
 header .icons { display: flex; align-items: center; gap: 14px; }
+[id] { scroll-margin-top: 16px; }
 header a.bar { color: var(--muted); display: inline-flex; }
 header a.bar:hover { color: var(--text); }
 header a.bar svg.icon { width: 24px; height: 24px; margin: 0; }
