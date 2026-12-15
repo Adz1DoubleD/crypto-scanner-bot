@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.0.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v2.1.1...v3.0.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* `start_scanner_bot`, `stop_scanner_bot`, `scanner_block`, `balances_block`, `handle_button` and `handle_text_input` are replaced by `start_scanner`, `stop_scanner`, `crypto_tile` and `crypto_today`. `BOT_TOKEN`, `OWNER_ID`, `ALERTS_CHAT_ID` and `WEBSITE_URL` are no longer read; `SECRET_KEY` is required, and `PASSWORD_HASH` when run on its own. The New Token Monitor, the factory watchers, the alert switches and the new-pair settings are gone (removed from the database on start); `scanner_modes()` only reports `trending`. A `scanner_alerts` table is created on start.
+
+### Features
+
+* Trending-only website on Uniswap V2/V3/V4 and Aerodrome, no Telegram ([#113](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/113)) ([fb92262](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/fb922626c3afb8f4a5c693ebe5a53a25e2086068))
+
 ## [2.1.1](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v2.1.0...v2.1.1) (2026-11-30)
 
 
