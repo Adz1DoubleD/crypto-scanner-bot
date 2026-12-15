@@ -304,7 +304,18 @@ async def settings(request: web.Request) -> web.Response:
         if group == "monitors":
             body += f"<p class='muted'>{SELLING_NOTE}</p>"
     body += (
-        heading("data", "Data", 2)
+        heading("overview", "Appearance", 2)
+        + "<div class='card picks'>"
+        + "".join(
+            f"<button type='button' data-pick='{v}' aria-pressed='false' "
+            f"onclick=\"setTheme('{v}')\">{label}</button>"
+            for v, label in (("light", "Light"), ("dark", "Dark"), ("auto", "Auto"))
+        )
+        + "</div><script>(function(){var v='auto';try{v=localStorage.getItem("
+        "'theme')||'auto'}catch(e){}document.querySelectorAll('[data-pick]')"
+        ".forEach(function(b){b.setAttribute('aria-pressed',b.dataset.pick===v)})"
+        "})()</script>"
+        + heading("data", "Data", 2)
         + "<div class='card'>"
         + "".join(
             f"<div class='row'><span class='grow'>Export {name.capitalize()}"

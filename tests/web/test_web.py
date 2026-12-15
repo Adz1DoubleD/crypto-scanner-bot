@@ -147,6 +147,8 @@ async def test_inside_a_host_the_hosts_login_decides(client, monkeypatch):
     allowed = {"yes": False}
     monkeypatch.setattr(SETTINGS, "signed_in", lambda request: allowed["yes"])
     monkeypatch.setattr(SETTINGS, "login_url", "/login")
+    monkeypatch.setattr(SETTINGS, "home_url", "/")
+    monkeypatch.setattr(SETTINGS, "home_name", "yarco")
 
     out = await client.get("/scanner/positions", allow_redirects=False)
     allowed["yes"] = True
@@ -154,6 +156,7 @@ async def test_inside_a_host_the_hosts_login_decides(client, monkeypatch):
 
     assert out.status == 302 and out.headers["Location"] == "/login"
     assert "Positions</h1>" in page and "Log Out" not in page
+    assert "<a class='home' href='/'>" in page and "yarco</a>" in page
 
 
 async def test_unknown_pages_are_styled(client):

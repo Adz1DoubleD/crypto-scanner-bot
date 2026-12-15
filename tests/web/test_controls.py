@@ -49,6 +49,7 @@ async def test_settings_lists_every_group_and_the_data_tools(client, saved):  # 
     assert "class='small danger'>Clear</button>" in text
     assert "href='/scanner/export/positions'>Download</a>" in text
     assert "value='0.001'" in text
+    assert "data-pick='dark'" in text and "localStorage.getItem('theme')" in text
 
 
 async def test_a_mode_change_restarts_the_jobs_and_says_what_it_means(

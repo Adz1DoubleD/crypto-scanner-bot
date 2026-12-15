@@ -43,6 +43,9 @@ def respond(
             path=request.path[len(home) :] if request.path.startswith(home) else "",
             token=request.get(TOKEN, ""),
             own_login=SETTINGS.signed_in is None,
+            host=(SETTINGS.home_url, SETTINGS.home_name or "Home")
+            if SETTINGS.home_url
+            else None,
         ),
         content_type="text/html",
         status=status,

@@ -196,6 +196,8 @@ def scanner_settings(monkeypatch):
         "secret_key": "test-secret",
         "signed_in": None,
         "login_url": None,
+        "home_url": None,
+        "home_name": None,
         "notify": None,
         "db_url": None,
         "wallet_address": "0x" + "22" * 20,
