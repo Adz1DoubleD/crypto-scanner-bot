@@ -13,7 +13,7 @@ import sentry_sdk
 from . import push
 from .db.alerts import alert_add
 from .db.options import option_set
-from .db.tokens import clear_archive, db_total_mb
+from .db.tokens import clear_archive, clear_older_than, db_total_mb
 from .health import scanner_health
 from .helpers import plain
 from .settings import (
@@ -75,9 +75,13 @@ async def _send_sells(name: str) -> None:
 
 
 async def _send_health(name: str) -> None:
-    """Clean the database when it's near its limit, then alert on health
-    problems: when they start, after 12 hours, and when they're fixed."""
+    """Remove history older than keep_days, clean the database when it's near
+    its limit, then alert on health problems: when they start, after 12 hours,
+    and when they're fixed."""
     try:
+        keep = int(OPTIONS.get("keep_days") or 0)
+        if keep:
+            await clear_older_than(keep)
         limit = float(OPTIONS.get("db_cleanup_mb") or 0)
         if limit and await db_total_mb() >= limit:
             await clear_archive()

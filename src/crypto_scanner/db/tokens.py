@@ -40,6 +40,34 @@ async def clear_archive() -> int:
     return removed
 
 
+async def clear_older_than(days: int) -> int:
+    """Remove tokens found and positions closed more than days ago. Open
+    positions and their tokens are kept however old."""
+    async with db_session() as cur:
+        await cur.execute(
+            """
+            DELETE FROM positions
+            WHERE status IN ('completed', 'paper-closed')
+              AND last_updated < NOW() - INTERVAL %s DAY
+            """,
+            (days,),
+        )
+        removed = cur.rowcount
+        await cur.execute(
+            """
+            DELETE FROM tokens
+            WHERE found_at < NOW() - INTERVAL %s DAY
+              AND target_address NOT IN (
+                  SELECT target_address FROM positions
+                  WHERE status IN ('monitoring', 'paper')
+              )
+            """,
+            (days,),
+        )
+        removed += cur.rowcount
+    return removed
+
+
 async def db_total_mb() -> float:
     async with db_session() as cur:
         await cur.execute("SET SESSION information_schema_stats_expiry = 0")

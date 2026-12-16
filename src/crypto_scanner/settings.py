@@ -86,6 +86,7 @@ OPTION_DEFAULTS = {
     "dead_token_hours": 1.0,
     "max_hold_hours": 24.0,
     "health_check_interval": 60,
+    "keep_days": 30,
     "db_cleanup_mb": 4.0,
     "eth_bal_snapshot": 0.0,
     "eth_bal_snapshot_ts": 0.0,
@@ -168,6 +169,7 @@ GROUPS = {
             "sell_monitor_interval",
             "trending_monitor_interval",
             "health_check_interval",
+            "keep_days",
             "db_cleanup_mb",
         ],
     ),
@@ -195,6 +197,7 @@ LABELS = {
     "sell_monitor_interval": ("Sell Monitor", "min"),
     "trending_monitor_interval": ("Trending Token Monitor", "min"),
     "health_check_interval": ("Health Check", "min"),
+    "keep_days": ("Keep History For", "days"),
     "db_cleanup_mb": ("Auto-clean Database At", "MB"),
 }
 
@@ -219,6 +222,7 @@ LIMITS = {
     "sell_monitor_interval": (1, 10080),
     "trending_monitor_interval": (1, 10080),
     "health_check_interval": (1, 10080),
+    "keep_days": (0, 3650),
     "db_cleanup_mb": (0.5, 1000),
 }
 
