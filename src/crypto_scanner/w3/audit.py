@@ -32,6 +32,8 @@ async def check_honeypot(token_addr: str, chain_id: int = 8453) -> bool | None:
                 "https://api.honeypot.is/v2/IsHoneypot",
                 params={"address": token_addr, "chainID": chain_id},
             )
+            if resp.status_code == 404:
+                return None
             resp.raise_for_status()
             data = resp.json()
     except Exception as e:

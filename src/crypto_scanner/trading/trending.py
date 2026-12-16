@@ -130,7 +130,7 @@ async def run_trending_monitor() -> dict[str, Any]:
                 if pool_key
                 else await simulate_sell(conf, token_addr, c["pair_addr"])
             )
-            if pool_key and is_safe is None:
+            if is_safe is None:
                 is_safe = sellable
             tax_pct = float((gp_data or {}).get("sell_tax") or 0) * 100
 
@@ -148,8 +148,6 @@ async def run_trending_monitor() -> dict[str, Any]:
                 status, detail = "honey-pot", "honeypot.is"
             elif sellable is None:
                 status, detail = "sell-unchecked", "couldn't check the sale"
-            elif is_safe is None:
-                status, detail = "sell-unchecked", "honeypot.is didn't answer"
             elif gp_data is None:
                 status, detail = "no-data", ""
             elif sec_status not in ("clear", "owner-controls"):

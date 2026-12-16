@@ -83,3 +83,17 @@ async def test_check_honeypot_api_failure_is_unknown_not_honeypot(monkeypatch, c
 
     assert await audit.check_honeypot("0xtoken") is None
     reported.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_check_honeypot_unknown_pair_is_unknown_and_not_an_error(monkeypatch):
+    reported = MagicMock()
+    monkeypatch.setattr(
+        audit.httpx,
+        "AsyncClient",
+        client_returning(response({"code": 404, "error": "pair not found"}, 404)),
+    )
+    monkeypatch.setattr(audit.sentry_sdk, "capture_exception", reported)
+
+    assert await audit.check_honeypot("0xtoken") is None
+    reported.assert_not_called()

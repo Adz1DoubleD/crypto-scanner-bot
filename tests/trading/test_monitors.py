@@ -276,11 +276,6 @@ async def test_strategy_records_successful_buy(strat):
             lambda m: m.honeypot.configure_mock(return_value=False),
         ),
         (
-            "Couldn't Check (honeypot.is didn't answer)",
-            "sell-unchecked",
-            lambda m: m.honeypot.configure_mock(return_value=None),
-        ),
-        (
             "No Data",
             "no-data",
             lambda m: m.audit.configure_mock(return_value=("clear", True, None)),
@@ -321,6 +316,29 @@ async def test_strategy_rejects_unsafe_tokens(strat, text, status, setup):
     assert f"🚫 A — {text}" in summary
     assert "🛡️ Passed: `0`" in summary
     assert "🛒 Bought: `0`" in summary
+
+
+@pytest.mark.asyncio
+async def test_strategy_trusts_its_own_sale_test_when_honeypot_is_has_no_answer(strat):
+    strat.honeypot.return_value = None
+    strat.candidates.return_value = ([cand("A")], None)
+
+    summary = (await trending.run_trending_monitor())["text"]
+
+    assert "🛒 Bought: `1`" in summary
+    strat.strat_add.assert_awaited_once_with("0xa", "0xpair-a", "A", "monitoring")
+
+
+@pytest.mark.asyncio
+async def test_strategy_no_answer_and_no_sale_test_is_unchecked(strat):
+    strat.honeypot.return_value = None
+    strat.simulate.return_value = None
+    strat.candidates.return_value = ([cand("A")], None)
+
+    summary = (await trending.run_trending_monitor())["text"]
+
+    strat.buy.assert_not_awaited()
+    assert "🚫 A — Couldn't Check (couldn't check the sale)" in summary
 
 
 @pytest.mark.asyncio
