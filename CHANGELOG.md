@@ -1,58 +1,64 @@
 # Changelog
 
-## [3.1.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v3.0.0...v3.1.0) (2026-12-16)
+Earlier versions were the beta: see `beta-1.0.0` … `beta-3.1.0`.
+
+## Beta (before 1.0.0)
+
+Everything before 1.0.0 was the beta. Its GitHub releases are tagged beta-<version>, and 2.0.0 to 3.1.0 are yanked on PyPI (earlier ones were released as pair-scanner-bot).
+
+### [beta 3.1.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/beta-3.0.0...beta-3.1.0) (2026-12-16)
 
 
-### Features
+#### Features
 
 * alerts kept in scanner_settings, and a tile note while alerts wait ([#120](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/120)) ([ac42775](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/ac42775bfb98394e93a06ae55795a34f406716b8))
 
-## [3.0.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v2.1.1...v3.0.0) (2026-12-15)
+### [beta 3.0.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/beta-2.1.1...beta-3.0.0) (2026-12-15)
 
 
-### ⚠ BREAKING CHANGES
+#### ⚠ BREAKING CHANGES
 
 * `start_scanner_bot`, `stop_scanner_bot`, `scanner_block`, `balances_block`, `handle_button` and `handle_text_input` are replaced by `start_scanner`, `stop_scanner`, `crypto_tile` and `crypto_today`. `BOT_TOKEN`, `OWNER_ID`, `ALERTS_CHAT_ID` and `WEBSITE_URL` are no longer read; `SECRET_KEY` is required, and `PASSWORD_HASH` when run on its own. The New Token Monitor, the factory watchers, the alert switches and the new-pair settings are gone (removed from the database on start); `scanner_modes()` only reports `trending`. A `scanner_alerts` table is created on start.
 
-### Features
+#### Features
 
 * Trending-only website on Uniswap V2/V3/V4 and Aerodrome, no Telegram ([#113](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/113)) ([fb92262](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/fb922626c3afb8f4a5c693ebe5a53a25e2086068))
 
-## [2.1.1](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v2.1.0...v2.1.1) (2026-11-30)
+### [beta 2.1.1](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/beta-2.1.0...beta-2.1.1) (2026-11-30)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * **deps:** allow sentry-sdk 3 ([#111](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/111)) ([d9f9bfc](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/d9f9bfc9488476dc29c973ea703cf0ff2d072115))
 
-## [2.1.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v2.0.0...v2.1.0) (2026-11-30)
+### [beta 2.1.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/beta-2.0.0...beta-2.1.0) (2026-11-30)
 
 
-### Features
+#### Features
 
 * sell positions held longer than a max hold time ([#110](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/110)) ([bb99a5a](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/bb99a5a3a60d47d38111e155d1107144c19e394d))
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * only count tokens past their audit cooldown as a backlog ([#108](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/108)) ([733b62c](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/733b62c91e3b80bb13cebd428155284dc2c44cea))
 
 
-### Dependencies
+#### Dependencies
 
 * **deps-dev:** bump ruff from 0.17.5 to 0.17.6 in the python group ([#73](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/73)) ([543a44d](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/543a44df1c965c510926a350192802618f4b3822))
 
-## [2.0.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.9.3...v2.0.0) (2026-11-29)
+### [beta 2.0.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/beta-1.9.3...beta-2.0.0) (2026-11-29)
 
 
-### ⚠ BREAKING CHANGES
+#### ⚠ BREAKING CHANGES
 
 * renamed table, settings and scanner_modes() keys.
 * renamed settings and scanner_modes() key.
 * new package and import name.
 * new package and import name.
 
-### Features
+#### Features
 
 * call the pairs monitor new_tokens in settings and buttons ([#103](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/103)) ([0e9246c](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/0e9246c7c42538f4cf161d7c20cc9e0cd5ae5cbf))
 * keep watch-mode picks out of Telegram unless Watch Alerts is on ([#105](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/105)) ([36b6136](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/36b61360fbd2b65ede8dcf22554458dece7b4ab2))
@@ -61,142 +67,142 @@
 * rename to crypto-token-scanner and call Pairs New Tokens ([#98](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/98)) ([41a6d24](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/41a6d240d3f011b386f78d57e9202560e6aee562))
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * check watch picks every 5 min and skip the gas call on quotes ([#96](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/96)) ([000eecd](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/000eecd95d2d0652094fdc74f6431245512205d4))
 * say Tokens on the export and clear buttons and in website addresses ([#102](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/102)) ([c4ecdc1](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/c4ecdc1bbdca91a55edb889df43f189556b12e6c))
 
-## [1.9.3](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.9.2...v1.9.3) (2026-11-29)
+### [beta 1.9.3](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.9.2...beta-1.9.3) (2026-11-29)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * treat daily, quota and payment limits like monthly ones ([#94](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/94)) ([d4006a3](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/d4006a3dcce052108c5e861750f12bc4a007271f))
 
-## [1.9.2](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.9.1...v1.9.2) (2026-11-29)
+### [beta 1.9.2](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.9.1...beta-1.9.2) (2026-11-29)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * skip a node at its monthly limit for 24h ([#92](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/92)) ([2d0c471](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/2d0c4716e80e390ef26d85efa0292d1051d7b375))
 
-## [1.9.1](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.9.0...v1.9.1) (2026-11-29)
+### [beta 1.9.1](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.9.0...beta-1.9.1) (2026-11-29)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * skip an RPC node for hours once it hits its monthly limit ([#90](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/90)) ([6c98a3f](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/6c98a3fb428d684cb1a181e8925f5250c7cc8ad1))
 
-## [1.9.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.8.0...v1.9.0) (2026-11-29)
+### [beta 1.9.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.8.0...beta-1.9.0) (2026-11-29)
 
 
-### Features
+#### Features
 
 * add a website for the scanner's owner ([#88](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/88)) ([2f5fe5a](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/2f5fe5a79d5367c28e3db5afd5f1edc0b9cbdd7e))
 
-## [1.8.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.7.0...v1.8.0) (2026-11-28)
+### [beta 1.8.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.7.0...beta-1.8.0) (2026-11-28)
 
 
-### Features
+#### Features
 
 * sell-check v4 picks and track them as pretend positions ([#86](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/86)) ([38bbee4](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/38bbee46cd8200aec1c6f00d7d17554b72a4f138))
 
-## [1.7.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.6.0...v1.7.0) (2026-11-28)
+### [beta 1.7.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.6.0...beta-1.7.0) (2026-11-28)
 
 
-### Features
+#### Features
 
 * reject spam token names ([#84](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/84)) ([ab92205](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/ab922055ee8f17c6e5c931c830033595e7d1287a))
 
-## [1.6.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.5.1...v1.6.0) (2026-11-27)
+### [beta 1.6.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.5.1...beta-1.6.0) (2026-11-27)
 
 
-### Features
+#### Features
 
 * watch new Uniswap v4 pools (watch-only) ([#82](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/82)) ([fd7ce43](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/fd7ce432064c4bf25c135e967af8fab9cec4ccde))
 
-## [1.5.1](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.5.0...v1.5.1) (2026-11-27)
+### [beta 1.5.1](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.5.0...beta-1.5.1) (2026-11-27)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * stop calling established tokens honeypots ([#80](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/80)) ([4c1740c](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/4c1740cafc5c8633b332e1cce86f0df1f8e02a3d))
 
-## [1.5.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.4.6...v1.5.0) (2026-11-26)
+### [beta 1.5.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.4.6...beta-1.5.0) (2026-11-26)
 
 
-### Features
+#### Features
 
 * clearer health alerts with counts ([#78](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/78)) ([ed3403a](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/ed3403a738c282f747b3922b408b149b56ef036e))
 
-## [1.4.6](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.4.5...v1.4.6) (2026-11-26)
+### [beta 1.4.6](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.4.5...beta-1.4.6) (2026-11-26)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * stop checking pools that have no liquidity ([#76](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/76)) ([9887bb8](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/9887bb8b35286d1887b592b4554c55890d1d570f))
 
-## [1.4.5](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.4.4...v1.4.5) (2026-11-24)
+### [beta 1.4.5](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.4.4...beta-1.4.5) (2026-11-24)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * switch RPC on rate limits, poll for pairs every 30s, hide API keys in alerts, and retry unchecked sells ([#74](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/74)) ([213a50a](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/213a50a7afc5d7959289f8e3987bc1ff4a663b21))
 
-## [1.4.4](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.4.3...v1.4.4) (2026-11-20)
+### [beta 1.4.4](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.4.3...beta-1.4.4) (2026-11-20)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * head the brief dashboard summary '🤖 Token Scanner' ([#68](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/68)) ([33233f9](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/33233f9d555929c4bb28ce7a3e2e1df19de1ca86))
 * keep the pairs watcher within free RPC log limits ([#71](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/71)) ([7dda8a7](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/7dda8a79b64a932d44dc949e5bc52164e6b59286))
 
-## [1.4.3](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.4.2...v1.4.3) (2026-11-20)
+### [beta 1.4.3](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.4.2...beta-1.4.3) (2026-11-20)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * (dashboard): refine stat_text handling for brief mode ([d9309c8](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/d9309c809238ca0ae3e87176d0039c0956699809))
 
-## [1.4.2](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.4.1...v1.4.2) (2026-11-20)
+### [beta 1.4.2](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.4.1...beta-1.4.2) (2026-11-20)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * refactor(dashboard): enhance stat_text formatting and brief mode output ([4c7f38c](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/4c7f38c21d8cdc699e6c6cb4505d506814908a06))
 
-## [1.4.1](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.4.0...v1.4.1) (2026-11-20)
+### [beta 1.4.1](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.4.0...beta-1.4.1) (2026-11-20)
 
 
-### Bug Fixes
+#### Bug Fixes
 
 * refactor(dashboard): simplify stat_text generation and improve brief mode handling ([062e182](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/062e182003a8e6560ef12a82782287618c9fddbc))
 
-## [1.4.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.3.0...v1.4.0) (2026-11-19)
+### [beta 1.4.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.3.0...beta-1.4.0) (2026-11-19)
 
 
-### Features
+#### Features
 
 * document and type the public functions, and add scanner_modes() ([#53](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/53)) ([d7f9cce](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/d7f9cced4b9ecca0590c5de93c401601bc09af6a))
 * sell rules use what a sale would really return, and Watch picks are followed ([#51](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/51)) ([7f097d6](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/7f097d6c95a7bfae8a02f8d1693f6955a1381966))
 * the dashboard is the scanner's home screen ([#56](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/56)) ([7111a12](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/7111a12740d732bbd06481de418f16ded6cd0ee7))
 
 
-### Documentation
+#### Documentation
 
 * describe real sale quotes, followed Watch picks and the Strategy checks ([#57](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/57)) ([cc51d3a](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/cc51d3a44aa463a18084b0012475dfdf81f6a2b3))
 
-## [1.3.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.2.0...v1.3.0) (2026-11-19)
+### [beta 1.3.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.2.0...beta-1.3.0) (2026-11-19)
 
 
-### Features
+#### Features
 
 * safer Strategy buys, and a health check for the Strategy side ([#49](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/49)) ([b4cbca7](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/b4cbca7e2ba3ed5515ac329be5f1b202b60a916a))
 
-## [1.2.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.1.0...v1.2.0) (2026-11-19)
+### [beta 1.2.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.1.0...beta-1.2.0) (2026-11-19)
 
 
-### Features
+#### Features
 
 * a switch per alert type, and losses shown on their own ([#44](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/44)) ([bc9f856](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/bc9f8566b6e8bd324717a5642bc37c34c1dcf0a2))
 * a total for both monitors on the dashboard, and P&L per monitor ([#46](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/46)) ([1dfd29a](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/1dfd29a6fbe7b998e69dce55f00139140e721df6))
@@ -204,19 +210,19 @@
 * start the trailing stop earlier, and reject tokens with one big holder ([#40](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/40)) ([140de8b](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/140de8bd8ca64a8070842df78950e3ff86a00484))
 * stats per monitor, would-buy counts, and every loss in the P&L ([#45](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/45)) ([dd0ee6c](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/dd0ee6cb07a9b7717947878996eca4b143974642))
 
-## [1.1.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/v1.0.0...v1.1.0) (2026-11-19)
+### [beta 1.1.0](https://github.com/Adz1DoubleD/pair-scanner-bot/compare/beta-1.0.0...beta-1.1.0) (2026-11-19)
 
 
-### Features
+#### Features
 
 * a mode for each monitor ([#38](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/38)) ([c714caa](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/c714caa7dd2d6c6a51770553d92861936c9a38ca))
 * Off, Watch and Live modes, and health alerts that say it once ([#36](https://github.com/Adz1DoubleD/pair-scanner-bot/issues/36)) ([f5eb528](https://github.com/Adz1DoubleD/pair-scanner-bot/commit/f5eb528ef87b4150ee919d7c9728e0ac8d3dbbe9))
 
-## 1.0.0 (2026-11-19)
+### beta 1.0.0 (2026-11-19)
 
 First public release.
 
-### Features
+#### Features
 
 * Watches the Uniswap V2, Uniswap V3 and Aerodrome factories on Base for new pools paired with WETH.
 * Audits each pair: liquidity, liquidity-to-market-cap ratio, locked LP, taxes, contract security (GoPlus), honeypot risk (honeypot.is) and a simulated sale.
