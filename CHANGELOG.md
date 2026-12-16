@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v3.0.0...v3.1.0) (2026-12-16)
+
+
+### Features
+
+* alerts kept in scanner_settings, and a tile note while alerts wait ([#120](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/120)) ([ac42775](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/ac42775bfb98394e93a06ae55795a34f406716b8))
+
 ## [3.0.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v2.1.1...v3.0.0) (2026-12-15)
 
 
