@@ -1,6 +1,7 @@
 """Creating the tables and loading the saved settings on start."""
 
 import json
+from datetime import timezone
 
 from ..settings import (
     ACCESS,
@@ -128,15 +129,25 @@ async def init_scanner_db() -> None:
             await cur.execute("ALTER TABLE scanner_settings MODIFY value TEXT NOT NULL")
 
         await cur.execute("SHOW TABLES LIKE 'scanner_alerts'")
-        if not await cur.fetchone():
-            await cur.execute("""
-                CREATE TABLE scanner_alerts (
-                    id INT AUTO_INCREMENT PRIMARY KEY,
-                    sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    text TEXT NOT NULL,
-                    links TEXT NULL
-                )
-            """)
+        if await cur.fetchone():
+            await cur.execute(
+                "SELECT id, sent_at, text, links FROM scanner_alerts "
+                "ORDER BY id DESC LIMIT 50"
+            )
+            moved = [
+                {
+                    "id": r["id"],
+                    "sent_at": r["sent_at"].replace(tzinfo=timezone.utc).isoformat(),
+                    "text": r["text"],
+                    "links": json.loads(r["links"]) if r["links"] else [],
+                }
+                for r in await cur.fetchall() or []
+            ]
+            await cur.execute(
+                "INSERT IGNORE INTO scanner_settings (name, value) VALUES (%s, %s)",
+                ("alerts", json.dumps(moved)),
+            )
+            await cur.execute("DROP TABLE scanner_alerts")
 
         await cur.execute(
             "UPDATE IGNORE scanner_settings SET name = CASE name "

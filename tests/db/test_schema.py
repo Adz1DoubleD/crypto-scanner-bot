@@ -1,7 +1,9 @@
+from datetime import datetime
+
 import pytest
 
 import crypto_scanner.db as db
-from crypto_scanner.settings import OPTION_DEFAULTS, OPTIONS
+from crypto_scanner.settings import ACCESS, OPTION_DEFAULTS, OPTIONS
 
 
 def fake_db(make_cursor, tables=(), stored=(), host=None, columns=()):
@@ -23,6 +25,10 @@ def fake_db(make_cursor, tables=(), stored=(), host=None, columns=()):
                     self.columns.add("pool_key")
             if sql.startswith("RENAME TABLE pairs TO tokens"):
                 self.tables = self.tables - {"pairs"} | {"tokens"}
+            if sql.startswith("DROP TABLE"):
+                self.tables.discard(sql.split()[2])
+            if sql.startswith("INSERT IGNORE INTO scanner_settings"):
+                self.stored.append({"name": args[1][0], "value": args[1][1]})
             if sql.startswith("INSERT INTO scanner_settings"):
                 self.stored.append({"name": args[1][0], "value": args[1][1]})
 
@@ -42,6 +48,15 @@ def fake_db(make_cursor, tables=(), stored=(), host=None, columns=()):
         async def _fetchall(self):
             if self.calls[-1][0].startswith("SELECT name, value FROM scanner_settings"):
                 return list(self.stored)
+            if self.calls[-1][0].startswith("SELECT id, sent_at, text, links"):
+                return [
+                    {
+                        "id": 7,
+                        "sent_at": datetime(2026, 12, 16, 5, 0),
+                        "text": "Buy failed",
+                        "links": '[["Tx", "https://basescan.org"]]',
+                    }
+                ]
             return []
 
     return Cursor()
@@ -56,7 +71,7 @@ async def test_a_new_database_gets_its_tables_and_safe_defaults(
 
     await db.init_scanner_db()
 
-    assert cur.tables == {"tokens", "positions", "scanner_settings", "scanner_alerts"}
+    assert cur.tables == {"tokens", "positions", "scanner_settings"}
     assert capsys.readouterr().out.splitlines() == [
         f"✅ Crypto scanner database ready: 12 tokens, 3 positions, "
         f"{len(OPTION_DEFAULTS)} settings"
@@ -159,7 +174,7 @@ async def test_the_old_pairs_table_and_settings_get_their_new_names(
     await db.init_scanner_db()
 
     sql = [" ".join(c[0].split()) for c in cur.calls]
-    assert cur.tables == {"tokens", "positions", "scanner_settings", "scanner_alerts"}
+    assert cur.tables == {"tokens", "positions", "scanner_settings"}
     assert "RENAME TABLE pairs TO tokens" in sql
     assert (
         "UPDATE tokens SET source = IF(source = 'strat', 'trending', 'new') "
@@ -169,3 +184,28 @@ async def test_the_old_pairs_table_and_settings_get_their_new_names(
     renamed = next(s for s in sql if s.startswith("UPDATE IGNORE scanner_settings"))
     assert "WHEN 'strategy_mode' THEN 'trending_mode'" in renamed
     assert "REPLACE(name, 'strat_', 'trending_')" in renamed
+
+
+@pytest.mark.asyncio
+async def test_old_alerts_move_into_settings_and_their_table_goes(
+    make_cursor, patch_session
+):
+    cur = patch_session(
+        db.schema,
+        fake_db(
+            make_cursor,
+            tables={"tokens", "positions", "scanner_settings", "scanner_alerts"},
+        ),
+    )
+
+    await db.init_scanner_db()
+
+    assert cur.tables == {"tokens", "positions", "scanner_settings"}
+    assert ACCESS["alerts"] == [
+        {
+            "id": 7,
+            "sent_at": "2026-12-16T05:00:00+00:00",
+            "text": "Buy failed",
+            "links": [["Tx", "https://basescan.org"]],
+        }
+    ]

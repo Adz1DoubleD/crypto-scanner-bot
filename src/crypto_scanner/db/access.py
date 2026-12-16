@@ -1,5 +1,6 @@
-"""The owner's devices, fingerprint keys and notification sign-ups, kept as rows of
-scanner_settings, for when the scanner has its own login."""
+"""Lists kept as rows of scanner_settings: the owner's devices, fingerprint keys
+and notification sign-ups for when the scanner has its own login, and the recent
+alerts."""
 
 import json
 from typing import Any

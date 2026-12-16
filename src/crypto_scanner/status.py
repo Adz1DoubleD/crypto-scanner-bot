@@ -40,7 +40,7 @@ async def health(request: web.Request) -> web.Response:
         f"<div class='card text'>{message(part)}</div>"
         for part in report["text"].split("\n\n")
     )
-    sent = await alerts_get(20)
+    sent = alerts_get(20)
     title = heading("alerts", "Recent Alerts", 2)
     recent = (
         "<div class='heading' id='alerts'>"
