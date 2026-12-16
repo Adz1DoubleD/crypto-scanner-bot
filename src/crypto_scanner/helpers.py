@@ -1,5 +1,6 @@
 """Small formatting and HTTP helpers shared across the scanner."""
 
+import logging
 import re
 from datetime import datetime
 from typing import Any
@@ -10,6 +11,7 @@ import sentry_sdk
 
 from .settings import SETTINGS
 
+logger = logging.getLogger(__name__)
 GECKO_POOLS = "https://api.geckoterminal.com/api/v2/networks/base/pools"
 EMOJI = re.compile("[\U0001f000-\U0001faff\u2600-\u27bf\u2b00-\u2bff\u20bf]\ufe0f?")
 TREE = re.compile(r"^\s*[├└•]\s*")
@@ -91,6 +93,9 @@ async def fetch(
 
                 return {"error": True, "status": response.status}
 
+    except (aiohttp.ClientError, TimeoutError) as e:
+        logger.warning("[GeckoTerminal] no answer from %s (%s)", url, type(e).__name__)
+        return {"error": True, "status": 999, "message": str(e)}
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return {"error": True, "status": 999, "message": str(e)}

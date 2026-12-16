@@ -68,7 +68,7 @@ Behind a proxy, the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its
 | `private_key` | `PRIVATE_KEY` | Only to trade. Without it the scanner can't go Live |
 | `alchemy_api_key`, `ankr_api_key` | `ALCHEMY_API_KEY`, `ANKR_API_KEY` | Optional RPC keys, tried before the public nodes |
 | `timezone` | `TIMEZONE` | Default `Europe/London` |
-| | `SENTRY_DSN` (standalone) | Optional error reporting when run on its own |
+| | `SENTRY_DSN` (standalone) | Optional error reporting to Sentry when run on its own, tagged with the scanner's version. See [Errors](#errors) |
 | `mode` | `MODE` | `off` or `watch` to cap the monitor at that mode for this run only, without changing the saved modes. A host passes `mode="off"` for local runs |
 | `db_dashboard_url` | `DB_DASHBOARD_URL` | Optional web page for your database, such as its Heroku resources page. Database health alerts link to it. Never put `DB_URL` here: it holds the password |
 
@@ -109,6 +109,10 @@ The host can also use:
 - `await crypto_today()` returns a few lines for the host's daily briefing: the wallet's balance always, and while a monitor is on, the monitors' modes, how many positions are open and the last 24 hours (Live, and Watch & Beta). Each line is plain text, or `(text, "warn")` for one that needs a look.
 - `scanner_health()` returns the RPC, wallet and monitor status as text, plus its alerts, so a host can show them in its own health check if it wants. It only reads: it never changes settings or cleans the database.
 - `scanner_modes()` returns each monitor's mode for this run, such as `{"trending": "watch"}`, so a host can tell whether the scanner is doing anything.
+
+## Errors
+
+The scanner's own bugs and database failures go to Sentry: on its own through `SENTRY_DSN`, inside a host through the host's Sentry. An outside service being down, slow, rate limited or answering with a server error (honeypot.is, GoPlus, GeckoTerminal, the RPC nodes, the push service) isn't a bug: it's logged as one warning line, the check counts as unknown as before, and the health check alerts when RPCs or the pool list keep failing. A trade the node refuses (such as a nonce or funds problem) still goes to Sentry.
 
 ## Development
 

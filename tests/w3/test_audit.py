@@ -1,5 +1,6 @@
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 from hexbytes import HexBytes
 
@@ -242,7 +243,7 @@ async def test_top_holder_ignores_pools_lockers_and_burns(monkeypatch):
             return False
 
         async def get(self, url):
-            return type("R", (), {"json": lambda self: body})()
+            return httpx.Response(200, json=body, request=httpx.Request("GET", url))
 
     monkeypatch.setattr(w3_audit.httpx, "AsyncClient", Client)
 
@@ -300,7 +301,7 @@ async def test_owner_controls_are_kept_apart_from_real_traps(
             return False
 
         async def get(self, url):
-            return type("R", (), {"json": lambda self: body})()
+            return httpx.Response(200, json=body, request=httpx.Request("GET", url))
 
     monkeypatch.setattr(w3_audit.httpx, "AsyncClient", Client)
 
@@ -324,7 +325,7 @@ async def test_goplus_with_no_result_is_no_data_not_an_error(monkeypatch):
 
         async def get(self, url):
             body = {"code": 4029, "message": "too many requests", "result": None}
-            return type("R", (), {"json": lambda self: body})()
+            return httpx.Response(200, json=body, request=httpx.Request("GET", url))
 
     reported = []
     monkeypatch.setattr(w3_audit.httpx, "AsyncClient", Client)
@@ -378,3 +379,74 @@ async def test_candidates_include_v4_pools_paired_with_native_eth(monkeypatch):
 
     assert error is None
     assert [(c["pair_addr"], c["v4"]) for c in found] == [(v4_id, True)]
+
+
+def goplus_answering(status, body):
+    class Client:
+        def __init__(self, **_):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+        async def get(self, url):
+            return httpx.Response(status, json=body, request=httpx.Request("GET", url))
+
+    return Client
+
+
+@pytest.mark.asyncio
+async def test_goplus_down_is_no_data_and_only_a_warning(monkeypatch, caplog):
+    reported = MagicMock()
+    monkeypatch.setattr(
+        w3_audit.httpx, "AsyncClient", goplus_answering(503, {"error": "down"})
+    )
+    monkeypatch.setattr(w3_audit.sentry_sdk, "capture_exception", reported)
+
+    assert await w3_audit.get_security_audit("0xtoken", 8453) == (
+        "no-data",
+        False,
+        None,
+    )
+    reported.assert_not_called()
+    assert "[GoPlus]" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_goplus_answer_we_cant_read_still_goes_to_sentry(monkeypatch):
+    reported = MagicMock()
+    monkeypatch.setattr(
+        w3_audit.httpx,
+        "AsyncClient",
+        goplus_answering(200, {"result": {"0xtoken": {"holders": [7]}}}),
+    )
+    monkeypatch.setattr(w3_audit.sentry_sdk, "capture_exception", reported)
+
+    assert (await w3_audit.get_security_audit("0xtoken", 8453))[0] == "no-data"
+    reported.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error, sentry",
+    [(TimeoutError(), False), (KeyError("weth"), True)],
+    ids=["rpc-timeout", "our-bug"],
+)
+async def test_a_pool_read_failure_is_a_warning_unless_it_is_our_bug(
+    monkeypatch, caplog, error, sentry
+):
+    reported = MagicMock()
+    monkeypatch.setattr(w3_audit, "open_w3", AsyncMock(side_effect=error))
+    monkeypatch.setattr(w3_audit.sentry_sdk, "capture_exception", reported)
+
+    stats = await w3_audit.get_token_metrics(
+        {"target_address": "0x" + "11" * 20, "pair_address": "0x" + "22" * 20},
+        NETWORKS["Base"],
+    )
+
+    assert stats["success"] is False
+    assert reported.called is sentry
+    assert ("[RPC]" in caplog.text) is not sentry

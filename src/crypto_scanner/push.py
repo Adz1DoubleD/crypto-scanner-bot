@@ -6,8 +6,10 @@ host's notify instead."""
 import asyncio
 import base64
 import json
+import logging
 from functools import cache
 
+import aiohttp
 import sentry_sdk
 from cryptography.hazmat.primitives import serialization
 from py_vapid import Vapid02
@@ -16,6 +18,7 @@ from pywebpush import WebPushException, webpush_async
 from .db.access import access_save
 from .settings import ACCESS, SETTINGS
 
+logger = logging.getLogger(__name__)
 ALERTS = {"path": "/scanner/alerts"}
 
 
@@ -65,8 +68,14 @@ async def send(text: str) -> None:
         except WebPushException as e:
             if e.response is not None and e.response.status in (404, 410):
                 gone.append(phone["endpoint"])
+            elif e.response is not None and (
+                e.response.status == 429 or e.response.status >= 500
+            ):
+                logger.warning("[Push] service busy (%s)", e.response.status)
             else:
                 sentry_sdk.capture_exception(e)
+        except (aiohttp.ClientError, TimeoutError) as e:
+            logger.warning("[Push] no answer (%s)", type(e).__name__)
         except Exception as e:
             sentry_sdk.capture_exception(e)
 

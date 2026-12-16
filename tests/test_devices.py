@@ -159,3 +159,44 @@ async def test_alerts_are_pushed_only_without_a_host(monkeypatch):
     await jobs.send_alert("💰 *Sold*\n └ $B")
 
     sent.assert_awaited_once_with("Sold\n- $A")
+
+
+async def test_a_busy_push_service_is_a_warning_and_a_refusal_goes_to_sentry(
+    monkeypatch, caplog
+):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from pywebpush import WebPushException
+
+    import crypto_scanner.push as push
+
+    answers = {
+        "https://push.example/busy": 503,
+        "https://push.example/refused": 403,
+        "https://push.example/gone": 410,
+    }
+
+    async def webpush_async(info, *args, **kwargs):
+        response = SimpleNamespace(status=answers[info["endpoint"]])
+        raise WebPushException("push failed", response=response)
+
+    reported = MagicMock()
+    saved = AsyncMock()
+    monkeypatch.setattr(push, "webpush_async", webpush_async)
+    monkeypatch.setattr(push.sentry_sdk, "capture_exception", reported)
+    monkeypatch.setattr(push, "access_save", saved)
+    monkeypatch.setattr(SETTINGS, "push_key", "key")
+    monkeypatch.setitem(
+        ACCESS, "phones", [{"endpoint": url, "keys": {}} for url in answers]
+    )
+
+    await push.send("Title\nBody")
+
+    reported.assert_called_once()
+    assert reported.call_args.args[0].response.status == 403
+    assert "[Push] service busy (503)" in caplog.text
+    assert [p["endpoint"] for p in saved.call_args.args[1]] == [
+        "https://push.example/busy",
+        "https://push.example/refused",
+    ]

@@ -1,6 +1,7 @@
 """Buying, selling, sale quotes and sell simulations."""
 
 import asyncio
+import logging
 import time
 from typing import Any, cast
 
@@ -8,7 +9,12 @@ import sentry_sdk
 from eth_abi import encode
 from eth_utils import keccak, to_hex
 from web3 import AsyncWeb3, Web3
-from web3.exceptions import ContractLogicError, TimeExhausted
+from web3.exceptions import (
+    BadFunctionCallOutput,
+    ContractLogicError,
+    TimeExhausted,
+    Web3RPCError,
+)
 from web3.types import TxParams
 
 from ..networks import (
@@ -21,8 +27,9 @@ from ..networks import (
     V3_ROUTER_SELF,
 )
 from ..settings import MODE_LIVE, MODE_OFF, MONITORS, OPTIONS, SETTINGS, current_mode
-from . import open_w3, pool_kind
+from . import RPC_ERRORS, open_w3, pool_kind
 
+logger = logging.getLogger(__name__)
 DUST_GAS_UNITS = 300_000
 WATCH_ONLY = "Watch mode: no buys"
 OFF = "Off: no trades are sent"
@@ -157,7 +164,10 @@ async def execute_buy(
 
     except Exception as e:
         await nonce_manager.reset(account.address)
-        sentry_sdk.capture_exception(e)
+        if isinstance(e, RPC_ERRORS) and not isinstance(e, Web3RPCError):
+            logger.warning("[RPC] buy of %s failed (%s)", token_addr, type(e).__name__)
+        else:
+            sentry_sdk.capture_exception(e)
         return None, str(e)
 
 
@@ -333,6 +343,8 @@ async def execute_sell(
                 ):
                     await asyncio.sleep(2)
                     continue
+                if not isinstance(est_e, (*RPC_ERRORS, ContractLogicError)):
+                    sentry_sdk.capture_exception(est_e)
                 await nonce_manager.reset(account.address)
                 return None, est_e.args[0] if est_e.args else str(est_e)
 
@@ -374,6 +386,8 @@ async def execute_sell(
                 receipt["blockNumber"],
             )
         except Exception as call_e:
+            if not isinstance(call_e, (*RPC_ERRORS, ContractLogicError)):
+                sentry_sdk.capture_exception(call_e)
             return None, str(call_e)
 
         return None, "SELL_REVERTED"
@@ -381,7 +395,10 @@ async def execute_sell(
     except Exception as e:
         if account:
             await nonce_manager.reset(account.address)
-        sentry_sdk.capture_exception(e)
+        if isinstance(e, RPC_ERRORS) and not isinstance(e, Web3RPCError):
+            logger.warning("[RPC] sale of %s failed (%s)", token_addr, type(e).__name__)
+        else:
+            sentry_sdk.capture_exception(e)
         return None, str(e)
 
 
@@ -435,9 +452,23 @@ async def simulate_sell(
             return False
         except Exception as e:
             err = str(e).lower()
-            return False if ("revert" in err or "execution reverted" in err) else None
+            if "revert" in err or "execution reverted" in err:
+                return False
+            if isinstance(e, RPC_ERRORS):
+                logger.warning(
+                    "[RPC] sale check of %s failed (%s)", token_addr, type(e).__name__
+                )
+            else:
+                sentry_sdk.capture_exception(e)
+            return None
 
-    except Exception:
+    except (*RPC_ERRORS, BadFunctionCallOutput, ContractLogicError) as e:
+        logger.warning(
+            "[RPC] sale check of %s failed (%s)", token_addr, type(e).__name__
+        )
+        return None
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
         return None
 
 
@@ -476,7 +507,10 @@ async def fake_holding(
                 if await read({token_addr: {"stateDiff": {key: big_hex}}}) == big:
                     found[name] = key
                     break
-            except Exception:
+            except (*RPC_ERRORS, BadFunctionCallOutput, ContractLogicError):
+                continue
+            except Exception as e:
+                sentry_sdk.capture_exception(e)
                 continue
         else:
             return None

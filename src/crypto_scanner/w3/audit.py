@@ -2,12 +2,14 @@
 honeypots and pool data."""
 
 import asyncio
+import logging
 from decimal import Decimal, getcontext
 from typing import Any
 
 import httpx
 import sentry_sdk
 from web3 import Web3
+from web3.exceptions import BadFunctionCallOutput, ContractLogicError
 
 from ..helpers import GECKO_POOLS, fetch, to_float
 from ..networks import (
@@ -19,8 +21,9 @@ from ..networks import (
     V4_STATE_VIEW_ABI,
     WETH_ABI,
 )
-from . import open_w3, pool_kind
+from . import RPC_ERRORS, open_w3, pool_kind
 
+logger = logging.getLogger(__name__)
 getcontext().prec = 50
 GECKO_PAUSE = 2.1
 
@@ -36,6 +39,11 @@ async def check_honeypot(token_addr: str, chain_id: int = 8453) -> bool | None:
                 return None
             resp.raise_for_status()
             data = resp.json()
+    except httpx.HTTPError as e:
+        logger.warning(
+            "[honeypot.is] no answer for %s (%s)", token_addr, type(e).__name__
+        )
+        return None
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return None
@@ -132,6 +140,7 @@ async def get_security_audit(
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.get(url)
+            response.raise_for_status()
             data = (response.json().get("result") or {}).get(address.lower())
             if not data:
                 return "no-data", False, None
@@ -205,6 +214,9 @@ async def get_security_audit(
 
             return status, is_renounced, gp_data
 
+    except httpx.HTTPError as e:
+        logger.warning("[GoPlus] no answer for %s (%s)", address, type(e).__name__)
+        return "no-data", False, None
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return "no-data", False, None
@@ -300,6 +312,12 @@ async def get_token_metrics(
                 }
             )
 
+    except (*RPC_ERRORS, BadFunctionCallOutput, ContractLogicError) as e:
+        logger.warning(
+            "[RPC] couldn't read pool %s (%s)",
+            pair_data.get("pair_address"),
+            type(e).__name__,
+        )
     except Exception as e:
         sentry_sdk.capture_exception(e)
 

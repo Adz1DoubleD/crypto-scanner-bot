@@ -71,14 +71,32 @@ async def test_check_honeypot_levels(monkeypatch, body, expected):
     "client",
     [
         client_returning(response({"error": "rate limited"}, status=429)),
+        client_returning(response({"error": "down"}, status=502)),
         client_returning(error=httpx.ReadTimeout("slow")),
+        client_returning(error=httpx.ConnectError("refused")),
     ],
-    ids=["rate-limited", "timeout"],
+    ids=["rate-limited", "server-error", "timeout", "unreachable"],
 )
 @pytest.mark.asyncio
-async def test_check_honeypot_api_failure_is_unknown_not_honeypot(monkeypatch, client):
+async def test_check_honeypot_api_failure_is_unknown_and_only_a_warning(
+    monkeypatch, caplog, client
+):
     reported = MagicMock()
     monkeypatch.setattr(audit.httpx, "AsyncClient", client)
+    monkeypatch.setattr(audit.sentry_sdk, "capture_exception", reported)
+
+    assert await audit.check_honeypot("0xtoken") is None
+    reported.assert_not_called()
+    assert "[honeypot.is]" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_check_honeypot_answer_we_cant_read_still_goes_to_sentry(monkeypatch):
+    reported = MagicMock()
+    unreadable = httpx.Response(
+        200, content=b"<html>", request=httpx.Request("GET", "https://api.honeypot.is")
+    )
+    monkeypatch.setattr(audit.httpx, "AsyncClient", client_returning(unreadable))
     monkeypatch.setattr(audit.sentry_sdk, "capture_exception", reported)
 
     assert await audit.check_honeypot("0xtoken") is None

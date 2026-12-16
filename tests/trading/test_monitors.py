@@ -1435,3 +1435,40 @@ async def test_a_failed_v4_round_trip_is_a_honeypot(strat, v4):
 
     v4.buy.assert_not_awaited()
     strat.strat_add.assert_awaited_once_with("0xv", V4_POOL, "V", "honey-pot")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error, sentry",
+    [(ConnectionError("All RPC endpoints failed"), False), (KeyError("x"), True)],
+    ids=["rpc-down", "our-bug"],
+)
+async def test_a_position_that_cant_be_checked_reports_only_bugs(
+    mon, caplog, error, sentry
+):
+    mon.positions.return_value = [make_position()]
+    mon.metrics.side_effect = error
+
+    await auto.run_sell_monitor()
+
+    assert mon.capture.called is sentry
+    assert ("[RPC]" in caplog.text) is not sentry
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error, sentry",
+    [(ConnectionError("All RPC endpoints failed"), False), (KeyError("x"), True)],
+    ids=["rpc-down", "our-bug"],
+)
+async def test_a_trending_buy_that_fails_reports_only_bugs(
+    strat, caplog, error, sentry
+):
+    strat.candidates.return_value = ([cand("EDGE")], None)
+    strat.buy.side_effect = error
+
+    result = await trending.run_trending_monitor()
+
+    assert len(result["failed"]) == 1
+    assert strat.capture.called is sentry
+    assert ("[RPC]" in caplog.text) is not sentry

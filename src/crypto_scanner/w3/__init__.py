@@ -1,14 +1,34 @@
 """Web3 connections with RPC fallback, and pool type detection."""
 
 import asyncio
+import logging
 import time
 from typing import Any
 
-from aiohttp import ClientResponse, ClientSession, TCPConnector
+import sentry_sdk
+from aiohttp import ClientError, ClientResponse, ClientSession, TCPConnector
 from web3 import AsyncHTTPProvider, AsyncWeb3, Web3
-from web3.exceptions import BadFunctionCallOutput, ContractLogicError
+from web3.exceptions import (
+    BadFunctionCallOutput,
+    BadResponseFormat,
+    ContractLogicError,
+    ProviderConnectionError,
+    TooManyRequests,
+    Web3RPCError,
+)
 
 from ..networks import AERO_POOL_ABI, NETWORKS, V3_POOL_ABI
+
+logger = logging.getLogger(__name__)
+RPC_ERRORS = (
+    ClientError,
+    TimeoutError,
+    ConnectionError,
+    ProviderConnectionError,
+    TooManyRequests,
+    Web3RPCError,
+    BadResponseFormat,
+)
 
 w3_cache: dict[str, AsyncWeb3] = {}
 rpc_failed: dict[str, float] = {}
@@ -110,21 +130,28 @@ async def open_w3(conf: dict) -> AsyncWeb3:
             await w3_cache[url].eth.block_number
             rpc_working[network_name] = (url, time.time())
             return w3_cache[url]
-        except Exception:
+        except Exception as e:
+            if not isinstance(e, RPC_ERRORS):
+                sentry_sdk.capture_exception(e)
             if rpc_failed.get(url, 0) - time.time() > RPC_RETRY_AFTER:
-                print(
-                    f"⚠️ [RPC] {name} ({network_name}) hit its usage limit, "
-                    f"skipping it for {RPC_LIMIT_WAIT // 3600}h"
+                logger.warning(
+                    "[RPC] %s (%s) hit its usage limit, skipping it for %sh",
+                    name,
+                    network_name,
+                    RPC_LIMIT_WAIT // 3600,
                 )
             else:
-                print(
-                    f"⚠️ [RPC] {name} ({network_name}) failed, "
-                    f"trying it again in {RPC_RETRY_AFTER // 60} min"
+                logger.warning(
+                    "[RPC] %s (%s) failed (%s), trying it again in %s min",
+                    name,
+                    network_name,
+                    type(e).__name__,
+                    RPC_RETRY_AFTER // 60,
                 )
                 rpc_failed[url] = time.time() + RPC_RETRY_AFTER
             continue
 
-    raise Exception("❌ All RPC endpoints failed")
+    raise ConnectionError("❌ All RPC endpoints failed")
 
 
 async def pool_kind(
