@@ -260,8 +260,18 @@ async def test_top_holder_ignores_pools_lockers_and_burns(monkeypatch):
         ({"is_proxy": "1", "transfer_pausable": "1"}, "owner-controls", False),
         ({"is_honeypot": "1"}, "honey-pot", True),
         ({"is_mintable": "1", "owner_change_balance": "1"}, "honey-pot", True),
+        ({"buy_tax": "0.12"}, "high-tax", False),
+        ({"sell_tax": "0.10"}, "clear", False),
     ],
-    ids=["clean", "mintable", "upgradeable", "honeypot", "balance-control"],
+    ids=[
+        "clean",
+        "mintable",
+        "upgradeable",
+        "honeypot",
+        "balance-control",
+        "buy-tax-over-10",
+        "tax-at-10",
+    ],
 )
 async def test_owner_controls_are_kept_apart_from_real_traps(
     monkeypatch, flags, status, trap
@@ -298,6 +308,34 @@ async def test_owner_controls_are_kept_apart_from_real_traps(
 
     assert sec_status == status
     assert gp["is_honeypot"] is trap
+
+
+@pytest.mark.asyncio
+async def test_goplus_with_no_result_is_no_data_not_an_error(monkeypatch):
+    class Client:
+        def __init__(self, **_):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+        async def get(self, url):
+            body = {"code": 4029, "message": "too many requests", "result": None}
+            return type("R", (), {"json": lambda self: body})()
+
+    reported = []
+    monkeypatch.setattr(w3_audit.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(w3_audit.sentry_sdk, "capture_exception", reported.append)
+
+    assert await w3_audit.get_security_audit("0xtoken", 8453) == (
+        "no-data",
+        False,
+        None,
+    )
+    assert reported == []
 
 
 def v4_gecko_pool(address, token, quote, liq=500_000):

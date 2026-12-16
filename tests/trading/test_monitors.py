@@ -288,7 +288,7 @@ async def test_strategy_records_successful_buy(strat):
             ),
         ),
         (
-            "High Tax (25% sell tax)",
+            "High Tax (25% tax)",
             "high-tax",
             lambda m: m.audit.configure_mock(
                 return_value=("clear", True, {"sell_tax": 0.25})
@@ -396,7 +396,9 @@ def mon(monkeypatch):
     m = SimpleNamespace(
         gp=gp,
         positions=AsyncMock(return_value=[]),
-        metrics=AsyncMock(return_value={"price_eth": 1.0, "liq_eth": 10.0}),
+        metrics=AsyncMock(
+            return_value={"price_eth": 1.0, "liq_eth": 10.0, "success": True}
+        ),
         audit=AsyncMock(return_value=("clear", True, gp)),
         honeypot=AsyncMock(return_value=True),
         sell=AsyncMock(return_value=("0xsell", None)),
@@ -445,7 +447,7 @@ def make_position(**over):
 
 async def run_monitor(m, pos, price=1.0, liq=10.0):
     m.positions.return_value = [pos]
-    m.metrics.return_value = {"price_eth": price, "liq_eth": liq}
+    m.metrics.return_value = {"price_eth": price, "liq_eth": liq, "success": True}
     result = await auto.run_sell_monitor()
     return result["sells"] + result["losses"]
 
@@ -577,7 +579,7 @@ async def test_monitor_hold_updates_position_with_fresh_values(mon):
     await run_monitor(mon, make_position(), price=1.1, liq=9.0)
 
     args = mon.update.await_args.args
-    assert args[0] == {"price_eth": 1.1, "liq_eth": 9.0}
+    assert args[0] == {"price_eth": 1.1, "liq_eth": 9.0, "success": True}
     assert args[1] == 10.0
     assert args[2] == -10.0
     assert args[3:6] == ("clear", True, 7)
@@ -641,6 +643,23 @@ async def test_monitor_unknown_honeypot_status_keeps_position(mon):
 
     mon.completed.assert_not_awaited()
     mon.update.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_monitor_skips_a_round_when_the_pool_cant_be_read(mon):
+    mon.positions.return_value = [make_position()]
+    mon.metrics.return_value = {
+        "price_eth": "0.000000000000000000",
+        "liq_eth": "0.000000000000000000",
+        "success": False,
+    }
+
+    result = await auto.run_sell_monitor()
+
+    assert result["sells"] + result["losses"] == []
+    mon.sell.assert_not_awaited()
+    mon.update.assert_not_awaited()
+    mon.completed.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -783,7 +802,7 @@ async def test_monitor_one_failing_position_does_not_stop_the_rest(mon):
     mon.positions.return_value = [make_position(id=1), make_position(id=2)]
     mon.metrics.side_effect = [
         RuntimeError("rpc down"),
-        {"price_eth": 1.0, "liq_eth": 10.0},
+        {"price_eth": 1.0, "liq_eth": 10.0, "success": True},
     ]
 
     await auto.run_sell_monitor()
@@ -852,8 +871,8 @@ async def test_monitor_returns_charts_and_positions_left(mon):
         make_position(id=2, symbol="BBB", pair_address="0xpair-b"),
     ]
     mon.metrics.side_effect = [
-        {"price_eth": 1.5, "liq_eth": 10.0},
-        {"price_eth": 1.1, "liq_eth": 10.0},
+        {"price_eth": 1.5, "liq_eth": 10.0, "success": True},
+        {"price_eth": 1.1, "liq_eth": 10.0, "success": True},
     ]
 
     result = await auto.run_sell_monitor()
@@ -933,8 +952,8 @@ async def test_monitor_reports_several_closes_in_one_run(mon):
         make_position(id=2, symbol="BBB"),
     ]
     mon.metrics.side_effect = [
-        {"price_eth": 1.5, "liq_eth": 10.0},
-        {"price_eth": 0.8, "liq_eth": 10.0},
+        {"price_eth": 1.5, "liq_eth": 10.0, "success": True},
+        {"price_eth": 0.8, "liq_eth": 10.0, "success": True},
     ]
 
     result = await auto.run_sell_monitor()
@@ -1295,7 +1314,7 @@ async def test_a_watch_pick_is_followed_but_never_sold(mon):
     quoting(mon, 0.002)
     mon.positions.return_value = []
     mon.paper = [make_position(status="paper", eth_spent=0.001, decimals=18)]
-    mon.metrics.return_value = {"price_eth": 1.0, "liq_eth": 10.0}
+    mon.metrics.return_value = {"price_eth": 1.0, "liq_eth": 10.0, "success": True}
 
     result = await auto.run_sell_monitor()
 
@@ -1315,7 +1334,7 @@ async def test_a_watch_pick_is_checked_every_few_minutes(mon, monkeypatch):
     quoting(mon, 0.001)
     mon.positions.return_value = []
     mon.paper = [make_position(status="paper", eth_spent=0.001, decimals=18)]
-    mon.metrics.return_value = {"price_eth": 1.0, "liq_eth": 10.0}
+    mon.metrics.return_value = {"price_eth": 1.0, "liq_eth": 10.0, "success": True}
     clock = [1000.0]
     monkeypatch.setattr(auto.time, "monotonic", lambda: clock[0])
 

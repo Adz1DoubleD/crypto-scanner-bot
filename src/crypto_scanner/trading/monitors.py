@@ -69,6 +69,8 @@ async def run_sell_monitor() -> dict[str, Any]:
                 continue
 
             new_metrics = await get_token_metrics(pos, network_conf)
+            if not new_metrics.get("success"):
+                continue
 
             try:
                 new_price = float(new_metrics.get("price_eth", 0))

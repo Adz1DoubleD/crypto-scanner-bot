@@ -132,7 +132,7 @@ async def get_security_audit(
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.get(url)
-            data = response.json().get("result", {}).get(address.lower(), {})
+            data = (response.json().get("result") or {}).get(address.lower())
             if not data:
                 return "no-data", False, None
 
@@ -170,21 +170,12 @@ async def get_security_audit(
                 ]
             )
 
-            dead = BURN_ADDRESSES
-            lp_locked_pct = 0.0
-            for lp in data.get("lp_holders") or []:
-                pct = to_float(lp.get("percent")) or 0.0
-                locked = str(lp.get("is_locked")) == "1"
-                burned = (lp.get("address") or "").lower() in dead
-                if locked or burned:
-                    lp_locked_pct += pct * 100
-
             top_holder_pct = 0.0
             for h in data.get("holders") or []:
                 if (
                     str(h.get("is_locked")) == "1"
                     or str(h.get("is_contract")) == "1"
-                    or (h.get("address") or "").lower() in dead
+                    or (h.get("address") or "").lower() in BURN_ADDRESSES
                 ):
                     continue
                 if (h.get("tag") or "") == "":
@@ -200,7 +191,7 @@ async def get_security_audit(
                 status = "owner-controls"
             elif sell_tax is None or buy_tax is None:
                 status = "clear"
-            elif sell_tax > 0.15 or buy_tax > 0.15:
+            elif sell_tax > 0.10 or buy_tax > 0.10:
                 status = "high-tax"
             else:
                 status = "clear"
@@ -209,9 +200,6 @@ async def get_security_audit(
                 "buy_tax": buy_tax,
                 "sell_tax": sell_tax,
                 "is_honeypot": danger,
-                "is_verified": is_verified,
-                "is_renounced": is_renounced,
-                "lp_locked_pct": lp_locked_pct,
                 "top_holder_pct": top_holder_pct,
             }
 

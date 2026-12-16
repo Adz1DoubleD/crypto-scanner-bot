@@ -132,7 +132,10 @@ async def run_trending_monitor() -> dict[str, Any]:
             )
             if is_safe is None:
                 is_safe = sellable
-            tax_pct = float((gp_data or {}).get("sell_tax") or 0) * 100
+            tax_pct = max(
+                float((gp_data or {}).get(side) or 0) * 100
+                for side in ("buy_tax", "sell_tax")
+            )
 
             if c.get("v4") and pool_key is None:
                 status, detail = "metrics-rejected", "v4 pool not found"
@@ -150,10 +153,10 @@ async def run_trending_monitor() -> dict[str, Any]:
                 status, detail = "sell-unchecked", "couldn't check the sale"
             elif gp_data is None:
                 status, detail = "no-data", ""
+            elif tax_pct > 10:
+                status, detail = "high-tax", f"{tax_pct:.0f}% tax"
             elif sec_status not in ("clear", "owner-controls"):
                 status, detail = sec_status, ""
-            elif tax_pct > 10:
-                status, detail = "high-tax", f"{tax_pct:.0f}% sell tax"
             elif gp_data.get("top_holder_pct", 0) > max_holder:
                 status = "whale"
                 detail = f"{gp_data['top_holder_pct']:.0f}% in one wallet"
