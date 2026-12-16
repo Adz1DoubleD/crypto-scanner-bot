@@ -94,6 +94,25 @@ async def test_low_eth_switches_live_monitors_to_watch_and_alerts(monkeypatch, a
 @pytest.fixture(autouse=True)
 def small_database(monkeypatch):
     monkeypatch.setattr(jobs, "db_total_mb", AsyncMock(return_value=1.0))
+    monkeypatch.setattr(jobs, "clear_older_than", AsyncMock(return_value=0))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("days", [30, 0], ids=["30-days", "kept-forever"])
+async def test_the_health_job_removes_history_older_than_keep_days(
+    monkeypatch, alerts, days
+):
+    monkeypatch.setitem(OPTIONS, "keep_days", days)
+    monkeypatch.setattr(
+        jobs, "scanner_health", AsyncMock(return_value={"alerts": [], "low_eth": False})
+    )
+
+    await jobs._send_health("Scanner Health")
+
+    if days:
+        jobs.clear_older_than.assert_awaited_once_with(30)
+    else:
+        jobs.clear_older_than.assert_not_awaited()
 
 
 @pytest.mark.asyncio
