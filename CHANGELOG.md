@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/beta-3.1.0...v1.0.0) (2026-12-16)
+
+First main release of Crypto Scanner: a website that watches the busiest pools on Base and buys tokens with strong momentum, on Uniswap V2, V3, V4 and Aerodrome. It runs on its own or inside a host app like yarco.
+
+### Highlights
+
+* Trending Token Monitor with Off, Watch and Live modes
+* Checks before every buy: real liquidity, contract security and taxes, big holders, honeypot risk, and a simulated sale
+* Sells on take-profit, stop-loss, trailing stop, rug, dead token or max hold, and can sell half at a set gain
+* Positions judged by what a sale would really return
+* Its own health check with alerts, and 30 days of history kept tidy automatically
+* Its own login with fingerprint per device and phone notifications, or the host's login when inside an app
+* Installable as an app on phones
+
 Earlier versions were the beta: see `beta-1.0.0` … `beta-3.1.0`.
 
 ## Beta (before 1.0.0)
