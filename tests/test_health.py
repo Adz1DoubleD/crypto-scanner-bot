@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -196,3 +196,23 @@ async def test_a_strategy_that_is_off_is_not_checked(chain, monkeypatch):
     chain()
 
     assert not any("*Trending*" in a for a in (await health.scanner_health())["alerts"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error, sentry",
+    [(ConnectionError("All RPC endpoints failed"), False), (KeyError("rpc"), True)],
+    ids=["rpc-down", "our-bug"],
+)
+async def test_a_balance_that_cant_be_read_reports_only_bugs(
+    chain, monkeypatch, error, sentry
+):
+    chain()
+    reported = MagicMock()
+    monkeypatch.setattr(health, "fetch_network_bal", AsyncMock(side_effect=error))
+    monkeypatch.setattr(health.sentry_sdk, "capture_exception", reported)
+
+    report = await health.scanner_health()
+
+    assert report["eth"] is None
+    assert reported.called is sentry

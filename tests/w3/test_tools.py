@@ -2,10 +2,12 @@ import asyncio
 import time
 from decimal import Decimal
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from aiohttp import ClientResponseError
 from web3 import Web3
+from web3.exceptions import Web3RPCError
 
 import crypto_scanner.w3 as w3_core
 import crypto_scanner.w3.tools as w3_tools
@@ -245,7 +247,7 @@ async def test_a_rate_limited_rpc_is_skipped_for_a_while(
 
 
 @pytest.mark.asyncio
-async def test_a_node_at_its_usage_limit_is_skipped(monkeypatch, capsys):
+async def test_a_node_at_its_usage_limit_is_skipped(monkeypatch, caplog):
     class FakeProvider:
         def __init__(self, url, request_kwargs):
             self.url = url
@@ -262,7 +264,7 @@ async def test_a_node_at_its_usage_limit_is_skipped(monkeypatch, capsys):
             async def tip():
                 if self.url == "https://first.test":
                     w3_core.rpc_failed[self.url] = time.time() + w3_core.RPC_LIMIT_WAIT
-                    raise RuntimeError("429")
+                    raise ClientResponseError(None, (), status=429)
                 return 1
 
             return tip()
@@ -279,14 +281,86 @@ async def test_a_node_at_its_usage_limit_is_skipped(monkeypatch, capsys):
     monkeypatch.setattr(w3_core, "w3_cache", {})
     monkeypatch.setattr(w3_core, "rpc_failed", {})
     monkeypatch.setattr(w3_core, "rpc_working", {})
+    reported = MagicMock()
+    monkeypatch.setattr(w3_core.sentry_sdk, "capture_exception", reported)
 
     w3 = await w3_core.open_w3(conf)
 
     assert w3.url == "https://second.test"
-    assert "First (Base) hit its usage limit, skipping it for 24h" in (
-        capsys.readouterr().out
-    )
+    assert "First (Base) hit its usage limit, skipping it for 24h" in caplog.text
     assert w3_core.rpc_failed["https://first.test"] - time.time() > 3600
+    reported.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error, sentry",
+    [
+        (ClientResponseError(None, (), status=503), False),
+        (TimeoutError(), False),
+        (TypeError("our bug"), True),
+    ],
+    ids=["server-error", "timeout", "our-bug"],
+)
+async def test_a_failing_node_is_skipped_and_only_a_bug_goes_to_sentry(
+    monkeypatch, caplog, error, sentry
+):
+    class FakeProvider:
+        def __init__(self, url, request_kwargs):
+            self.url = url
+
+        async def cache_async_session(self, session):
+            await session.close()
+
+    async def fail():
+        raise error
+
+    conf = {"rpc": {"url": "https://only.test", "name": "Only"}}
+    monkeypatch.setattr(w3_core, "AsyncHTTPProvider", FakeProvider)
+    monkeypatch.setattr(
+        w3_core,
+        "AsyncWeb3",
+        lambda p: SimpleNamespace(
+            eth=type("Eth", (), {"block_number": property(lambda self: fail())})()
+        ),
+    )
+    monkeypatch.setattr(w3_core, "NETWORKS", {"Base": conf})
+    monkeypatch.setattr(w3_core, "w3_cache", {})
+    monkeypatch.setattr(w3_core, "rpc_failed", {})
+    monkeypatch.setattr(w3_core, "rpc_working", {})
+    reported = MagicMock()
+    monkeypatch.setattr(w3_core.sentry_sdk, "capture_exception", reported)
+
+    with pytest.raises(ConnectionError):
+        await w3_core.open_w3(conf)
+
+    assert "[RPC] Only (Base) failed" in caplog.text
+    assert reported.called is sentry
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error, sentry",
+    [
+        (ConnectionError("All RPC endpoints failed"), False),
+        (Web3RPCError("header not found"), False),
+        (KeyError("weth"), True),
+    ],
+    ids=["all-down", "node-error", "our-bug"],
+)
+async def test_tools_warn_on_rpc_trouble_and_report_bugs(
+    monkeypatch, caplog, error, sentry
+):
+    reported = MagicMock()
+    monkeypatch.setattr(w3_tools, "open_w3", AsyncMock(side_effect=error))
+    monkeypatch.setattr(w3_tools.sentry_sdk, "capture_exception", reported)
+
+    assert await w3_tools.fetch_eth_usd_price() == 0.0
+    assert await w3_tools.trade_result({"weth": SAMPLE_ADDR}, "abc") is None
+    assert await w3_tools.dex_name({}, SAMPLE_ADDR) is None
+
+    assert reported.call_count == (3 if sentry else 0)
+    assert ("[RPC]" in caplog.text) is not sentry
 
 
 def test_escape_markdown_hides_rpc_keys():

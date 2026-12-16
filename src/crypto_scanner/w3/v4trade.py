@@ -7,6 +7,7 @@ either native (the zero address) or WETH. Each trade is a list of steps for the
 router's v4 swap, with ETH wrapped first or WETH unwrapped last when the pool
 is paired with WETH."""
 
+import logging
 import time
 from datetime import datetime
 from typing import Any, cast
@@ -14,7 +15,7 @@ from typing import Any, cast
 import sentry_sdk
 from eth_abi import encode
 from web3 import AsyncWeb3, Web3
-from web3.exceptions import ContractLogicError, TimeExhausted
+from web3.exceptions import ContractLogicError, TimeExhausted, Web3RPCError
 from web3.types import TxParams
 
 from ..networks import (
@@ -31,8 +32,10 @@ from ..networks import (
     V4_ROUTER_ITSELF,
 )
 from ..settings import MODE_LIVE, MODE_OFF, OPTIONS, SETTINGS, current_mode
-from . import open_w3
+from . import RPC_ERRORS, open_w3
 from .trade import NO_KEY, OFF, RECEIPT_TIMEOUT, WATCH_ONLY, nonce_manager
+
+logger = logging.getLogger(__name__)
 
 POOL_KEY = "(address,address,uint24,int24,address)"
 STEP_TYPES = {
@@ -246,6 +249,8 @@ async def send(
             )
         )
     except Exception as e:
+        if not isinstance(e, (*RPC_ERRORS, ContractLogicError)):
+            sentry_sdk.capture_exception(e)
         await nonce_manager.reset(account.address)
         return None, e.args[0] if e.args else str(e)
     signed = w3.eth.account.sign_transaction(tx, SETTINGS.private_key)
@@ -290,7 +295,10 @@ async def execute_v4_buy(
         call = router.functions.execute(commands, inputs, int(time.time()) + 120)
         return await send(w3, conf, call, value)
     except Exception as e:
-        sentry_sdk.capture_exception(e)
+        if isinstance(e, RPC_ERRORS) and not isinstance(e, Web3RPCError):
+            logger.warning("[RPC] v4 buy of %s failed (%s)", token, type(e).__name__)
+        else:
+            sentry_sdk.capture_exception(e)
         return None, str(e)
 
 
@@ -345,7 +353,14 @@ async def execute_v4_sell(
             w3, conf, router.functions.execute(commands, inputs, int(time.time()) + 120)
         )
     except Exception as e:
-        sentry_sdk.capture_exception(e)
+        if isinstance(e, RPC_ERRORS) and not isinstance(e, Web3RPCError):
+            logger.warning(
+                "[RPC] v4 sale of %s failed (%s)",
+                pos.get("target_address"),
+                type(e).__name__,
+            )
+        else:
+            sentry_sdk.capture_exception(e)
         return None, str(e)
 
 
@@ -378,6 +393,9 @@ async def simulate_v4(
         return True
     except ContractLogicError:
         return False
+    except RPC_ERRORS as e:
+        logger.warning("[RPC] v4 round trip of %s failed (%s)", token, type(e).__name__)
+        return None
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return None

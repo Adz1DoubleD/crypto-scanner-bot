@@ -90,19 +90,21 @@ def test_a_round_trip_moves_the_tokens_out_and_back():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "outcome,expected",
+    "outcome,expected,sentry",
     [
-        (None, True),
-        (ContractCustomError("0xbe8b8507", "0xbe8b8507"), False),
-        (TimeoutError(), None),
+        (None, True, False),
+        (ContractCustomError("0xbe8b8507", "0xbe8b8507"), False, False),
+        (TimeoutError(), None, False),
+        (TypeError("our bug"), None, True),
     ],
-    ids=["goes-through", "rejected", "no-answer"],
+    ids=["goes-through", "rejected", "no-answer", "our-bug"],
 )
-async def test_the_round_trip_check(monkeypatch, outcome, expected):
+async def test_the_round_trip_check(monkeypatch, outcome, expected, sentry):
     from crypto_scanner.settings import SETTINGS
 
+    reported = MagicMock()
     monkeypatch.setattr(SETTINGS, "wallet_address", "0x" + "12" * 20)
-    monkeypatch.setattr(v4trade.sentry_sdk, "capture_exception", lambda e: None)
+    monkeypatch.setattr(v4trade.sentry_sdk, "capture_exception", reported)
     call = AsyncMock(side_effect=outcome) if outcome else AsyncMock(return_value=[])
     router = MagicMock()
     router.functions.execute.return_value.call = call
@@ -111,6 +113,7 @@ async def test_the_round_trip_check(monkeypatch, outcome, expected):
     monkeypatch.setattr(v4trade, "open_w3", AsyncMock(return_value=w3))
 
     assert await v4trade.simulate_v4(CONF, NATIVE_POOL, TOKEN, 0.0001) is expected
+    assert reported.called is sentry
 
 
 @pytest.mark.asyncio

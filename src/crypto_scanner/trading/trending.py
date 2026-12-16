@@ -1,6 +1,7 @@
 """The Trending Token Monitor: buys established pools with strong momentum, on
 Uniswap v2, v3 and v4 and Aerodrome."""
 
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -11,6 +12,7 @@ from ..db.tokens import tokens_get_by_status, tokens_position_add, tokens_trendi
 from ..helpers import escape_markdown
 from ..networks import NETWORKS, V4_HOOKS
 from ..settings import MODE_LIVE, OPTIONS, current_mode
+from ..w3 import RPC_ERRORS
 from ..w3.audit import (
     check_honeypot,
     fetch_candidates,
@@ -21,6 +23,7 @@ from ..w3.tools import dex_name, fetch_eth_usd_price, trade_result
 from ..w3.trade import execute_buy, simulate_sell
 from ..w3.v4trade import execute_v4_buy, pool_key_for, simulate_v4
 
+logger = logging.getLogger(__name__)
 TRENDING_RUN: dict[str, Any] = {}
 
 
@@ -130,9 +133,12 @@ async def run_trending_monitor() -> dict[str, Any]:
                 if pool_key
                 else await simulate_sell(conf, token_addr, c["pair_addr"])
             )
-            if pool_key and is_safe is None:
+            if is_safe is None:
                 is_safe = sellable
-            tax_pct = float((gp_data or {}).get("sell_tax") or 0) * 100
+            tax_pct = max(
+                float((gp_data or {}).get(side) or 0) * 100
+                for side in ("buy_tax", "sell_tax")
+            )
 
             if c.get("v4") and pool_key is None:
                 status, detail = "metrics-rejected", "v4 pool not found"
@@ -148,14 +154,12 @@ async def run_trending_monitor() -> dict[str, Any]:
                 status, detail = "honey-pot", "honeypot.is"
             elif sellable is None:
                 status, detail = "sell-unchecked", "couldn't check the sale"
-            elif is_safe is None:
-                status, detail = "sell-unchecked", "honeypot.is didn't answer"
             elif gp_data is None:
                 status, detail = "no-data", ""
+            elif tax_pct > 10:
+                status, detail = "high-tax", f"{tax_pct:.0f}% tax"
             elif sec_status not in ("clear", "owner-controls"):
                 status, detail = sec_status, ""
-            elif tax_pct > 10:
-                status, detail = "high-tax", f"{tax_pct:.0f}% sell tax"
             elif gp_data.get("top_holder_pct", 0) > max_holder:
                 status = "whale"
                 detail = f"{gp_data['top_holder_pct']:.0f}% in one wallet"
@@ -241,7 +245,12 @@ async def run_trending_monitor() -> dict[str, Any]:
             )
 
         except Exception as e:
-            sentry_sdk.capture_exception(e)
+            if isinstance(e, RPC_ERRORS):
+                logger.warning(
+                    "[RPC] Trending buy of %s failed (%s)", token_addr, type(e).__name__
+                )
+            else:
+                sentry_sdk.capture_exception(e)
             failed.append(f"⚠️ {symbol} — {escape_markdown(e)}")
             results.append(failed[-1])
 

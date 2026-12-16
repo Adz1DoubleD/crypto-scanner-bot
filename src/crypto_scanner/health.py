@@ -20,7 +20,7 @@ from .settings import (
     forced_mode,
 )
 from .trading.trending import TRENDING_RUN
-from .w3 import get_w3_service
+from .w3 import RPC_ERRORS, get_w3_service
 from .w3.tools import fetch_network_bal
 
 STARTED_AT = datetime.now(timezone.utc)
@@ -98,6 +98,8 @@ async def scanner_health() -> dict:
         return_exceptions=True,
     )
     for name, res in zip(NETWORKS, balances, strict=True):
+        if isinstance(res, BaseException) and not isinstance(res, RPC_ERRORS):
+            sentry_sdk.capture_exception(res)
         eth = None if isinstance(res, BaseException) else res[1]
         if eth is None:
             failed.append(name)

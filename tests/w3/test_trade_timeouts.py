@@ -3,7 +3,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from web3.exceptions import TimeExhausted
+from aiohttp import ServerDisconnectedError
+from web3.exceptions import ContractLogicError, TimeExhausted, Web3RPCError
 
 import crypto_scanner.w3.trade as trade
 
@@ -106,3 +107,104 @@ async def test_a_sell_allows_for_the_tokens_sell_tax_on_top_of_slippage(
     sell = w3.eth.contract.return_value.functions
     min_eth = sell.swapExactTokensForETHSupportingFeeOnTransferTokens.call_args.args[1]
     assert min_eth == int(10**18 * (1 - 0.15))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "outcome, expected, sentry",
+    [
+        (None, True, False),
+        (ContractLogicError("execution reverted"), False, False),
+        (Web3RPCError("execution reverted: STF"), False, False),
+        (TimeoutError(), None, False),
+        (ServerDisconnectedError(), None, False),
+        (TypeError("our bug"), None, True),
+    ],
+    ids=["sells", "reverts", "node-says-reverted", "timeout", "rpc-down", "our-bug"],
+)
+async def test_the_sale_check_reports_only_our_own_bugs(
+    chain, monkeypatch, outcome, expected, sentry
+):
+    monkeypatch.setattr(trade.SETTINGS, "wallet_address", "0x" + "12" * 20)
+    monkeypatch.setattr(trade, "fake_holding", AsyncMock(return_value={}))
+    w3 = fake_w3()
+    fn = w3.eth.contract.return_value.functions
+    fn.decimals.return_value.call = AsyncMock(return_value=18)
+    swap = MagicMock()
+    swap.call = AsyncMock(side_effect=outcome, return_value=[])
+    fn.swapExactTokensForETHSupportingFeeOnTransferTokens.return_value = swap
+    monkeypatch.setattr(trade, "open_w3", AsyncMock(return_value=w3))
+
+    assert await trade.simulate_sell(CONF, TOKEN) is expected
+    assert chain.called is sentry
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error, sentry",
+    [(ConnectionError("All RPC endpoints failed"), False), (KeyError("weth"), True)],
+    ids=["rpc-down", "our-bug"],
+)
+async def test_a_sale_check_that_cant_start_is_unknown(
+    chain, monkeypatch, caplog, error, sentry
+):
+    monkeypatch.setattr(trade.SETTINGS, "wallet_address", "0x" + "12" * 20)
+    monkeypatch.setattr(trade, "open_w3", AsyncMock(side_effect=error))
+
+    assert await trade.simulate_sell(CONF, TOKEN) is None
+    assert chain.called is sentry
+    assert ("[RPC]" in caplog.text) is not sentry
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error, sentry",
+    [
+        (ServerDisconnectedError(), False),
+        (Web3RPCError("nonce too low"), True),
+        (TypeError("our bug"), True),
+    ],
+    ids=["rpc-down", "node-refused", "our-bug"],
+)
+async def test_a_buy_that_fails_reports_all_but_an_rpc_outage(
+    chain, monkeypatch, error, sentry
+):
+    from crypto_scanner.settings import OPTIONS
+
+    OPTIONS["trending_mode"] = 2
+    w3 = fake_w3()
+    swap = w3.eth.contract.return_value.functions
+    swap = swap.swapExactETHForTokensSupportingFeeOnTransferTokens.return_value
+    swap.estimate_gas = AsyncMock(side_effect=error)
+    monkeypatch.setattr(trade, "open_w3", AsyncMock(return_value=w3))
+
+    tx_hash, why = await trade.execute_buy(CONF, TOKEN, 0.001)
+
+    assert tx_hash is None and why == str(error)
+    assert chain.called is sentry
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error, sentry",
+    [
+        (ContractLogicError("execution reverted: STF"), False),
+        (Web3RPCError("insufficient funds"), False),
+        (TypeError("our bug"), True),
+    ],
+    ids=["reverts", "node-refused", "our-bug"],
+)
+async def test_a_sale_whose_gas_cant_be_estimated_reports_only_bugs(
+    chain, monkeypatch, error, sentry
+):
+    w3 = fake_w3()
+    swap = w3.eth.contract.return_value.functions
+    swap = swap.swapExactTokensForETHSupportingFeeOnTransferTokens.return_value
+    swap.estimate_gas = AsyncMock(side_effect=error)
+    monkeypatch.setattr(trade, "open_w3", AsyncMock(return_value=w3))
+    pos = {"target_address": TOKEN, "pair_address": None}
+
+    tx_hash, _ = await trade.execute_sell(CONF, pos)
+
+    assert tx_hash is None
+    assert chain.called is sentry

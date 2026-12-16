@@ -1,6 +1,7 @@
 """Balances, the ETH price, DEX names and real trade results."""
 
 import asyncio
+import logging
 import time
 from decimal import Decimal
 from typing import Any
@@ -12,7 +13,9 @@ from web3 import Web3
 from ..db.options import option_set
 from ..networks import CHAINLINK_ABI, CHAINLINK_ETH_USD, NETWORKS, WETH_WITHDRAWAL_TOPIC
 from ..settings import OPTIONS, SETTINGS
-from . import open_w3, pool_kind
+from . import RPC_ERRORS, open_w3, pool_kind
+
+logger = logging.getLogger(__name__)
 
 
 async def dex_name(
@@ -21,7 +24,13 @@ async def dex_name(
     try:
         w3 = await open_w3(conf)
         stable, fee = await pool_kind(w3, conf, pair_addr)
-    except Exception:
+    except RPC_ERRORS as e:
+        logger.warning(
+            "[RPC] couldn't name the DEX of %s (%s)", pair_addr, type(e).__name__
+        )
+        return None
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
         return None
     if stable is not None:
         kind = "stable" if stable else "volatile"
@@ -44,6 +53,11 @@ async def fetch_network_bal(
             )
         )
         return name, eth_val
+    except RPC_ERRORS as e:
+        logger.warning(
+            "[RPC] couldn't read the %s balance (%s)", name, type(e).__name__
+        )
+        return name, None
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return name, None
@@ -58,6 +72,9 @@ async def fetch_eth_usd_price() -> float:
         )
         _, answer, _, _, _ = await contract.functions.latestRoundData().call()
         return float(answer) / 1e8
+    except RPC_ERRORS as e:
+        logger.warning("[RPC] couldn't read the ETH price (%s)", type(e).__name__)
+        return 0.0
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return 0.0
@@ -160,6 +177,9 @@ async def trade_result(
             "eth_received": received / 10**18,
             "pnl": round((received - spent) / spent * 100, 2) if spent else None,
         }
+    except RPC_ERRORS as e:
+        logger.warning("[RPC] couldn't read trade %s (%s)", buy_tx, type(e).__name__)
+        return None
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return None

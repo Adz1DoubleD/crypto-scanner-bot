@@ -2,12 +2,14 @@
 honeypots and pool data."""
 
 import asyncio
+import logging
 from decimal import Decimal, getcontext
 from typing import Any
 
 import httpx
 import sentry_sdk
 from web3 import Web3
+from web3.exceptions import BadFunctionCallOutput, ContractLogicError
 
 from ..helpers import GECKO_POOLS, fetch, to_float
 from ..networks import (
@@ -19,8 +21,9 @@ from ..networks import (
     V4_STATE_VIEW_ABI,
     WETH_ABI,
 )
-from . import open_w3, pool_kind
+from . import RPC_ERRORS, open_w3, pool_kind
 
+logger = logging.getLogger(__name__)
 getcontext().prec = 50
 GECKO_PAUSE = 2.1
 
@@ -32,8 +35,15 @@ async def check_honeypot(token_addr: str, chain_id: int = 8453) -> bool | None:
                 "https://api.honeypot.is/v2/IsHoneypot",
                 params={"address": token_addr, "chainID": chain_id},
             )
+            if resp.status_code == 404:
+                return None
             resp.raise_for_status()
             data = resp.json()
+    except httpx.HTTPError as e:
+        logger.warning(
+            "[honeypot.is] no answer for %s (%s)", token_addr, type(e).__name__
+        )
+        return None
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return None
@@ -130,7 +140,8 @@ async def get_security_audit(
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.get(url)
-            data = response.json().get("result", {}).get(address.lower(), {})
+            response.raise_for_status()
+            data = (response.json().get("result") or {}).get(address.lower())
             if not data:
                 return "no-data", False, None
 
@@ -168,21 +179,12 @@ async def get_security_audit(
                 ]
             )
 
-            dead = BURN_ADDRESSES
-            lp_locked_pct = 0.0
-            for lp in data.get("lp_holders") or []:
-                pct = to_float(lp.get("percent")) or 0.0
-                locked = str(lp.get("is_locked")) == "1"
-                burned = (lp.get("address") or "").lower() in dead
-                if locked or burned:
-                    lp_locked_pct += pct * 100
-
             top_holder_pct = 0.0
             for h in data.get("holders") or []:
                 if (
                     str(h.get("is_locked")) == "1"
                     or str(h.get("is_contract")) == "1"
-                    or (h.get("address") or "").lower() in dead
+                    or (h.get("address") or "").lower() in BURN_ADDRESSES
                 ):
                     continue
                 if (h.get("tag") or "") == "":
@@ -198,7 +200,7 @@ async def get_security_audit(
                 status = "owner-controls"
             elif sell_tax is None or buy_tax is None:
                 status = "clear"
-            elif sell_tax > 0.15 or buy_tax > 0.15:
+            elif sell_tax > 0.10 or buy_tax > 0.10:
                 status = "high-tax"
             else:
                 status = "clear"
@@ -207,14 +209,14 @@ async def get_security_audit(
                 "buy_tax": buy_tax,
                 "sell_tax": sell_tax,
                 "is_honeypot": danger,
-                "is_verified": is_verified,
-                "is_renounced": is_renounced,
-                "lp_locked_pct": lp_locked_pct,
                 "top_holder_pct": top_holder_pct,
             }
 
             return status, is_renounced, gp_data
 
+    except httpx.HTTPError as e:
+        logger.warning("[GoPlus] no answer for %s (%s)", address, type(e).__name__)
+        return "no-data", False, None
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return "no-data", False, None
@@ -310,6 +312,12 @@ async def get_token_metrics(
                 }
             )
 
+    except (*RPC_ERRORS, BadFunctionCallOutput, ContractLogicError) as e:
+        logger.warning(
+            "[RPC] couldn't read pool %s (%s)",
+            pair_data.get("pair_address"),
+            type(e).__name__,
+        )
     except Exception as e:
         sentry_sdk.capture_exception(e)
 

@@ -11,9 +11,9 @@ A self-hosted crypto scanner (🤖 Crypto Scanner) with its own website. It watc
 ## What it does
 
 - **Finds tokens that are moving.** The Trending Token Monitor reads the busiest pools on Base from GeckoTerminal (free, no key): Uniswap V2, V3 and **V4**, and Aerodrome. It keeps pools priced against ETH (WETH, or native ETH on V4) with at least `trending_min_liq_usd` of liquidity ($250k by default), a one-hour rise of at least `trending_min_momentum_h1` (3%) and an age of at least `trending_min_pool_age_hours` (24h). Requests are spaced out to stay inside GeckoTerminal's free limit.
-- **Checks each one before buying.** It reads the pool's real liquidity on-chain, contract security (GoPlus), taxes (a sell tax over 10% is rejected), whether one wallet holds more than `max_top_holder_pct` of the supply, honeypot risk (honeypot.is), and whether a sale actually goes through, simulated against the chain with nothing sent. A Uniswap V4 pool is only looked at with no hook or a known launchpad hook (Clanker, Doppler), since a hook can block sales; its details are read from the chain, and its sale check is a simulated round trip (buy, then sell straight back through Uniswap's Universal Router) that fails if the token blocks transfers or more than a fifth is lost on the way.
+- **Checks each one before buying.** It reads the pool's real liquidity on-chain, contract security (GoPlus), taxes (a buy or sell tax over 10% is rejected), whether one wallet holds more than `max_top_holder_pct` of the supply, honeypot risk (honeypot.is), and whether a sale actually goes through, simulated against the chain with nothing sent. When honeypot.is doesn't know the pool or doesn't answer, the simulated sale decides. A Uniswap V4 pool is only looked at with no hook or a known launchpad hook (Clanker, Doppler), since a hook can block sales; its details are read from the chain, and its sale check is a simulated round trip (buy, then sell straight back through Uniswap's Universal Router) that fails if the token blocks transfers or more than a fifth is lost on the way.
 - **Buys what passes,** when the monitor is on 💰 Live, up to your limits, through each exchange's own router (Uniswap's Universal Router on V4). The least it accepts is the quote less your slippage and the token's buy tax.
-- **Judges every position by what a sale would really return.** Each minute it asks the exchange what selling would bring back and compares that with what the buy actually cost, so a thin pool's price can't fake a gain. If no quote comes back it falls back to the pool price.
+- **Judges every position by what a sale would really return.** Each minute it asks the exchange what selling would bring back and compares that with what the buy actually cost, so a thin pool's price can't fake a gain. If no quote comes back it falls back to the pool price, and if the pool can't be read at all it waits for the next check rather than act on it.
 - **Sells half** once a position is up by `half_sell_percent` (30% by default; 0 turns it off). The rest then sells at break-even instead of the stop-loss, so a rug after that costs far less.
 - **Sells** on take-profit, stop-loss, trailing stop (it starts once a position is up by `trailing_start_percent`, 20% by default, so gains are protected before take-profit), rug (liquidity drop), dead token, a honeypot appearing later, or once it has been held for `max_hold_hours` (24 by default; 0 turns it off), so a stuck position can't sit open for days. A sale allows for the token's sell tax on top of your slippage.
 - **Alerts only when something needs you:** a buy that failed, a health problem (when it starts, if it's still there after 12 hours, and when it's fixed), and the monitor switched to Watch because the wallet ran low. Buys and sells aren't alerts: they're on Positions. Alerts go under **Recent Alerts** on the Health page (the last 200 are kept; ✕ clears one and **Clear All** the lot) and to your phone.
@@ -68,7 +68,7 @@ Behind a proxy, the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its
 | `private_key` | `PRIVATE_KEY` | Only to trade. Without it the scanner can't go Live |
 | `alchemy_api_key`, `ankr_api_key` | `ALCHEMY_API_KEY`, `ANKR_API_KEY` | Optional RPC keys, tried before the public nodes |
 | `timezone` | `TIMEZONE` | Default `Europe/London` |
-| | `SENTRY_DSN` (standalone) | Optional error reporting when run on its own |
+| | `SENTRY_DSN` (standalone) | Optional error reporting to Sentry when run on its own, tagged with the scanner's version. See [Errors](#errors) |
 | `mode` | `MODE` | `off` or `watch` to cap the monitor at that mode for this run only, without changing the saved modes. A host passes `mode="off"` for local runs |
 | `db_dashboard_url` | `DB_DASHBOARD_URL` | Optional web page for your database, such as its Heroku resources page. Database health alerts link to it. Never put `DB_URL` here: it holds the password |
 
@@ -109,6 +109,10 @@ The host can also use:
 - `await crypto_today()` returns a few lines for the host's daily briefing: the wallet's balance always, and while a monitor is on, the monitors' modes, how many positions are open and the last 24 hours (Live, and Watch & Beta). Each line is plain text, or `(text, "warn")` for one that needs a look.
 - `scanner_health()` returns the RPC, wallet and monitor status as text, plus its alerts, so a host can show them in its own health check if it wants. It only reads: it never changes settings or cleans the database.
 - `scanner_modes()` returns each monitor's mode for this run, such as `{"trending": "watch"}`, so a host can tell whether the scanner is doing anything.
+
+## Errors
+
+The scanner's own bugs and database failures go to Sentry: on its own through `SENTRY_DSN`, inside a host through the host's Sentry. An outside service being down, slow, rate limited or answering with a server error (honeypot.is, GoPlus, GeckoTerminal, the RPC nodes, the push service) isn't a bug: it's logged as one warning line, the check counts as unknown as before, and the health check alerts when RPCs or the pool list keep failing. A trade the node refuses (such as a nonce or funds problem) still goes to Sentry.
 
 ## Development
 

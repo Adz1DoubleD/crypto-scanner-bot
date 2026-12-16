@@ -2,6 +2,7 @@
 and sells on your rules."""
 
 import asyncio
+import logging
 import time
 from datetime import datetime, timezone
 from typing import Any
@@ -16,10 +17,12 @@ from ..db.tokens import (
 from ..helpers import escape_markdown
 from ..networks import NETWORKS
 from ..settings import OPTIONS
+from ..w3 import RPC_ERRORS
 from ..w3.audit import check_honeypot, get_security_audit, get_token_metrics
 from ..w3.tools import dex_name, trade_result
 from ..w3.trade import execute_sell
 
+logger = logging.getLogger(__name__)
 _NO_ENTRY_WARNED: set[int] = set()
 
 
@@ -69,6 +72,8 @@ async def run_sell_monitor() -> dict[str, Any]:
                 continue
 
             new_metrics = await get_token_metrics(pos, network_conf)
+            if not new_metrics.get("success"):
+                continue
 
             try:
                 new_price = float(new_metrics.get("price_eth", 0))
@@ -369,6 +374,10 @@ async def run_sell_monitor() -> dict[str, Any]:
 
             await asyncio.sleep(0.5)
 
+        except RPC_ERRORS as e:
+            logger.warning(
+                "[RPC] couldn't check position %s (%s)", token_addr, type(e).__name__
+            )
         except Exception as e:
             sentry_sdk.capture_exception(e)
 
@@ -399,7 +408,10 @@ async def run_sell_all() -> str:
         try:
             tx_hash, error = await execute_sell(conf, pos, skip_dust=True)
         except Exception as e:
-            sentry_sdk.capture_exception(e)
+            if isinstance(e, RPC_ERRORS):
+                logger.warning("[RPC] sale of %s failed (%s)", addr, type(e).__name__)
+            else:
+                sentry_sdk.capture_exception(e)
             failed.append(f"❌ ${symbol} — {escape_markdown(e)}")
             continue
 
