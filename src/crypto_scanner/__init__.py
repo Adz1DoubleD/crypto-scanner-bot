@@ -10,6 +10,7 @@ from .health import scanner_health
 from .networks import refresh_networks
 from .overview import crypto_today
 from .settings import (
+    ACCESS,
     ENV_VARS,
     MODE_LIVE,
     MODE_NAMES,
@@ -52,12 +53,15 @@ def scanner_modes() -> dict[str, str]:
 
 def crypto_tile(prefix: str = "/scanner") -> dict[str, str]:
     """A tile for a host's home page that opens the scanner, as
-    {"title": "Crypto", "sub": ..., "href": ...}. Use the same prefix as
+    {"title": "Crypto", "sub": ..., "href": ..., "note": ...}. note is "2 alerts"
+    while alerts wait on the Health page, else "". Use the same prefix as
     add_web_routes."""
+    waiting = len(ACCESS["alerts"])
     return {
         "title": "Crypto",
         "sub": "Scanner and balances",
         "href": "/" + prefix.strip("/") + "/",
+        "note": f"{waiting} alert{'s' if waiting != 1 else ''}" if waiting else "",
     }
 
 

@@ -63,7 +63,7 @@ Behind a proxy, the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its
 | `password_hash` | `PASSWORD_HASH` | Required on its own. Made by `python -m crypto_scanner password`; never the password itself |
 | `secret_key` | `SECRET_KEY` | Required. A long random value that signs the login cookie and forms, such as the output of `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Changing it logs you out |
 | `push_key` | `PUSH_KEY` | Optional, on its own. Turns on phone notifications: a private key that signs them, made by `python -m crypto_scanner push-key`. Keep it secret; changing it means devices have to allow notifications again |
-| `db_url` | `DB_URL` | Required. `mysql://user:pass@host:3306/db`. Tables are created on first start: `tokens`, `positions`, `scanner_settings` (settings, and on its own the owner's devices, fingerprint keys and notification sign-ups) and `scanner_alerts` |
+| `db_url` | `DB_URL` | Required. `mysql://user:pass@host:3306/db`. Tables are created on first start: `tokens`, `positions`, `scanner_settings` (settings, recent alerts, and on its own the owner's devices, fingerprint keys and notification sign-ups). An older `scanner_alerts` table is moved into `scanner_settings` and dropped |
 | `wallet_address` | `WALLET_ADDRESS` | Required. The wallet it watches and trades from |
 | `private_key` | `PRIVATE_KEY` | Only to trade. Without it the scanner can't go Live |
 | `alchemy_api_key`, `ankr_api_key` | `ALCHEMY_API_KEY`, `ANKR_API_KEY` | Optional RPC keys, tried before the public nodes |
@@ -105,7 +105,7 @@ Inside a host, pass `env_prefix` (here `"SCANNER_"`) so the scanner reads its se
 The host can also use:
 
 - `add_web_routes(app, prefix="/scanner")` adds the website to the host's `aiohttp` app; pass `prefix=` to move it.
-- `crypto_tile(prefix="/scanner")` returns a tile for the host's home page that opens the scanner: `{"title": "Crypto", "sub": "Scanner and balances", "href": "/scanner/"}`.
+- `crypto_tile(prefix="/scanner")` returns a tile for the host's home page that opens the scanner: `{"title": "Crypto", "sub": "Scanner and balances", "href": "/scanner/", "note": "2 alerts"}`. `note` is empty when no alerts are waiting on the Health page, so a host can light the tile while there are.
 - `await crypto_today()` returns a few lines for the host's daily briefing: the wallet's balance always, and while a monitor is on, the monitors' modes, how many positions are open and the last 24 hours (Live, and Watch & Beta). Each line is plain text, or `(text, "warn")` for one that needs a look.
 - `scanner_health()` returns the RPC, wallet and monitor status as text, plus its alerts, so a host can show them in its own health check if it wants. It only reads: it never changes settings or cleans the database.
 - `scanner_modes()` returns each monitor's mode for this run, such as `{"trending": "watch"}`, so a host can tell whether the scanner is doing anything.

@@ -1,6 +1,6 @@
 import re
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from aiohttp import web
@@ -371,7 +371,7 @@ async def test_health_page(client, monkeypatch):
     monkeypatch.setattr(
         status_page,
         "alerts_get",
-        AsyncMock(
+        MagicMock(
             return_value=[
                 {
                     "id": 7,
@@ -402,7 +402,7 @@ async def test_clearing_alerts_empties_the_list(client, monkeypatch):
         "scanner_health",
         AsyncMock(return_value={"alerts": [], "text": "", "db_problem": False}),
     )
-    monkeypatch.setattr(status_page, "alerts_get", AsyncMock(return_value=[]))
+    monkeypatch.setattr(status_page, "alerts_get", MagicMock(return_value=[]))
     headers = await signed_in(client)
     token = await form_token(client, headers)
 

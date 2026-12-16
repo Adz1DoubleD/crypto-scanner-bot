@@ -37,7 +37,7 @@ NEXT_RUN: dict[str, datetime] = {}
 
 
 async def send_alert(text: str, links: list[tuple[str, str]] | None = None) -> None:
-    """Keep an alert for the website's Alerts page, and pass it as plain text
+    """Keep an alert for Recent Alerts on the Health page, and pass it as plain text
     to the host's notify if it gave one, or else push it to the owner's devices. text is the scanner's message format:
     *bold* titles and tree lines, shown as headings and lists on the website."""
     try:

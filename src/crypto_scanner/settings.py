@@ -96,6 +96,7 @@ ACCESS: dict[str, list[dict[str, Any]]] = {
     "devices": [],
     "passkeys": [],
     "phones": [],
+    "alerts": [],
 }
 
 
