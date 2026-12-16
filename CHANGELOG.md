@@ -6,6 +6,18 @@ Earlier versions were the beta: see `beta-1.0.0` … `beta-3.1.0`.
 
 Everything before 1.0.0 was the beta. Its GitHub releases are tagged beta-<version>, and 2.0.0 to 3.1.0 are yanked on PyPI (earlier ones were released as pair-scanner-bot).
 
+## [1.0.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v3.1.0...v1.0.0) (2026-12-16)
+
+
+### Features
+
+* history older than 30 days is removed on each health check ([#123](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/123)) ([2775d9a](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/2775d9addd7632fc9928a9ed7dfde83d21947a01))
+
+
+### Bug Fixes
+
+* audit checks and error reporting — honeypot.is unknowns, false rugs, one tax limit, only real bugs to Sentry ([#122](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/122)) ([ad7c6fe](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/ad7c6fe775fe68299088577f879666b82fbe1057))
+
 ### [beta 3.1.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/beta-3.0.0...beta-3.1.0) (2026-12-16)
 
 
