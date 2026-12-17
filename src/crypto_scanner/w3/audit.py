@@ -155,18 +155,22 @@ async def get_security_audit(
             owner_addr = (data.get("owner_address") or "").lower()
             is_renounced = owner_addr in (*BURN_ADDRESSES, "")
 
-            danger = any(
+            trap = any(
                 [
                     flag("is_honeypot"),
                     flag("cannot_sell_all"),
                     flag("cannot_buy"),
+                    flag("slippage_modifiable"),
+                    flag("personal_slippage_modifiable"),
+                    flag("trading_cooldown"),
+                ]
+            )
+            risky_owner = any(
+                [
                     flag("selfdestruct"),
                     flag("hidden_owner"),
                     flag("owner_change_balance"),
                     flag("can_take_back_ownership"),
-                    flag("slippage_modifiable"),
-                    flag("personal_slippage_modifiable"),
-                    flag("trading_cooldown"),
                 ]
             )
             controls = any(
@@ -192,8 +196,10 @@ async def get_security_audit(
                         top_holder_pct, (to_float(h.get("percent")) or 0.0) * 100
                     )
 
-            if danger:
+            if trap:
                 status = "honey-pot"
+            elif risky_owner:
+                status = "risky-owner"
             elif not is_verified:
                 status = "unverified"
             elif controls:
@@ -208,7 +214,7 @@ async def get_security_audit(
             gp_data = {
                 "buy_tax": buy_tax,
                 "sell_tax": sell_tax,
-                "is_honeypot": danger,
+                "is_honeypot": trap or risky_owner,
                 "top_holder_pct": top_holder_pct,
             }
 
