@@ -22,6 +22,7 @@ from ..networks import (
     WETH_ABI,
 )
 from . import RPC_ERRORS, open_w3, pool_kind
+from .slipstream import SLIP_POOL_ABI
 
 logger = logging.getLogger(__name__)
 getcontext().prec = 50
@@ -128,6 +129,7 @@ async def fetch_candidates(
                     "change_h1": change_h1,
                     "created_at": attr.get("pool_created_at"),
                     "v4": is_v4,
+                    "dex": dex_id,
                 }
 
             if not pools:
@@ -292,12 +294,14 @@ async def get_token_metrics(
             d_supply = Decimal(supply) / Decimal(10**dec)
 
             price_eth = Decimal(0)
-            _, fee = await pool_kind(w3, network_conf, pair_addr)
-            if fee is None:
+            _, fee, slip = await pool_kind(w3, network_conf, pair_addr)
+            if fee is None and not slip:
                 if d_token > 0:
                     price_eth = d_weth / d_token
             else:
-                pool = w3.eth.contract(address=pair_addr, abi=V3_POOL_ABI)
+                pool = w3.eth.contract(
+                    address=pair_addr, abi=SLIP_POOL_ABI if slip else V3_POOL_ABI
+                )
                 slot0, token0 = await asyncio.gather(
                     pool.functions.slot0().call(), pool.functions.token0().call()
                 )

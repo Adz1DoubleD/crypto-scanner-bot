@@ -56,7 +56,7 @@ def passing_audit(monkeypatch):
         "get_token_metrics",
         AsyncMock(return_value={"success": True, "ratio": 50}),
     )
-    monkeypatch.setattr(audit, "pool_kind", AsyncMock(return_value=(None, None)))
+    monkeypatch.setattr(audit, "pool_kind", AsyncMock(return_value=(None, None, None)))
     marks = AsyncMock()
     monkeypatch.setattr(audit, "tokens_mark_audit_complete", marks)
     monkeypatch.setattr(audit, "tokens_mark_for_retry", AsyncMock())
