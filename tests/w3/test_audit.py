@@ -86,6 +86,19 @@ async def test_fetch_candidates_keeps_only_weth_pairs(monkeypatch):
     assert err is None
     assert [c["symbol"] for c in out] == ["AAA"]
     assert out[0]["pair_addr"] == "0xp1"
+    assert out[0]["fdv_usd"] == 0
+
+
+@pytest.mark.asyncio
+async def test_fetch_candidates_reads_the_tokens_fdv(monkeypatch):
+    monkeypatch.setattr(w3_audit, "NETWORKS", {"Base": {"weth": WETH}})
+    pool = gecko_pool("0xp1", "0xaaa", WETH, "AAA / WETH")
+    pool["attributes"]["fdv_usd"] = "1234567.8"
+    monkeypatch.setattr(w3_audit, "fetch", AsyncMock(return_value={"data": [pool]}))
+
+    out, _ = await w3_audit.fetch_candidates(pages=1)
+
+    assert out[0]["fdv_usd"] == 1234567.8
 
 
 @pytest.mark.asyncio
