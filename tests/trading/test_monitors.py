@@ -62,15 +62,40 @@ def strat(monkeypatch):
     return m
 
 
-def cand(symbol, liq=500_000, h1=10.0, created_at="2024-01-01T00:00:00Z"):
+def cand(symbol, liq=500_000, h1=10.0, created_at="2024-01-01T00:00:00Z", fdv=0.0):
     return {
         "symbol": symbol,
         "token_addr": f"0x{symbol.lower()}",
         "pair_addr": f"0xpair-{symbol.lower()}",
         "liq_usd": liq,
+        "fdv_usd": fdv,
         "change_h1": h1,
         "created_at": created_at,
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "max_fdv,bought",
+    [(25_000_000, ["0xsmall", "0xunknown"]), (0, ["0xbig", "0xsmall", "0xunknown"])],
+    ids=["skips-big-tokens", "cap-off"],
+)
+async def test_strategy_skips_tokens_worth_more_than_the_max_fdv(
+    strat, max_fdv, bought
+):
+    strat.settings["trending_max_fdv_usd"] = max_fdv
+    strat.candidates.return_value = (
+        [
+            cand("BIG", fdv=2_000_000_000, h1=12.0),
+            cand("SMALL", fdv=25_000_000, h1=11.0),
+            cand("UNKNOWN", h1=10.0),
+        ],
+        None,
+    )
+
+    await trending.run_trending_monitor()
+
+    assert [c.args[1] for c in strat.buy.await_args_list] == bought
 
 
 @pytest.mark.asyncio

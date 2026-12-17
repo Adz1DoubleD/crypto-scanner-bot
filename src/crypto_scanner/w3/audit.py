@@ -105,6 +105,7 @@ async def fetch_candidates(
 
                 try:
                     liq_usd = float(attr.get("reserve_in_usd") or 0)
+                    fdv_usd = float(attr.get("fdv_usd") or 0)
                     change_h1 = float(
                         (attr.get("price_change_percentage") or {}).get("h1") or 0
                     )
@@ -119,6 +120,7 @@ async def fetch_candidates(
                     "pair_addr": pair_addr,
                     "symbol": (attr.get("name") or "???").split(" / ")[0],
                     "liq_usd": liq_usd,
+                    "fdv_usd": fdv_usd,
                     "change_h1": change_h1,
                     "created_at": attr.get("pool_created_at"),
                     "v4": is_v4,

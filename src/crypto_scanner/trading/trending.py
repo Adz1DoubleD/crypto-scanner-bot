@@ -33,6 +33,7 @@ async def run_trending_monitor() -> dict[str, Any]:
 
     min_liq_usd = float(s.get("trending_min_liq_usd", 250_000))
     min_momentum = float(s.get("trending_min_momentum_h1", 3.0))
+    max_fdv = float(s.get("trending_max_fdv_usd", 25_000_000) or 0)
     max_positions = int(s.get("max_positions", 5))
     buy_amount = float(s.get("buy_amount_eth", 0.0001))
     max_holder = float(s.get("max_top_holder_pct", 10))
@@ -62,6 +63,7 @@ async def run_trending_monitor() -> dict[str, Any]:
             for c in candidates
             if c["liq_usd"] >= min_liq_usd
             and c["change_h1"] >= min_momentum
+            and not (max_fdv and c.get("fdv_usd", 0) > max_fdv)
             and c["token_addr"].lower() not in traded_addrs
             and (
                 not min_age
