@@ -14,6 +14,7 @@ from crypto_scanner.networks import (
 @pytest.fixture(autouse=True)
 def no_pause_between_requests(monkeypatch):
     monkeypatch.setattr(w3_audit, "GECKO_PAUSE", 0)
+    monkeypatch.setattr(w3_audit, "GECKO_RETRY", 0)
 
 
 def gecko_pool(addr, base, quote, name):
@@ -116,7 +117,7 @@ async def test_fetch_candidates_reads_several_pages_and_dedupes(monkeypatch):
     }
     fetch = AsyncMock(
         side_effect=lambda url: (
-            pages[int(url.rsplit("=", 1)[1])] if "/dexes/" in url else {"data": []}
+            {"data": []} if "/dexes/" in url else pages[int(url.rsplit("=", 1)[1])]
         )
     )
     monkeypatch.setattr(w3_audit, "fetch", fetch)
@@ -129,17 +130,65 @@ async def test_fetch_candidates_reads_several_pages_and_dedupes(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_trending_comes_first_then_one_page_per_exchange(monkeypatch):
+    monkeypatch.setattr(
+        w3_audit,
+        "NETWORKS",
+        {"Base": {"weth": WETH, "gecko_dexes": ("uniswap-v2-base", "aerodrome-base")}},
+    )
+    urls = []
+
+    async def fetch(url):
+        urls.append(url.split("/networks/base/")[1])
+        return {"data": [gecko_pool("0xp1", "0xaaa", WETH, "AAA / WETH")]}
+
+    monkeypatch.setattr(w3_audit, "fetch", fetch)
+
+    await w3_audit.fetch_candidates(pages=2)
+
+    assert urls == [
+        "trending_pools?duration=1h&page=1",
+        "trending_pools?duration=1h&page=2",
+        "dexes/uniswap-v2-base/pools?sort=h24_volume_usd_desc&page=1",
+        "dexes/aerodrome-base/pools?sort=h24_volume_usd_desc&page=1",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_refused_request_is_tried_once_more(monkeypatch):
+    monkeypatch.setattr(w3_audit, "NETWORKS", {"Base": {"weth": WETH}})
+    sleep = AsyncMock()
+    monkeypatch.setattr(w3_audit.asyncio, "sleep", sleep)
+    monkeypatch.setattr(w3_audit, "GECKO_RETRY", 30)
+    fetch = AsyncMock(
+        side_effect=[
+            {"error": True, "status": 429},
+            {"data": [gecko_pool("0xp1", "0xaaa", WETH, "AAA / WETH")]},
+            {"data": []},
+        ]
+    )
+    monkeypatch.setattr(w3_audit, "fetch", fetch)
+
+    out, err = await w3_audit.fetch_candidates(pages=1)
+
+    assert err is None
+    assert [c["symbol"] for c in out] == ["AAA"]
+    assert fetch.await_count == 3
+    sleep.assert_any_await(30)
+
+
+@pytest.mark.asyncio
 async def test_fetch_candidates_keeps_earlier_pages_if_a_later_one_fails(monkeypatch):
     monkeypatch.setattr(w3_audit, "NETWORKS", {"Base": {"weth": WETH}})
     monkeypatch.setattr(
         w3_audit,
         "fetch",
         AsyncMock(
-            side_effect=[
-                {"data": [gecko_pool("0xp1", "0xaaa", WETH, "AAA / WETH")]},
-                {"error": True, "status": 429},
-                {"error": True, "status": 429},
-            ]
+            side_effect=lambda url: (
+                {"data": [gecko_pool("0xp1", "0xaaa", WETH, "AAA / WETH")]}
+                if url.endswith("page=1") and "trending" in url
+                else {"error": True, "status": 429}
+            )
         ),
     )
 
