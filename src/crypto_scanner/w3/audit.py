@@ -59,21 +59,23 @@ async def check_honeypot(token_addr: str, chain_id: int = 8453) -> bool | None:
 async def fetch_candidates(
     pages: int = 3,
 ) -> tuple[list[dict[str, Any]], str | None]:
-    """The busiest pools on each exchange in the network's gecko_dexes, from
-    GeckoTerminal, priced against ETH: WETH, or native ETH in a Uniswap v4 pool
-    (named by its 32-byte ID, with "v4" set). One pool per token, the deepest.
-    Returns them and the error when no list could be fetched."""
+    """The busiest pools on each exchange in the network's gecko_dexes, and
+    GeckoTerminal's trending pools over the last hour on those exchanges,
+    priced against ETH: WETH, or native ETH in a Uniswap v4 pool (named by its
+    32-byte ID, with "v4" set). One pool per token, the deepest. Returns them
+    and the error when no list could be fetched."""
     conf = NETWORKS["Base"]
     weth = conf["weth"].lower()
-    base_url = GECKO_POOLS
+    dexes = conf.get("gecko_dexes", ("uniswap-v2-base",))
+    lists = [
+        GECKO_POOLS.replace("/pools", f"/dexes/{dex}/pools")
+        + "?sort=h24_volume_usd_desc&page="
+        for dex in dexes
+    ] + [GECKO_POOLS.replace("/pools", "/trending_pools") + "?duration=1h&page="]
 
     by_token: dict[str, dict[str, Any]] = {}
     error = None
-    for dex in conf.get("gecko_dexes", ("uniswap-v2-base",)):
-        url = (
-            base_url.replace("/pools", f"/dexes/{dex}/pools")
-            + "?sort=h24_volume_usd_desc&page="
-        )
+    for url in lists:
         for page in range(1, pages + 1):
             if by_token or error:
                 await asyncio.sleep(GECKO_PAUSE)
@@ -94,12 +96,14 @@ async def fetch_candidates(
                 quote_ref = rel.get("quote_token", {}).get("data", {}).get("id", "")
                 token_addr = base_ref.split("_", 1)[-1] if "_" in base_ref else ""
                 quote_addr = quote_ref.split("_", 1)[-1] if "_" in quote_ref else ""
+                dex_id = rel.get("dex", {}).get("data", {}).get("id")
                 pair_addr = attr.get("address", "")
                 is_v4 = len(pair_addr) == 66
                 eth_sides = (weth, NATIVE_ETH) if is_v4 else (weth,)
                 if (
                     not token_addr.startswith("0x")
                     or quote_addr.lower() not in eth_sides
+                    or (dex_id and dex_id not in dexes)
                 ):
                     continue
 
