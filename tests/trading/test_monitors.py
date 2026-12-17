@@ -99,6 +99,32 @@ async def test_strategy_skips_tokens_worth_more_than_the_max_fdv(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "slip,bought", [({"router": "0xr"}, True), (None, False)], ids=["known", "unknown"]
+)
+async def test_slipstream_pools_are_only_bought_from_known_factories(
+    strat, monkeypatch, slip, bought
+):
+    monkeypatch.setattr(trending, "open_w3", AsyncMock())
+    monkeypatch.setattr(
+        trending, "pool_kind", AsyncMock(return_value=(None, None, slip))
+    )
+    strat.candidates.return_value = (
+        [{**cand("A"), "dex": "aerodrome-slipstream"}],
+        None,
+    )
+
+    summary = (await trending.run_trending_monitor())["text"]
+
+    assert strat.buy.await_count == int(bought)
+    if not bought:
+        strat.strat_add.assert_awaited_once_with(
+            "0xa", "0xpair-a", "A", "metrics-rejected"
+        )
+        assert "Slipstream version not supported" in summary
+
+
+@pytest.mark.asyncio
 async def test_strategy_filters_by_liquidity_and_momentum(strat):
     strat.candidates.return_value = (
         [

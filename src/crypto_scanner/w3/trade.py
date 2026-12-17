@@ -28,6 +28,7 @@ from ..networks import (
 )
 from ..settings import MODE_LIVE, MODE_OFF, MONITORS, OPTIONS, SETTINGS, current_mode
 from . import RPC_ERRORS, open_w3, pool_kind
+from .slipstream import slip_quote, slip_swap
 
 logger = logging.getLogger(__name__)
 DUST_GAS_UNITS = 300_000
@@ -86,8 +87,21 @@ async def execute_buy(
     amount_wei = w3.to_wei(amount_eth, "ether")
 
     try:
-        stable, fee = await pool_kind(w3, conf, pair_addr)
-        if stable is not None:
+        stable, fee, slip = await pool_kind(w3, conf, pair_addr)
+        if slip:
+            out = await slip_quote(w3, slip, weth, token, amount_wei)
+            min_output = int(out * (1 - (buffer / 100)))
+            swap = slip_swap(
+                w3,
+                slip,
+                weth,
+                token,
+                account.address,
+                amount_wei,
+                min_output,
+                int(time.time()) + 120,
+            )
+        elif stable is not None:
             router = w3.eth.contract(
                 address=Web3.to_checksum_address(conf["aero_router"]),
                 abi=AERO_ROUTER_ABI,
@@ -225,8 +239,11 @@ async def execute_sell(
             )
 
         pair_addr = pos.get("pair_address")
-        stable, fee = await pool_kind(w3, conf, pair_addr)
-        if stable is not None:
+        stable, fee, slip = await pool_kind(w3, conf, pair_addr)
+        if slip:
+            router_addr = Web3.to_checksum_address(slip["router"])
+            eth_out = await slip_quote(w3, slip, token_addr, weth_addr, balance)
+        elif stable is not None:
             router_addr = Web3.to_checksum_address(conf["aero_router"])
             router = w3.eth.contract(address=router_addr, abi=AERO_ROUTER_ABI)
             routes = [_aero_route(conf, token_addr, weth_addr, stable)]
@@ -255,7 +272,19 @@ async def execute_sell(
             return None, "dust"
         min_eth = int(eth_out * (1 - (total_slippage / 100)))
 
-        if stable is not None:
+        if slip:
+            swap = slip_swap(
+                w3,
+                slip,
+                token_addr,
+                weth_addr,
+                account.address,
+                balance,
+                min_eth,
+                deadline,
+                unwrap=True,
+            )
+        elif stable is not None:
             swap = router.functions.swapExactTokensForETHSupportingFeeOnTransferTokens(
                 balance, min_eth, routes, account.address, deadline
             )
@@ -411,8 +440,10 @@ async def simulate_sell(
         token_addr = Web3.to_checksum_address(token_addr)
         wallet = Web3.to_checksum_address(SETTINGS.wallet_address)
 
-        stable, fee = await pool_kind(w3, conf, pair_addr)
-        if stable is not None:
+        stable, fee, slip = await pool_kind(w3, conf, pair_addr)
+        if slip:
+            router_addr = Web3.to_checksum_address(slip["router"])
+        elif stable is not None:
             router_addr = Web3.to_checksum_address(conf["aero_router"])
         else:
             router_addr = Web3.to_checksum_address(
@@ -425,7 +456,11 @@ async def simulate_sell(
         if state_override is None:
             return None
 
-        if stable is not None:
+        if slip:
+            swap = slip_swap(
+                w3, slip, token_addr, weth_addr, wallet, amount_in, 0, 2**256 - 1
+            )
+        elif stable is not None:
             router = w3.eth.contract(address=router_addr, abi=AERO_ROUTER_ABI)
             swap = router.functions.swapExactTokensForETHSupportingFeeOnTransferTokens(
                 amount_in,

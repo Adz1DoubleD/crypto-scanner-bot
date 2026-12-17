@@ -55,7 +55,21 @@ def _build_networks() -> dict[str, dict[str, Any]]:
                 "uniswap-v3-base",
                 "uniswap-v4-base",
                 "aerodrome-base",
+                "aero-slipstream-base",
+                "aerodrome-slipstream",
             ),
+            "slipstream": {
+                "0x9cb220581b91b0c83223012fe69688b92ad07a76": {
+                    "router": "0x9Ee35Bf1bd69a03c6F0393582030fCe8Bb93D418",
+                    "quoter": "0x1dDfeC5058180C207F55BB77D95AcDd0d8227868",
+                    "by_pool": True,
+                },
+                "0x5e7bb104d84c7cb9b682aac2f3d509f5f406809a": {
+                    "router": "0xBE6D8f0d05cC4be24d5167a3eF062215bE6D18a5",
+                    "quoter": "0x254cF9E1E6e233aa1AC962CB9B05b2cfeAaE15b0",
+                    "by_pool": False,
+                },
+            },
             "router": "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24",
             "v2_factory": "0x8909Dc15e40173Ff4699343b6eB8132c65e18eC6",
             "v3_factory": "0x33128a8fC17869897dcE68Ed026d694621f6FDfD",

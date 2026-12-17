@@ -49,7 +49,7 @@ def chain(monkeypatch):
     reported = MagicMock()
     monkeypatch.setattr(trade.SETTINGS, "private_key", "0x" + "11" * 32)
     monkeypatch.setattr(trade, "OPTIONS", {"slippage": 5, "trading_enabled": 1})
-    monkeypatch.setattr(trade, "pool_kind", AsyncMock(return_value=(None, None)))
+    monkeypatch.setattr(trade, "pool_kind", AsyncMock(return_value=(None, None, None)))
     monkeypatch.setattr(trade.sentry_sdk, "capture_exception", reported)
     monkeypatch.setattr(trade, "nonce_manager", trade.NonceManager())
     return reported

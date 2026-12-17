@@ -23,7 +23,7 @@ async def dex_name(
 ) -> str | None:
     try:
         w3 = await open_w3(conf)
-        stable, fee = await pool_kind(w3, conf, pair_addr)
+        stable, fee, slip = await pool_kind(w3, conf, pair_addr)
     except RPC_ERRORS as e:
         logger.warning(
             "[RPC] couldn't name the DEX of %s (%s)", pair_addr, type(e).__name__
@@ -32,6 +32,8 @@ async def dex_name(
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return None
+    if slip:
+        return "Aero CL" if short else "Aerodrome Slipstream"
     if stable is not None:
         kind = "stable" if stable else "volatile"
         return f"Aero {kind}" if short else f"Aerodrome ({kind})"

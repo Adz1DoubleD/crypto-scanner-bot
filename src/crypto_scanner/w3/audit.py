@@ -22,10 +22,12 @@ from ..networks import (
     WETH_ABI,
 )
 from . import RPC_ERRORS, open_w3, pool_kind
+from .slipstream import SLIP_POOL_ABI
 
 logger = logging.getLogger(__name__)
 getcontext().prec = 50
-GECKO_PAUSE = 2.1
+GECKO_PAUSE = 6.5
+GECKO_RETRY = 30
 
 
 async def check_honeypot(token_addr: str, chain_id: int = 8453) -> bool | None:
@@ -59,27 +61,39 @@ async def check_honeypot(token_addr: str, chain_id: int = 8453) -> bool | None:
 async def fetch_candidates(
     pages: int = 3,
 ) -> tuple[list[dict[str, Any]], str | None]:
-    """The busiest pools on each exchange in the network's gecko_dexes, and
-    GeckoTerminal's trending pools over the last hour on those exchanges,
-    priced against ETH: WETH, or native ETH in a Uniswap v4 pool (named by its
-    32-byte ID, with "v4" set). One pool per token, the deepest. Returns them
-    and the error when no list could be fetched."""
+    """GeckoTerminal's trending pools over the last hour (pages pages of them)
+    and the busiest pools on each exchange in the network's gecko_dexes (one
+    page each), on those exchanges and priced against ETH: WETH, or native ETH
+    in a Uniswap v4 pool (named by its 32-byte ID, with "v4" set). One pool per
+    token, the deepest. Requests are spaced and a refused one is tried once
+    more, to stay inside GeckoTerminal's free limit of about 10 a minute.
+    Returns them and the error when no list could be fetched."""
     conf = NETWORKS["Base"]
     weth = conf["weth"].lower()
     dexes = conf.get("gecko_dexes", ("uniswap-v2-base",))
     lists = [
-        GECKO_POOLS.replace("/pools", f"/dexes/{dex}/pools")
-        + "?sort=h24_volume_usd_desc&page="
+        (GECKO_POOLS.replace("/pools", "/trending_pools") + "?duration=1h&page=", pages)
+    ] + [
+        (
+            GECKO_POOLS.replace("/pools", f"/dexes/{dex}/pools")
+            + "?sort=h24_volume_usd_desc&page=",
+            1,
+        )
         for dex in dexes
-    ] + [GECKO_POOLS.replace("/pools", "/trending_pools") + "?duration=1h&page="]
+    ]
 
     by_token: dict[str, dict[str, Any]] = {}
     error = None
-    for url in lists:
-        for page in range(1, pages + 1):
-            if by_token or error:
+    sent = 0
+    for url, count in lists:
+        for page in range(1, count + 1):
+            if sent:
                 await asyncio.sleep(GECKO_PAUSE)
+            sent += 1
             data = await fetch(f"{url}{page}")
+            if isinstance(data, dict) and data.get("status") == 429:
+                await asyncio.sleep(GECKO_RETRY)
+                data = await fetch(f"{url}{page}")
 
             if not isinstance(data, dict) or data.get("error"):
                 if page == 1:
@@ -128,6 +142,7 @@ async def fetch_candidates(
                     "change_h1": change_h1,
                     "created_at": attr.get("pool_created_at"),
                     "v4": is_v4,
+                    "dex": dex_id,
                 }
 
             if not pools:
@@ -292,12 +307,14 @@ async def get_token_metrics(
             d_supply = Decimal(supply) / Decimal(10**dec)
 
             price_eth = Decimal(0)
-            _, fee = await pool_kind(w3, network_conf, pair_addr)
-            if fee is None:
+            _, fee, slip = await pool_kind(w3, network_conf, pair_addr)
+            if fee is None and not slip:
                 if d_token > 0:
                     price_eth = d_weth / d_token
             else:
-                pool = w3.eth.contract(address=pair_addr, abi=V3_POOL_ABI)
+                pool = w3.eth.contract(
+                    address=pair_addr, abi=SLIP_POOL_ABI if slip else V3_POOL_ABI
+                )
                 slot0, token0 = await asyncio.gather(
                     pool.functions.slot0().call(), pool.functions.token0().call()
                 )

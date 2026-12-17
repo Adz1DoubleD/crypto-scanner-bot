@@ -12,7 +12,7 @@ from ..db.tokens import tokens_get_by_status, tokens_position_add, tokens_trendi
 from ..helpers import escape_markdown
 from ..networks import NETWORKS, V4_HOOKS
 from ..settings import MODE_LIVE, OPTIONS, current_mode
-from ..w3 import RPC_ERRORS
+from ..w3 import RPC_ERRORS, open_w3, pool_kind
 from ..w3.audit import (
     check_honeypot,
     fetch_candidates,
@@ -117,6 +117,10 @@ async def run_trending_monitor() -> dict[str, Any]:
                 else None
             )
             hook = pool_key.split(",")[4].lower() if pool_key else None
+            unknown_cl = (
+                "slipstream" in (c.get("dex") or "")
+                and not (await pool_kind(await open_w3(conf), conf, c["pair_addr"]))[2]
+            )
             pool = await get_token_metrics(
                 {
                     "pair_address": c["pair_addr"],
@@ -146,6 +150,8 @@ async def run_trending_monitor() -> dict[str, Any]:
                 status, detail = "metrics-rejected", "v4 pool not found"
             elif hook is not None and hook not in V4_HOOKS:
                 status, detail = "unknown-hook", ""
+            elif unknown_cl:
+                status, detail = "metrics-rejected", "Slipstream version not supported"
             elif not pool.get("success"):
                 status, detail = "metrics-rejected", "pool can't be read"
             elif onchain_usd < min_liq_usd:

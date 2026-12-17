@@ -18,6 +18,7 @@ from web3.exceptions import (
 )
 
 from ..networks import AERO_POOL_ABI, NETWORKS, V3_POOL_ABI
+from .slipstream import SLIP_POOL_ABI
 
 logger = logging.getLogger(__name__)
 RPC_ERRORS = (
@@ -39,6 +40,7 @@ RPC_LIMIT_WORDS = ("monthly", "daily", "quota", "capacity", "credits")
 
 pool_fees: dict[str, int | None] = {}
 aero_pools: dict[str, bool | None] = {}
+slip_pools: dict[str, dict[str, Any] | None] = {}
 
 
 async def get_w3_service(config: dict[str, Any]) -> tuple[list[str], list[str]]:
@@ -156,10 +158,39 @@ async def open_w3(conf: dict) -> AsyncWeb3:
 
 async def pool_kind(
     w3: AsyncWeb3, conf: dict[str, Any], pair_addr: str | None
-) -> tuple[bool | None, int | None]:
+) -> tuple[bool | None, int | None, dict[str, Any] | None]:
+    """An Aerodrome classic pool's stable flag, a Uniswap v3 pool's fee, or a
+    Slipstream pool's router, quoter and tick spacing; all None for Uniswap v2."""
     stable = await _aero_stable(w3, conf, pair_addr)
-    fee = await _pool_fee(w3, pair_addr) if pair_addr and stable is None else None
-    return stable, fee
+    slip = await _slipstream(w3, conf, pair_addr) if stable is None else None
+    fee = (
+        await _pool_fee(w3, pair_addr)
+        if pair_addr and stable is None and slip is None
+        else None
+    )
+    return stable, fee, slip
+
+
+async def _slipstream(
+    w3: AsyncWeb3, conf: dict[str, Any], pair_addr: str | None
+) -> dict[str, Any] | None:
+    factories = conf.get("slipstream") or {}
+    if not factories or not pair_addr:
+        return None
+    key = pair_addr.lower()
+    if key not in slip_pools:
+        address = Web3.to_checksum_address(pair_addr)
+        pool = w3.eth.contract(address=address, abi=SLIP_POOL_ABI)
+        try:
+            found = factories.get((await pool.functions.factory().call()).lower())
+            slip_pools[key] = found and {
+                **found,
+                "pool": address,
+                "tick_spacing": await pool.functions.tickSpacing().call(),
+            }
+        except (BadFunctionCallOutput, ContractLogicError):
+            slip_pools[key] = None
+    return slip_pools[key]
 
 
 async def _aero_stable(
