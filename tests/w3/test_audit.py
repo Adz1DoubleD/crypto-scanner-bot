@@ -114,13 +114,17 @@ async def test_fetch_candidates_reads_several_pages_and_dedupes(monkeypatch):
         },
         3: {"data": [gecko_pool("0xp3", "0xccc", WETH, "CCC / WETH")]},
     }
-    fetch = AsyncMock(side_effect=lambda url: pages[int(url.rsplit("=", 1)[1])])
+    fetch = AsyncMock(
+        side_effect=lambda url: (
+            pages[int(url.rsplit("=", 1)[1])] if "/dexes/" in url else {"data": []}
+        )
+    )
     monkeypatch.setattr(w3_audit, "fetch", fetch)
 
     out, err = await w3_audit.fetch_candidates(pages=3)
 
     assert err is None
-    assert fetch.await_count == 3
+    assert fetch.await_count == 4
     assert [c["symbol"] for c in out] == ["AAA", "BBB", "CCC"]
 
 
@@ -133,6 +137,7 @@ async def test_fetch_candidates_keeps_earlier_pages_if_a_later_one_fails(monkeyp
         AsyncMock(
             side_effect=[
                 {"data": [gecko_pool("0xp1", "0xaaa", WETH, "AAA / WETH")]},
+                {"error": True, "status": 429},
                 {"error": True, "status": 429},
             ]
         ),
@@ -161,13 +166,14 @@ async def test_fetch_candidates_stops_at_an_empty_page(monkeypatch):
         side_effect=[
             {"data": [gecko_pool("0xp1", "0xaaa", WETH, "AAA / WETH")]},
             {"data": []},
+            {"data": []},
         ]
     )
     monkeypatch.setattr(w3_audit, "fetch", fetch)
 
     await w3_audit.fetch_candidates(pages=5)
 
-    assert fetch.await_count == 2
+    assert fetch.await_count == 3
 
 
 @pytest.mark.asyncio
@@ -206,6 +212,35 @@ async def test_fetch_candidates_reads_each_dex_and_keeps_the_deeper_pool(monkeyp
         ("AAA", "0xv3a"),
         ("BBB", "0xv2b"),
     ]
+
+
+@pytest.mark.asyncio
+async def test_the_last_hours_trending_pools_join_in_on_known_exchanges(monkeypatch):
+    monkeypatch.setattr(
+        w3_audit,
+        "NETWORKS",
+        {"Base": {"weth": WETH, "gecko_dexes": ("uniswap-v3-base",)}},
+    )
+    hot, slip = (
+        gecko_pool("0xhot", "0xaaa", WETH, "HOT / WETH"),
+        gecko_pool("0xslip", "0xbbb", WETH, "SLIP / WETH"),
+    )
+    hot["relationships"]["dex"] = {"data": {"id": "uniswap-v3-base"}}
+    slip["relationships"]["dex"] = {"data": {"id": "aero-slipstream-base"}}
+    urls = []
+
+    async def fetch(url):
+        urls.append(url)
+        trending = "/trending_pools?duration=1h&page=1" in url
+        return {"data": [hot, slip] if trending else []}
+
+    monkeypatch.setattr(w3_audit, "fetch", fetch)
+
+    out, err = await w3_audit.fetch_candidates(pages=1)
+
+    assert err is None
+    assert [c["symbol"] for c in out] == ["HOT"]
+    assert any("/dexes/uniswap-v3-base/pools" in url for url in urls)
 
 
 @pytest.mark.asyncio
@@ -386,7 +421,7 @@ async def test_candidates_include_v4_pools_paired_with_native_eth(monkeypatch):
     }
 
     async def fetch(url):
-        dex = url.split("/dexes/")[1].split("/")[0]
+        dex = url.split("/dexes/")[1].split("/")[0] if "/dexes/" in url else ""
         return {"data": pages.get(dex, []) if url.endswith("page=1") else []}
 
     monkeypatch.setattr(w3_audit, "fetch", fetch)
