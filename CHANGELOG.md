@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.1.0...v1.2.0) (2026-12-17)
+
+
+### Features
+
+* Trending also reads GeckoTerminal's trending pools from the last hour ([#133](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/133)) ([37eee8a](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/37eee8add4b7d9124c4bf48245c9c9bc014cd9fd))
+* Trending buys and sells on Aerodrome Slipstream ([#135](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/135)) ([5f69b89](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/5f69b898249b38367ffe3dfdfe37d85bceb3ee1a))
+
 ## [1.1.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.0.1...v1.1.0) (2026-12-17)
 
 
