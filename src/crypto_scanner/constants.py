@@ -7,6 +7,7 @@ PAIR_STATUSES = {
     "high-tax": ("High Tax", "limited"),
     "unverified": ("Unverified", "limited"),
     "honey-pot": ("Honeypot", "limited"),
+    "risky-owner": ("Risky Owner", "limited"),
     "owner-controls": ("Owner Controls", "limited"),
     "sell-unchecked": ("Couldn't Check", "always"),
     "metrics-rejected": ("Metrics", "limited"),
