@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.0.1...v1.1.0) (2026-12-17)
+
+
+### Features
+
+* Trending skips big established tokens and gives picks 6 hours before calling them dead ([#131](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/131)) ([5aa609c](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/5aa609c766b2e65c90459a68f0325da045999d04))
+
 ## [1.0.1](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.0.0...v1.0.1) (2026-12-17)
 
 
