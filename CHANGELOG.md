@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.0.0...v1.0.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* tokens whose owner can change balances show as Risky Owner, not Honeypot ([#128](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/128)) ([16174ba](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/16174ba2af170fe79254d41b29ff86f509b1b12e))
+
 ## [1.0.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/beta-3.1.0...v1.0.0) (2026-12-16)
 
 First main release of Crypto Scanner: a website that watches the busiest pools on Base and buys tokens with strong momentum, on Uniswap V2, V3, V4 and Aerodrome. It runs on its own or inside a host app like yarco.
