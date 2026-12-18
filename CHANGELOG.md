@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.3.0...v1.4.0) (2026-12-18)
+
+
+### Features
+
+* Trending is the only monitor everywhere: no Found by, one set of stats, source column dropped ([#144](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/144)) ([4ef9595](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/4ef9595153f1e4053baf09149441b3c50b345db1))
+
 ## [1.3.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.2.2...v1.3.0) (2026-12-18)
 
 
