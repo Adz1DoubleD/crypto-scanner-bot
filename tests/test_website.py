@@ -185,7 +185,9 @@ async def test_inside_a_host_the_hosts_login_decides(client, monkeypatch):
 
     assert out.status == 302 and out.headers["Location"] == "/login"
     assert "Positions</h1>" in page and "Log Out" not in page
-    assert "<a class='home' href='/'>" in page and "yarco</a>" in page
+    assert (
+        "<span class='brand'><a class='bar' href='/' aria-label='Back to yarco'" in page
+    )
 
 
 async def test_inside_a_host_each_browser_gets_its_own_form_token(client, monkeypatch):
@@ -408,6 +410,60 @@ async def test_health_page(client, monkeypatch):
     assert "data-confirm" not in text.split("id='alerts'")[1].split("<script")[0]
     assert text.index("id='alerts'") < text.index("class='card alert'")
     assert text.index("Health</h1>") < text.index("id='alerts'")
+
+
+async def test_all_ok_is_hidden_while_alerts_are_kept(client, monkeypatch):
+    monkeypatch.setattr(
+        status_page,
+        "scanner_health",
+        AsyncMock(return_value={"alerts": [], "text": "", "db_problem": False}),
+    )
+    kept = MagicMock(
+        return_value=[
+            {
+                "id": 1,
+                "sent_at": datetime(2026, 1, 2, 9, 30, tzinfo=timezone.utc),
+                "text": "⚠️ *Buy Failed*",
+                "links": [],
+            }
+        ]
+    )
+    monkeypatch.setattr(status_page, "alerts_get", kept)
+    headers = await signed_in(client)
+
+    text = await (await client.get("/scanner/health", headers=headers)).text()
+    assert "All OK" not in text and "<b>Buy Failed</b>" in text
+
+    kept.return_value = []
+    text = await (await client.get("/scanner/health", headers=headers)).text()
+    assert "All OK" in text
+
+
+async def test_health_shows_the_last_check_until_asked_again(client, monkeypatch):
+    from datetime import timedelta
+
+    from crypto_scanner import jobs
+
+    fresh = AsyncMock(return_value={"alerts": [], "text": "Fresh", "db_problem": False})
+    monkeypatch.setattr(status_page, "scanner_health", fresh)
+    monkeypatch.setattr(status_page, "alerts_get", MagicMock(return_value=[]))
+    jobs.LAST_HEALTH.update(
+        report={"alerts": [], "text": "Saved", "db_problem": False},
+        at=datetime.now(timezone.utc) - timedelta(minutes=30),
+    )
+    headers = await signed_in(client)
+
+    saved = await (await client.get("/scanner/health", headers=headers)).text()
+    assert "Saved" in saved and fresh.await_count == 0
+    assert "<p class='muted'>Checked " in saved
+    assert "href='/scanner/health?fresh=1'>Check Now</a>" in saved
+
+    again = await (await client.get("/scanner/health?fresh=1", headers=headers)).text()
+    assert "Fresh" in again and fresh.await_count == 1
+
+    jobs.LAST_HEALTH["at"] = datetime.now(timezone.utc) - timedelta(hours=3)
+    await client.get("/scanner/health", headers=headers)
+    assert fresh.await_count == 2
 
 
 async def test_clearing_alerts_empties_the_list(client, monkeypatch):

@@ -32,6 +32,7 @@ DEFAULT_INTERVAL_MINUTES = 60
 LIVE_FIRST_RUN_SECONDS = 60
 REMIND_AFTER = timedelta(hours=12)
 REPORTED: dict[str, dict[str, Any]] = {}
+LAST_HEALTH: dict[str, Any] = {}
 TASKS: dict[str, asyncio.Task] = {}
 NEXT_RUN: dict[str, datetime] = {}
 
@@ -89,6 +90,7 @@ async def _send_health(name: str) -> None:
         sentry_sdk.capture_exception(e)
 
     report = await scanner_health()
+    LAST_HEALTH.update(report=report, at=datetime.now(timezone.utc))
 
     events = []
     if report["low_eth"]:
