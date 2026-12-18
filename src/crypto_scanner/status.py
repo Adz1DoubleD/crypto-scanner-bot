@@ -76,8 +76,9 @@ async def health(request: web.Request) -> web.Response:
         request,
         "Health",
         heading("health", "Health")
+        + (recent if sent else "")
         + f"{top}{dashboard}<div class='grid'>{sections}</div>"
-        + recent,
+        + ("" if sent else recent),
     )
 
 

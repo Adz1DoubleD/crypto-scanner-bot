@@ -215,7 +215,9 @@ async def test_unknown_pages_are_styled(client):
 
 async def test_the_triangle_turns_yellow_on_a_health_problem(client, monkeypatch):
     from crypto_scanner import jobs
+    from crypto_scanner.settings import ACCESS
 
+    monkeypatch.setitem(ACCESS, "alerts", [])
     headers = await signed_in(client)
     r = await client.get("/scanner/tokens", headers=headers)
     text = await r.text()
@@ -226,6 +228,18 @@ async def test_the_triangle_turns_yellow_on_a_health_problem(client, monkeypatch
     monkeypatch.setitem(jobs.REPORTED, "Low ETH", {"since": None, "reminded": False})
     r = await client.get("/scanner/tokens", headers=headers)
     text = await r.text()
+    assert "aria-label='Health problems'" in text and "icon warn" in text
+
+
+async def test_the_triangle_turns_yellow_while_alerts_are_kept(client, monkeypatch):
+    from crypto_scanner.settings import ACCESS
+
+    headers = await signed_in(client)
+    monkeypatch.setitem(ACCESS, "alerts", [])
+    text = await (await client.get("/scanner/tokens", headers=headers)).text()
+    assert "icon warn" not in text
+    monkeypatch.setitem(ACCESS, "alerts", [{"id": 1, "text": "Buy Failed"}])
+    text = await (await client.get("/scanner/tokens", headers=headers)).text()
     assert "aria-label='Health problems'" in text and "icon warn" in text
 
 
@@ -392,6 +406,8 @@ async def test_health_page(client, monkeypatch):
     assert "action='/scanner/alerts/7/remove'" in text
     assert "aria-label='Clear this one'>✕</button>" in text
     assert "data-confirm" not in text.split("id='alerts'")[1].split("<script")[0]
+    assert text.index("id='alerts'") < text.index("class='card alert'")
+    assert text.index("Health</h1>") < text.index("id='alerts'")
 
 
 async def test_clearing_alerts_empties_the_list(client, monkeypatch):
@@ -415,7 +431,9 @@ async def test_clearing_alerts_empties_the_list(client, monkeypatch):
 
     assert [c.args for c in cleared.await_args_list] == [(7,), (None,)]
     assert one.url.path == "/scanner/health"
-    assert "No alerts." in await r.text()
+    text = await r.text()
+    assert "No alerts." in text
+    assert text.index("All OK") < text.index("id='alerts'")
     assert (await client.get("/scanner/alerts", headers=headers)).status == 404
 
 
