@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.2.2...v1.3.0) (2026-12-18)
+
+
+### Features
+
+* locked header, back arrow, All OK hidden while alerts are kept, faster Health ([#142](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/142)) ([8e0d905](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/8e0d9050061fd49bd937f60761a84a0445c4819c))
+
 ## [1.2.2](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.2.1...v1.2.2) (2026-12-18)
 
 
