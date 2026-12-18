@@ -84,13 +84,9 @@ async def test_crypto_today_adds_the_monitors_and_last_24_hours(monkeypatch):
     monkeypatch.setattr(overview, "wallet_balances", AsyncMock(return_value=WALLET))
     stats = {
         "active_positions": 2,
-        "monitors": {
-            "new": monitor(),
-            "trending": monitor(
-                bought=3, closed=1, eth_pnl=0.0004, would_closed=4, would_avg=-12.5
-            ),
-            "v4": monitor(),
-        },
+        "trending": monitor(
+            bought=3, closed=1, eth_pnl=0.0004, would_closed=4, would_avg=-12.5
+        ),
     }
     monkeypatch.setattr(
         overview, "tokens_get_stats", AsyncMock(return_value=(stats, None, None, None))

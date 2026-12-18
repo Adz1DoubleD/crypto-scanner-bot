@@ -16,7 +16,6 @@ from .helpers import format_timestamp
 from .pages import heading
 from .settings import MODE_NAMES, MODE_OFF, current_mode
 from .status import balances
-from .views import SOURCES
 from .w3.tools import fetch_eth_usd_price, wallet_balances
 
 
@@ -39,7 +38,7 @@ async def crypto_today() -> list[str | tuple[str, str]]:
     if mode == MODE_OFF:
         return lines
     stats, *_ = await tokens_get_stats(days=1)
-    trending = stats["monitors"]["trending"]
+    trending = stats["trending"]
     lines.append(
         f"Trending Token Monitor: {MODE_NAMES[mode]} · {stats['active_positions']} open"
     )
@@ -69,95 +68,53 @@ async def overview(request: web.Request) -> web.Response:
         await positions_list(("completed", "paper-closed"), days=days),
         key=lambda p: p["last_updated"],
     )
-    columns = [
-        (title, figures, source != "v4")
-        for title, source in (
-            ("Trending", "trending"),
-            ("New", "new"),
-            ("v4 Beta", "v4"),
-        )
-        for figures in [stats["monitors"][source]]
-        if source == "trending"
-        or any(figures[k] for k in ("found", "bought", "watched", "would_closed"))
-    ]
-    eth_usd = (
-        await fetch_eth_usd_price()
-        if any(m["eth_counted"] for _, m, _ in columns)
-        else 0
-    )
+    m = stats["trending"]
+    eth_usd = await fetch_eth_usd_price() if m["eth_counted"] else 0
 
-    rows: list[tuple[str, Any, bool]] = [
-        ("Found", lambda m: m["found"], False),
-        ("Rejected", lambda m: m["rejected"], False),
-        ("Live", None, False),
-        ("Bought", lambda m: m["bought"], True),
-        ("Sold", lambda m: m["closed"], True),
-        (
-            "Avg return",
-            lambda m: f"{m['avg_pnl']:+.2f}%" if m["closed"] else "–",
-            True,
-        ),
+    rows: list[tuple[str, Any]] = [
+        ("Found", m["found"]),
+        ("Rejected", m["rejected"]),
+        ("Live", None),
+        ("Bought", m["bought"]),
+        ("Sold", m["closed"]),
+        ("Avg return", f"{m['avg_pnl']:+.2f}%" if m["closed"] else "–"),
         (
             "Win rate",
-            lambda m: (
-                f"{m['wins'] / m['closed'] * 100:.0f}% ({m['wins']}/{m['closed']})"
-                if m["closed"]
-                else "–"
-            ),
-            True,
+            f"{m['wins'] / m['closed'] * 100:.0f}% ({m['wins']}/{m['closed']})"
+            if m["closed"]
+            else "–",
         ),
         (
             "P&L",
-            lambda m: (
-                f"{m['eth_pnl']:+.6f} ETH"
-                + (
-                    f" ({'-' if m['eth_pnl'] < 0 else '+'}${abs(m['eth_pnl'] * eth_usd):.2f})"
-                    if eth_usd
-                    else ""
-                )
-                if m["eth_counted"]
-                else "–"
-            ),
-            True,
+            f"{m['eth_pnl']:+.6f} ETH"
+            + (
+                f" ({'-' if m['eth_pnl'] < 0 else '+'}${abs(m['eth_pnl'] * eth_usd):.2f})"
+                if eth_usd
+                else ""
+            )
+            if m["eth_counted"]
+            else "–",
         ),
-        ("Watch", None, False),
-        ("Picks", lambda m: m["watched"], False),
+        ("Watch", None),
+        ("Picks", m["watched"]),
         (
             "Avg return",
-            lambda m: (
-                f"{m['would_avg']:+.2f}% ({m['would_wins']}/{m['would_closed']} up)"
-                if m["would_closed"]
-                else "–"
-            ),
-            False,
+            f"{m['would_avg']:+.2f}% ({m['would_wins']}/{m['would_closed']} up)"
+            if m["would_closed"]
+            else "–",
         ),
     ]
     table = (
-        "<div class='card wide'><table><tr><th></th>"
-        + "".join(f"<th class='num'>{html.escape(t)}</th>" for t, _, _ in columns)
-        + "</tr>"
+        "<div class='card wide'><table>"
         + "".join(
-            f"<tr class='group'><th colspan='{len(columns) + 1}'>"
-            f"{html.escape(label)}</th></tr>"
-            if show is None
-            else f"<tr><td>{label}</td>"
-            + "".join(
-                f"<td class='num'>"
-                f"{html.escape(str(show(m))) if trades or not live else '–'}</td>"
-                for _, m, trades in columns
-            )
-            + "</tr>"
-            for label, show, live in rows
+            f"<tr class='group'><th colspan='2'>{html.escape(label)}</th></tr>"
+            if value is None
+            else f"<tr><td>{label}</td><td class='num'>{html.escape(str(value))}</td></tr>"
+            for label, value in rows
         )
         + "</table></div>"
         + "<p class='muted'>Live is real money. Watch is what Watch mode would have "
-        "done."
-        + (
-            " New and v4 Beta are from before the scanner was Trending-only."
-            if len(columns) > 1
-            else ""
-        )
-        + "</p>"
+        "done.</p>"
     )
 
     sold = [p for p in closed if p["status"] == "completed"]
@@ -199,7 +156,6 @@ async def overview(request: web.Request) -> web.Response:
             [
                 (
                     f"${p['symbol'] or '?'} #{p['id']} · "
-                    f"{SOURCES.get(p['source'], '')} · "
                     f"{float(p['pnl_percent']):+.1f}% · "
                     f"{format_timestamp(p['last_updated'])[0]}",
                     float(p["pnl_percent"]),
@@ -260,7 +216,7 @@ async def overview(request: web.Request) -> web.Response:
     modes = await controls.monitors(request)
     ever = stats if days == 0 else (await tokens_get_stats(days=0))[0]
     results = ""
-    trending = ever["monitors"]["trending"]
+    trending = ever["trending"]
     for title, count, avg in (
         ("Live", "closed", "avg_pnl"),
         ("Watch", "would_closed", "would_avg"),

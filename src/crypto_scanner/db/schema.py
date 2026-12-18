@@ -30,17 +30,6 @@ RETIRED_OPTIONS = (
 
 async def init_scanner_db() -> None:
     async with db_session() as cur:
-        await cur.execute("SHOW TABLES LIKE 'pairs'")
-        if await cur.fetchone():
-            await cur.execute("RENAME TABLE pairs TO tokens")
-            await cur.execute(
-                "UPDATE tokens SET source = IF(source = 'strat', 'trending', 'new') "
-                "WHERE source IN ('pairs', 'strat')"
-            )
-            await cur.execute(
-                "ALTER TABLE tokens ALTER COLUMN source SET DEFAULT 'new'"
-            )
-
         await cur.execute("SHOW TABLES LIKE 'tokens'")
         if not await cur.fetchone():
             await cur.execute("""
@@ -53,14 +42,17 @@ async def init_scanner_db() -> None:
                     decimals INT,
                     network VARCHAR(50),
                     status VARCHAR(50) DEFAULT 'pending',
-                    source VARCHAR(10) NOT NULL DEFAULT 'new',
                     found_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     audit_done BOOLEAN DEFAULT FALSE,
                     retry_count INT DEFAULT 0,
-                    INDEX (status),
-                    INDEX (source)
+                    INDEX (status)
                 )
             """)
+
+        await cur.execute("SHOW COLUMNS FROM tokens LIKE 'source'")
+        if await cur.fetchone():
+            await cur.execute("DELETE FROM tokens WHERE source <> 'trending'")
+            await cur.execute("ALTER TABLE tokens DROP COLUMN source")
 
         await cur.execute("SHOW COLUMNS FROM tokens LIKE 'pool_key'")
         if not await cur.fetchone():

@@ -20,7 +20,6 @@ from .helpers import format_timestamp
 from .networks import NETWORKS
 from .pages import heading, icon
 
-SOURCES = {"new": "New", "trending": "Trending", "v4": "v4 Beta"}
 POSITION_GROUPS = {
     "live": ("Live", "Real positions, bought with your wallet."),
     "watch": (
@@ -66,7 +65,7 @@ async def positions(request: web.Request) -> web.Response:
         body = f"<div class='card muted'>No {show} {'picks' if watch else 'positions'}.</div>"
     else:
         body = (
-            "<div class='card wide'><table><tr><th>Token</th><th>Found by</th>"
+            "<div class='card wide'><table><tr><th>Token</th>"
             f"<th>{'Opened' if show == 'open' else 'Closed'}</th>"
             "<th class='num'>P&L</th>"
             + ("" if watch else "<th class='num'>ETH in / out</th>")
@@ -81,9 +80,7 @@ async def positions(request: web.Request) -> web.Response:
             body += (
                 f"<tr><td><a href='{home}positions/{p['id']}'>"
                 f"${html.escape(p['symbol'] or '?')}</a></td>"
-                + f"<td>{SOURCES.get(p['source'], '')}"
-                + (" · v4" if p["pool_key"] and p["source"] == "trending" else "")
-                + f"</td><td title='{when[0]}'>{when[1]}</td>"
+                f"<td title='{when[0]}'>{when[1]}</td>"
                 f"<td class='num {'up' if pnl >= 0 else 'down'}'>{pnl:+.1f}%</td>"
                 + (
                     ""
@@ -246,8 +243,8 @@ async def tokens(request: web.Request) -> web.Response:
     home = request.app[HOME]
     status = request.query.get("status", "")
     status = status if status in PAIR_FILTERS else ""
-    found = await tokens_list(PAIR_FILTERS[status][1], ("trending",))
-    reasons = await tokens_get_rejection_counts(("trending",))
+    found = await tokens_list(PAIR_FILTERS[status][1])
+    reasons = await tokens_get_rejection_counts()
     tabs = (
         "<div class='tabs'>"
         + "".join(
@@ -311,7 +308,6 @@ async def pair(request: web.Request) -> web.Response:
             STATUS_LABELS.get(p["status"], p["status"])
             + (f" ({p['retry_count']} retries)" if p["retry_count"] else ""),
         ),
-        ("Found by", SOURCES.get(p["source"], p["source"])),
         ("Network", p["network"] or "Base"),
         ("Found", " · ".join(format_timestamp(p["found_at"]))),
     ]

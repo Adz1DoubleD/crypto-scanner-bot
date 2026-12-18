@@ -22,12 +22,11 @@ PASSWORD = "right horse battery"
 WHEN = datetime(2026, 11, 28, 12, tzinfo=timezone.utc)
 
 
-def position(row_id, status, pnl, spent=None, back=None, source="new"):
+def position(row_id, status, pnl, spent=None, back=None):
     return {
         "id": row_id,
         "symbol": f"T{row_id}",
         "status": status,
-        "source": source,
         "pnl_percent": pnl,
         "peak_pnl_percent": max(pnl, 0),
         "liq_drift_percent": 0,
@@ -82,11 +81,7 @@ def site(monkeypatch):
         monkeypatch.setattr(module, "access_save", access_save)
     stats = {
         "active_positions": 1,
-        "monitors": {
-            "new": dict(MONITOR),
-            "trending": dict(MONITOR),
-            "v4": {**MONITOR, "watched": 9, "would_avg": -23.5},
-        },
+        "trending": dict(MONITOR),
     }
     monkeypatch.setattr(
         overview,
@@ -97,7 +92,7 @@ def site(monkeypatch):
         return_value=[
             position(1, "completed", 40.0, 0.001, 0.0014),
             position(2, "completed", -30.0, 0.001, 0.0007),
-            position(3, "paper-closed", 12.0, source="v4"),
+            position(3, "paper-closed", 12.0),
         ]
     )
     monkeypatch.setattr(views, "positions_list", listed)
@@ -285,11 +280,10 @@ async def test_overview_shows_stats_and_charts(client):
     assert "<td>Open positions</td>" in text and "Monitoring" not in text
     assert "0.2500 ETH" in text and "$750.00" in text and "Connection error" in text
     assert "+1.50% in the last 24 hours" in text
-    assert ">Trending</th>" in text and ">v4 Beta</th>" in text
-    assert "before the scanner was Trending-only" in text
-    assert "<tr class='group'><th colspan='4'>Live</th></tr>" in text
-    assert "<tr class='group'><th colspan='4'>Watch</th></tr>" in text
-    assert "<td>Picks</td>" in text and "<td class='num'>9</td>" in text
+    assert "v4 Beta" not in text and "Trending-only" not in text
+    assert "<tr class='group'><th colspan='2'>Live</th></tr>" in text
+    assert "<tr class='group'><th colspan='2'>Watch</th></tr>" in text
+    assert "<tr><td>Picks</td><td class='num'>" in text
     assert "+0.001000 ETH (+$3.00)" in text
     assert "Live: Running P&amp;L (ETH)" in text
     assert "Watch: Return per Pick (%)" in text
@@ -315,7 +309,7 @@ async def test_positions_has_live_and_watch(client):
     ).text()
     views.positions_list.assert_awaited_with(("paper-closed",))
     assert "Not real money" in text and "ETH in / out" not in text
-    assert "href='/scanner/positions/3'" in text and "<td>v4 Beta</td>" in text
+    assert "href='/scanner/positions/3'" in text and "Found by" not in text
     assert "<th>Closed</th>" in text and ">Peak</th>" not in text
     assert "<td title='" in text
     assert (await client.get("/scanner/watch", headers=headers)).status == 404
@@ -349,7 +343,6 @@ async def test_tokens_shows_what_trending_checked(client, monkeypatch):
             {
                 "id": 8,
                 "symbol": "<b>X</b>",
-                "source": "trending",
                 "status": "spam",
                 "found_at": WHEN,
             }
@@ -363,8 +356,8 @@ async def test_tokens_shows_what_trending_checked(client, monkeypatch):
     text = await (
         await client.get("/scanner/tokens?status=rejected", headers=headers)
     ).text()
-    assert found.await_args.args[1] == ("trending",)
-    assert views.tokens_get_rejection_counts.await_args.args == (("trending",),)
+    assert len(found.await_args.args) == 1
+    assert views.tokens_get_rejection_counts.await_args.args == ()
     assert "spam" in found.await_args.args[0]
     assert "&lt;b&gt;X&lt;/b&gt;" in text
     assert "Why Tokens Were Rejected" in text and "Spam Name: 4" in text
