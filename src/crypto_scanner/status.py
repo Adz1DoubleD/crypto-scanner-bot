@@ -2,6 +2,7 @@
 Overview."""
 
 import html
+from datetime import datetime, timedelta, timezone
 
 from aiohttp import web
 
@@ -10,6 +11,7 @@ from .db.alerts import alerts_clear as clear_alerts
 from .db.alerts import alerts_get
 from .health import scanner_health
 from .helpers import format_timestamp
+from .jobs import LAST_HEALTH
 from .networks import NETWORKS
 from .pages import heading, icon, message
 from .settings import SETTINGS
@@ -17,8 +19,15 @@ from .w3.tools import wallet_balances
 
 
 async def health(request: web.Request) -> web.Response:
-    """The scanner's health check."""
-    report = await scanner_health()
+    """The scanner's health check: the last background check when it's under two
+    hours old, or a fresh one when asked or there isn't one."""
+    if (
+        request.query.get("fresh")
+        or not LAST_HEALTH
+        or datetime.now(timezone.utc) - LAST_HEALTH["at"] > timedelta(hours=2)
+    ):
+        LAST_HEALTH.update(report=await scanner_health(), at=datetime.now(timezone.utc))
+    report = LAST_HEALTH["report"]
     alerts = report["alerts"]
     top = (
         "<div class='card alert'><h3>"
@@ -27,6 +36,8 @@ async def health(request: web.Request) -> web.Response:
         + message("\n".join(f"• {a}" for a in alerts))
         + "</div>"
         if alerts
+        else ""
+        if alerts_get(1)
         else f"<div class='card note'>{icon('check', 'good')}All OK</div>"
     )
     dashboard = (
@@ -76,6 +87,10 @@ async def health(request: web.Request) -> web.Response:
         request,
         "Health",
         heading("health", "Health")
+        + "<div class='row'><p class='muted'>Checked "
+        + format_timestamp(LAST_HEALTH["at"])[0]
+        + f"</p><a class='button quiet small' href='{request.app[HOME]}health?fresh=1'>"
+        "Check Now</a></div>"
         + (recent if sent else "")
         + f"{top}{dashboard}<div class='grid'>{sections}</div>"
         + ("" if sent else recent),

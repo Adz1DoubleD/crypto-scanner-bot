@@ -154,6 +154,7 @@ def scanner_settings(monkeypatch):
     OPTIONS.update(OPTION_DEFAULTS, trending_mode=2)
     ACCESS.update(devices=[], passkeys=[])
     jobs.REPORTED.clear()
+    jobs.LAST_HEALTH.clear()
     yield SETTINGS
     OPTIONS.clear()
     OPTIONS.update(OPTION_DEFAULTS)

@@ -148,15 +148,27 @@ body {
   margin: 0; background: var(--bg); color: var(--text);
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-.top { max-width: 640px; margin: 0 auto; padding: 16px 16px 0; }
+.top {
+  max-width: 640px; margin: 0 auto; padding: 12px 16px 8px;
+  position: sticky; top: 0; z-index: 15; background: var(--bg);
+  box-shadow: 0 -100vmax 0 100vmax var(--bg), 0 calc(1px - 100vmax) 0 100vmax var(--line);
+  clip-path: inset(0 -100vmax -1px);
+}
+.top:has(~ main > h1 + .tabs) { box-shadow: 0 0 0 100vmax var(--bg); clip-path: inset(0 -100vmax); }
+main > h1 + .tabs {
+  position: sticky; top: var(--top, 0); z-index: 14; background: var(--bg);
+  margin: 0 0 12px; padding: 4px 0 10px;
+  box-shadow: 0 -100vmax 0 100vmax var(--bg), 0 calc(1px - 100vmax) 0 100vmax var(--line);
+  clip-path: inset(0 -100vmax -1px);
+}
 header {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin: 4px 0 12px;
+  margin: 0 0 12px; min-height: 40px;
 }
-header a { color: var(--text); text-decoration: none; font-weight: 700; font-size: 22px; }
-header a.home { font-size: 15px; font-weight: 600; color: var(--muted); }
+header a { color: var(--text); text-decoration: none; font-weight: 700; font-size: 18px; }
+header .brand { display: flex; align-items: center; gap: 16px; min-width: 0; }
 header .icons { display: flex; align-items: center; gap: 20px; }
-[id] { scroll-margin-top: 16px; }
+[id] { scroll-margin-top: calc(var(--top, 0px) + 16px); }
 header a.bar {
   display: flex; padding: 8px; margin: -8px; border-radius: 10px; color: var(--text);
   transition: background-color .15s;
@@ -492,8 +504,15 @@ def page(
             else ""
         )
         + ""
-        "</head><body><div class='top'><header>"
-        f"<a href='{home}'>{icon('logo')}Crypto Scanner</a><span class='icons'>"
+        "</head><body><div class='top'><header><span class='brand'>"
+        + (
+            f"<a class='bar' href='{html.escape(host[0])}' "
+            f"aria-label='Back to {html.escape(host[1])}' "
+            f"title='Back to {html.escape(host[1])}'>{icon('prev')}</a>"
+            if host and token
+            else ""
+        )
+        + f"<a href='{home}'>{icon('logo')}Crypto Scanner</a></span><span class='icons'>"
         + (
             "<button id='install' class='quiet small pill' type='button' hidden>"
             f"{icon('install')}Install</button>"
@@ -510,13 +529,11 @@ def page(
             if token
             else ""
         )
-        + (
-            f"<a class='home' href='{html.escape(host[0])}'>{icon('prev')}"
-            f"{html.escape(host[1])}</a>"
-            if host and token
-            else logout
-        )
+        + ("" if host and token else logout)
         + f"</span></header>{nav}</div>"
+        + "<script>(function(){var t=document.querySelector('.top');function s(){"
+        "document.documentElement.style.setProperty('--top',t.offsetHeight+'px')}"
+        "s();addEventListener('resize',s)})()</script>"
         + (
             "<div id='install-tip' class='tip' hidden>Tap Share (the square with an "
             "arrow), then <b>Add to Home Screen</b>.<button type='button' "
