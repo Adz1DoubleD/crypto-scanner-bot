@@ -6,6 +6,7 @@ import re
 
 from .helpers import EMOJI, TREE
 from .jobs import REPORTED
+from .settings import ACCESS
 
 PATHS = {
     "logo": "M12 8V4H8 M4 8h16v12H4z M2 14h2 M20 14h2 M9 13v2 M15 13v2",
@@ -501,9 +502,9 @@ def page(
         )
         + (
             f"<a class='bar' href='{home}health' "
-            f"aria-label='{'Health problems' if REPORTED else 'Health'}' "
-            f"title='{'Health problems' if REPORTED else 'Health'}'>"
-            f"{icon('alert', 'warn' if REPORTED else '')}</a>"
+            f"aria-label='{'Health problems' if REPORTED or ACCESS['alerts'] else 'Health'}' "
+            f"title='{'Health problems' if REPORTED or ACCESS['alerts'] else 'Health'}'>"
+            f"{icon('alert', 'warn' if REPORTED or ACCESS['alerts'] else '')}</a>"
             f"<a class='bar' href='{home}settings' aria-label='Settings' "
             f"title='Settings'>{icon('settings')}</a>"
             if token
