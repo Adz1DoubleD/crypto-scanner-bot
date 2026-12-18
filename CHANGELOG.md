@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.2.0...v1.2.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* Trending finds older Uniswap v4 pools and works within Alchemy's log limit ([#137](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/137)) ([a16c81f](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/a16c81f53267820d776a29554543a8aeec3bb073))
+
 ## [1.2.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.1.0...v1.2.0) (2026-12-17)
 
 
