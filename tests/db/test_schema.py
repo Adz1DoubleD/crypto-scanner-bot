@@ -159,27 +159,22 @@ async def test_a_new_tokens_table_has_room_for_v4_pools(make_cursor, patch_sessi
 
 
 @pytest.mark.asyncio
-async def test_the_old_pairs_table_and_settings_get_their_new_names(
-    make_cursor, patch_session
-):
+async def test_old_monitors_tokens_and_the_source_column_go(make_cursor, patch_session):
     cur = patch_session(
         db.schema,
         fake_db(
             make_cursor,
-            tables={"pairs", "positions", "scanner_settings"},
-            columns={"pool_key"},
+            tables={"tokens", "positions", "scanner_settings"},
+            columns={"pool_key", "source"},
         ),
     )
 
     await db.init_scanner_db()
 
     sql = [" ".join(c[0].split()) for c in cur.calls]
-    assert cur.tables == {"tokens", "positions", "scanner_settings"}
-    assert "RENAME TABLE pairs TO tokens" in sql
-    assert (
-        "UPDATE tokens SET source = IF(source = 'strat', 'trending', 'new') "
-        "WHERE source IN ('pairs', 'strat')"
-    ) in sql
+    assert sql.index("DELETE FROM tokens WHERE source <> 'trending'") < sql.index(
+        "ALTER TABLE tokens DROP COLUMN source"
+    )
     assert not any(s.startswith("CREATE TABLE tokens") for s in sql)
     renamed = next(s for s in sql if s.startswith("UPDATE IGNORE scanner_settings"))
     assert "WHEN 'strategy_mode' THEN 'trending_mode'" in renamed

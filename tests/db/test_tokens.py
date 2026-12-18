@@ -209,7 +209,7 @@ async def test_pairs_record_strat_inserts_strat_row(make_cursor, patch_session):
     params = cur.execute.call_args.args[1]
 
     assert "INSERT INTO tokens" in sql
-    assert "'trending'" in sql
+    assert "source" not in sql
     assert "audit_done" in sql
     assert params == ("0xABC", "0xDEF", "Base", 18, "TKN", "high-tax")
 
@@ -268,10 +268,10 @@ async def test_positions_list_for_all_time_has_no_window(make_cursor, patch_sess
 async def test_pairs_list_filters(make_cursor, patch_session):
     cur = patch_session(tokens, make_cursor())
 
-    await tokens.tokens_list(("pending", "awaiting"), ("new", "trending"), limit=5)
+    await tokens.tokens_list(("pending", "awaiting"), limit=5)
     sql, args = cur.execute.call_args.args
-    assert "status IN (%s,%s) AND source IN (%s,%s)" in sql
-    assert args == ("pending", "awaiting", "new", "trending", 5)
+    assert "WHERE status IN (%s,%s)" in sql and "source" not in sql
+    assert args == ("pending", "awaiting", 5)
 
     await tokens.tokens_list()
     sql, args = cur.execute.call_args.args
@@ -280,39 +280,24 @@ async def test_pairs_list_filters(make_cursor, patch_session):
 
 
 @pytest.mark.asyncio
-async def test_stats_keep_each_monitor_and_v4_apart(make_cursor, patch_session):
-    sales = {
-        "bought": 2,
-        "eth_pnl": 0.001,
-        "eth_counted": 2,
-        "would_closed": 0,
-        "would_avg": 0,
-        "would_wins": 0,
-    }
-    patch_session(
+async def test_stats_are_one_set_for_trending(make_cursor, patch_session):
+    cur = patch_session(
         tokens,
         make_cursor(
             fetchall=[
-                [
-                    {"monitor": "new", "found": 4, "rejected": 1, "watched": 0},
-                    {"monitor": "trending", "found": 2, "rejected": 2, "watched": 1},
-                    {"monitor": "v4", "found": 3, "rejected": 0, "watched": 3},
-                ],
+                [{"found": 2, "rejected": 2, "watched": 1}],
                 [
                     {
-                        "monitor": "new",
-                        "closed": 3,
-                        "avg_pnl": 10,
-                        "wins": 2,
-                        **sales,
-                    },
-                    {
-                        "monitor": "trending",
+                        "bought": 2,
                         "closed": 1,
                         "avg_pnl": -30,
                         "wins": 0,
-                        **sales,
-                    },
+                        "eth_pnl": 0.001,
+                        "eth_counted": 2,
+                        "would_closed": 0,
+                        "would_avg": None,
+                        "would_wins": None,
+                    }
                 ],
             ],
             fetchone=[{"active": 0}],
@@ -321,8 +306,12 @@ async def test_stats_keep_each_monitor_and_v4_apart(make_cursor, patch_session):
 
     stats, *_ = await tokens.tokens_get_stats(days=7)
 
-    new, trending, v4 = (stats["monitors"][m] for m in ("new", "trending", "v4"))
-    assert (new["found"], new["closed"], new["wins"]) == (4, 3, 2)
-    assert (trending["found"], trending["avg_pnl"]) == (2, -30.0)
-    assert v4["found"] == 3 and v4["watched"] == 3
-    assert "combined" not in stats
+    trending = stats["trending"]
+    assert (trending["found"], trending["watched"], trending["avg_pnl"]) == (
+        2,
+        1,
+        -30.0,
+    )
+    assert trending["would_avg"] == 0.0 and "monitors" not in stats
+    sql = " ".join(c.args[0] for c in cur.execute.call_args_list)
+    assert "source" not in sql and "GROUP BY monitor" not in sql
