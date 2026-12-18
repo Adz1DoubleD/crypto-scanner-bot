@@ -166,7 +166,7 @@ async def pool_key_for(
     if not created_at:
         return None
     w3 = await open_w3(conf)
-    latest = await w3.eth.block_number
+    latest = int(await w3.eth.block_number)
     born = datetime.fromisoformat(created_at).timestamp()
     low, around = 0, latest
     while around - low > 1:
