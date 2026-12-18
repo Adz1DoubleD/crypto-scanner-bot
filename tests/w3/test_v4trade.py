@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -156,6 +157,31 @@ async def test_a_pool_key_is_read_from_its_creation_event(monkeypatch):
     w3.eth.get_logs.reset_mock()
     assert await v4trade.pool_key_for(conf, "0x" + "cd" * 32, born) == key
     w3.eth.get_logs.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_an_old_pool_is_found_after_the_blocks_got_faster(monkeypatch):
+    v4trade.POOL_KEYS.clear()
+    switch, latest = 900_000, 1_000_000
+
+    def stamp(n):
+        assert 0 <= n <= latest
+        if n <= switch:
+            return {"timestamp": 1_600_000_000 + n * 2}
+        return {"timestamp": 1_600_000_000 + switch * 2 + (n - switch) * 0.2}
+
+    w3 = MagicMock()
+    w3.eth.block_number = asyncio_value(latest)
+    w3.eth.get_block = AsyncMock(side_effect=stamp)
+    w3.eth.get_logs = AsyncMock(return_value=[])
+    monkeypatch.setattr(v4trade, "open_w3", AsyncMock(return_value=w3))
+    conf = {"v4_pool_manager": "0x498581fF718922c3f8e6A244956aF099B2652b2b"}
+    born = datetime.fromtimestamp(1_600_000_000 + 300_000 * 2, UTC).isoformat()
+
+    assert await v4trade.pool_key_for(conf, "0x" + "ef" * 32, born) is None
+
+    windows = [call.args[0] for call in w3.eth.get_logs.await_args_list]
+    assert windows[0]["fromBlock"] <= 300_000 <= windows[-1]["toBlock"]
 
 
 def asyncio_value(value):

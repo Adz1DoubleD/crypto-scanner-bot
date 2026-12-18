@@ -50,9 +50,8 @@ CONTRACT_BALANCE = 1 << 255
 MAX_UINT160 = 2**160 - 1
 MAX_UINT48 = 2**48 - 1
 MOST_LOST_ON_A_ROUND_TRIP = 0.2
-PACE_SAMPLE = 100_000
-LOG_SEARCH = 1000
-LOG_STEP = 500
+LOG_SEARCH = 20
+LOG_STEP = 10
 POOL_KEYS: dict[str, str | None] = {}
 
 Route = tuple[bytes, list[bytes], int]
@@ -167,15 +166,15 @@ async def pool_key_for(
     if not created_at:
         return None
     w3 = await open_w3(conf)
-    latest = await w3.eth.block_number
+    latest = int(await w3.eth.block_number)
     born = datetime.fromisoformat(created_at).timestamp()
-    tip = (await w3.eth.get_block(latest))["timestamp"]
-    back = (await w3.eth.get_block(latest - PACE_SAMPLE))["timestamp"]
-    per_block = (tip - back) / PACE_SAMPLE
-    around = latest - int((tip - born) / per_block)
-    for _ in range(3):
-        when = (await w3.eth.get_block(around))["timestamp"]
-        around = min(latest, around - int((when - born) / per_block))
+    low, around = 0, latest
+    while around - low > 1:
+        middle = (low + around) // 2
+        if (await w3.eth.get_block(middle))["timestamp"] < born:
+            low = middle
+        else:
+            around = middle
     found = None
     for start in range(around - LOG_SEARCH, around + LOG_SEARCH, LOG_STEP):
         logs = await w3.eth.get_logs(
