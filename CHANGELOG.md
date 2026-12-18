@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.2.1...v1.2.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* Health triangle turns yellow while alerts are kept, and Recent Alerts sit above the health check ([#139](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/139)) ([1a46671](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/1a4667170e6857f59a7eca1189cb773e024afef6))
+
 ## [1.2.1](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.2.0...v1.2.1) (2026-12-18)
 
 
