@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.4.0...v1.5.0) (2026-12-20)
+
+
+### Features
+
+* loading bar, a line round what you tapped, and pull to refresh on every page ([#147](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/147)) ([6879a7d](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/6879a7d1dbbd5672d59b1a17746fe9cfcabedf35))
+
 ## [1.4.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.3.0...v1.4.0) (2026-12-18)
 
 
