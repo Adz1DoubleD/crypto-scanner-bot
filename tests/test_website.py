@@ -240,6 +240,16 @@ async def test_the_triangle_turns_yellow_while_alerts_are_kept(client, monkeypat
     assert "aria-label='Health problems'" in text and "icon warn" in text
 
 
+async def test_every_page_shows_loading_and_pull_to_refresh(client):
+    headers = await signed_in(client)
+    text = await (await client.get("/scanner/", headers=headers)).text()
+    login = await (await client.get("/scanner/positions")).text()
+    for page in (text, login):
+        assert "bar.className = 'loading-bar'" in page
+        assert "body.loading .loading-bar { opacity: 1; }" in page
+        assert "REFRESH_ICON" not in page and 'pull.innerHTML = "<svg' in page
+
+
 async def test_overview_switches_the_monitor_with_popups(client):
     from crypto_scanner.settings import OPTIONS
 
