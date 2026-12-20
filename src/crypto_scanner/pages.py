@@ -6,6 +6,7 @@ import re
 
 from .helpers import EMOJI, TREE
 from .jobs import REPORTED
+from .loading import LOADING
 from .settings import ACCESS
 
 PATHS = {
@@ -45,6 +46,7 @@ PATHS = {
     "M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
     "clean": "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6",
     "install": "M12 3v12 M7 10l5 5 5-5 M5 21h14",
+    "refresh": "M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8 M21 3v5h-5",
     "package": "M21 8l-9-5-9 5 9 5 9-5z M3 8v8l9 5 9-5V8 M12 13v8",
     "web": "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M2 12h20 "
     "M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20",
@@ -555,6 +557,7 @@ def page(
             else ""
         )
         + f"<main>{body}</main>{CONFIRM_SCRIPT}"
+        + LOADING.replace("REFRESH_ICON", icon("refresh"))
         + (
             DEVICE_SCRIPT.replace(
                 "<script>",
