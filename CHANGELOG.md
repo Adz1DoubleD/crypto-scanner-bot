@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.5.0...v1.5.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* cancelling a popup stops the loading bar; the Install button no longer makes the header jump ([#154](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/154)) ([61fc316](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/61fc316a9e0548fc38c050a58e7982653625b2a4))
+
 ## [1.5.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.4.0...v1.5.0) (2026-12-20)
 
 

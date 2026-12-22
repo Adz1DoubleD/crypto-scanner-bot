@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "crypto-scanner-bot"
-version = "1.5.0"
+version = "1.5.1"
 description = "Self-hosted crypto scanner with its own website: watches new tokens, audits them and can trade them from your own wallet."
 readme = "README.md"
 requires-python = ">=3.12"
