@@ -247,13 +247,13 @@ async def send(
                 },
             )
         )
+        signed = w3.eth.account.sign_transaction(tx, SETTINGS.private_key)
+        tx_hash = await w3.eth.send_raw_transaction(signed.raw_transaction)
     except Exception as e:
         if not isinstance(e, (*RPC_ERRORS, ContractLogicError)):
             sentry_sdk.capture_exception(e)
         await nonce_manager.reset(account.address)
         return None, e.args[0] if e.args else str(e)
-    signed = w3.eth.account.sign_transaction(tx, SETTINGS.private_key)
-    tx_hash = await w3.eth.send_raw_transaction(signed.raw_transaction)
     try:
         receipt = await w3.eth.wait_for_transaction_receipt(
             tx_hash, timeout=RECEIPT_TIMEOUT
@@ -328,6 +328,8 @@ async def execute_v4_sell(
             _, error = await send(
                 w3, conf, token.functions.approve(permit2, MAX_UINT256)
             )
+            if error == "PENDING":
+                return None, error
             if error:
                 return None, f"Approve failed: {error}"
         permits = w3.eth.contract(address=permit2, abi=PERMIT2_ABI)
@@ -342,15 +344,18 @@ async def execute_v4_sell(
                     token_addr, router_addr, MAX_UINT160, MAX_UINT48
                 ),
             )
+            if error == "PENDING":
+                return None, error
             if error:
                 return None, f"Permit2 approve failed: {error}"
         commands, inputs, _ = sell_route(
             pos["pool_key"], token_addr, amount, int(expected * (1 - allowed / 100))
         )
         router = w3.eth.contract(address=router_addr, abi=V4_ROUTER_ABI)
-        return await send(
+        tx_hash, error = await send(
             w3, conf, router.functions.execute(commands, inputs, int(time.time()) + 120)
         )
+        return (None, error) if error == "PENDING" else (tx_hash, error)
     except Exception as e:
         if isinstance(e, RPC_ERRORS) and not isinstance(e, Web3RPCError):
             logger.warning(

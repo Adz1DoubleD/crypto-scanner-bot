@@ -90,8 +90,8 @@ async def init_scanner_db() -> None:
                     current_sec_status VARCHAR(50) DEFAULT 'clear',
                     status VARCHAR(20) DEFAULT 'monitoring',
                     is_renounced BOOLEAN DEFAULT FALSE,
-                    buy_tax DECIMAL(5, 2) DEFAULT NULL,
-                    sell_tax DECIMAL(5, 2) DEFAULT NULL,
+                    buy_tax DECIMAL(7, 4) DEFAULT NULL,
+                    sell_tax DECIMAL(7, 4) DEFAULT NULL,
                     tracked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                         ON UPDATE CURRENT_TIMESTAMP,
@@ -105,6 +105,14 @@ async def init_scanner_db() -> None:
             await cur.execute(
                 "ALTER TABLE positions MODIFY pair_address VARCHAR(66) NOT NULL, "
                 "ADD COLUMN pool_key VARCHAR(160) DEFAULT NULL AFTER pair_address"
+            )
+
+        await cur.execute("SHOW COLUMNS FROM positions LIKE 'sell_tax'")
+        column = await cur.fetchone()
+        if column and str(column.get("Type", "")).lower() == "decimal(5,2)":
+            await cur.execute(
+                "ALTER TABLE positions MODIFY buy_tax DECIMAL(7, 4) DEFAULT NULL, "
+                "MODIFY sell_tax DECIMAL(7, 4) DEFAULT NULL"
             )
 
         await cur.execute("SHOW TABLES LIKE 'scanner_settings'")

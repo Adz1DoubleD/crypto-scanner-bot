@@ -204,7 +204,7 @@ async def execute_sell(
     private_key = SETTINGS.private_key
 
     total_slippage = float(pos.get("sell_tax") or 0) * 100 + float(
-        OPTIONS.get("slippage", 2.0)
+        OPTIONS.get("slippage", 5.0)
     )
 
     w3 = await open_w3(conf)

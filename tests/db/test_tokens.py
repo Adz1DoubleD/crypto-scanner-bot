@@ -240,6 +240,21 @@ async def test_a_paper_position_closes_without_touching_the_pair(
 
 
 @pytest.mark.asyncio
+async def test_removing_a_watch_pick_closes_it_as_paper_not_as_a_live_sale(
+    make_cursor, patch_session
+):
+    cur = make_cursor()
+    patch_session(tokens, cur)
+
+    await tokens.tokens_mark_completed("token")
+
+    assert (
+        "status = IF(status IN ('paper', 'paper-closed'), 'paper-closed', %s)"
+        in cur.execute.call_args.args[0]
+    )
+
+
+@pytest.mark.asyncio
 async def test_positions_list_filters_by_status_and_days(make_cursor, patch_session):
     cur = patch_session(tokens, make_cursor(fetchall=[[{"id": 1}]]))
 

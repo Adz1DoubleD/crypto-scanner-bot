@@ -359,7 +359,8 @@ async def tokens_mark_completed(
                 (address,),
             )
         await cur.execute(
-            "UPDATE positions SET status = %s, "
+            "UPDATE positions SET status = IF(status IN ('paper', 'paper-closed'), "
+            "'paper-closed', %s), "
             "pnl_percent = COALESCE(%s, pnl_percent), "
             "sell_tx = COALESCE(%s, sell_tx), "
             "eth_spent = COALESCE(%s, eth_spent), "
