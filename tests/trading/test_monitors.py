@@ -99,6 +99,20 @@ async def test_strategy_skips_tokens_worth_more_than_the_max_fdv(
 
 
 @pytest.mark.asyncio
+async def test_a_run_without_the_eth_price_checks_and_rejects_nothing(
+    strat, monkeypatch
+):
+    monkeypatch.setattr(trending, "fetch_eth_usd_price", AsyncMock(return_value=0.0))
+    strat.candidates.return_value = ([cand("A")], None)
+
+    summary = (await trending.run_trending_monitor())["text"]
+
+    assert "Couldn't read the ETH price" in summary
+    strat.strat_add.assert_not_awaited()
+    strat.buy.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "slip,bought", [({"router": "0xr"}, True), (None, False)], ids=["known", "unknown"]
 )

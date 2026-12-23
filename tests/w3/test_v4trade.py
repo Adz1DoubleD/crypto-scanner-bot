@@ -208,3 +208,45 @@ async def test_a_v4_position_is_sold_through_the_v4_router(monkeypatch):
         None,
     )
     sold.assert_awaited_once_with({"chain_id": 8453}, pos, half=True)
+
+
+@pytest.mark.asyncio
+async def test_a_v4_sale_not_confirmed_yet_stays_open(monkeypatch):
+    from crypto_scanner.settings import SETTINGS
+
+    monkeypatch.setattr(SETTINGS, "private_key", "0x" + "11" * 32)
+    w3 = MagicMock()
+    w3.eth.account.from_key.return_value.address = "0x" + "22" * 20
+    fn = w3.eth.contract.return_value.functions
+    fn.balanceOf.return_value.call = AsyncMock(return_value=10**18)
+    fn.allowance.return_value.call = AsyncMock(side_effect=[2**200, (2**150, 2**40, 0)])
+    monkeypatch.setattr(v4trade, "open_w3", AsyncMock(return_value=w3))
+    monkeypatch.setattr(v4trade, "quote", AsyncMock(return_value=10**15))
+    monkeypatch.setattr(v4trade, "send", AsyncMock(return_value=("ab" * 32, "PENDING")))
+    conf = {**CONF, "permit2": "0x" + "33" * 20}
+    pos = {"target_address": TOKEN, "pool_key": NATIVE_POOL}
+
+    assert await v4trade.execute_v4_sell(conf, pos) == (None, "PENDING")
+
+
+@pytest.mark.asyncio
+async def test_a_v4_trade_the_node_refuses_frees_its_nonce(monkeypatch):
+    from crypto_scanner.settings import SETTINGS
+
+    monkeypatch.setattr(SETTINGS, "private_key", "0x" + "11" * 32)
+    monkeypatch.setattr(
+        v4trade,
+        "nonce_manager",
+        MagicMock(reserve=AsyncMock(return_value=5), reset=AsyncMock()),
+    )
+    w3 = MagicMock()
+    w3.eth.account.from_key.return_value.address = "0x" + "22" * 20
+    w3.eth.gas_price = asyncio_value(1)
+    w3.eth.send_raw_transaction = AsyncMock(side_effect=ValueError("nonce too low"))
+    call = MagicMock(
+        estimate_gas=AsyncMock(return_value=100_000),
+        build_transaction=AsyncMock(return_value={}),
+    )
+
+    assert await v4trade.send(w3, {"chain_id": 8453}, call) == (None, "nonce too low")
+    v4trade.nonce_manager.reset.assert_awaited_once()

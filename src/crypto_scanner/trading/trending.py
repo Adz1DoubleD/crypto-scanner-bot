@@ -98,6 +98,13 @@ async def run_trending_monitor() -> dict[str, Any]:
         return {"text": "\n".join(scan + ["", "🚫 Nothing to buy"]), "charts": []}
 
     eth_usd = await fetch_eth_usd_price()
+    if not eth_usd:
+        return {
+            "text": "\n".join(
+                scan + ["", "⚠️ Couldn't read the ETH price, so nothing was checked"]
+            ),
+            "charts": [],
+        }
     passed = 0
     bought = 0
     results = []
