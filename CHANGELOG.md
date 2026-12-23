@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.5.2](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.5.1...v1.5.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* a run that can't read the ETH price is skipped instead of rejecting every token ([2b3f8e4](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/2b3f8e40520e7ab74ffba07c0aa88551328d1046))
+* a v4 sale that isn't confirmed yet stays open, and trades save taxes exactly ([2b3f8e4](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/2b3f8e40520e7ab74ffba07c0aa88551328d1046))
+* removing a Watch pick no longer counts as a Live sale ([2b3f8e4](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/2b3f8e40520e7ab74ffba07c0aa88551328d1046))
+
 ## [1.5.1](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.5.0...v1.5.1) (2026-12-22)
 
 
