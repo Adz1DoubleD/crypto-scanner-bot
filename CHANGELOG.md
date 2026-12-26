@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.6.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.5.3...v1.6.0) (2026-12-26)
+
+
+### Features
+
+* pick a token again days after it closed, and keep what each pick was made on ([#163](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/163)) ([a96d92a](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/a96d92ac4fc38c7dbb2324581e84e1530cafa919))
+
+
+### Dependencies
+
+* **deps-dev:** bump the python group across 1 directory with 2 updates ([#156](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/156)) ([7849f9e](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/7849f9e4ee9d817fe71637a4af23aadf25376070))
+
 ## [1.5.3](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.5.2...v1.5.3) (2026-12-26)
 
 
