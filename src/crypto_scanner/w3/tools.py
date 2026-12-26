@@ -50,7 +50,7 @@ async def fetch_network_bal(
     w3 = await open_w3(conf)
     try:
         eth_val = float(
-            w3.from_wei(
+            Web3.from_wei(
                 await w3.eth.get_balance(Web3.to_checksum_address(address)), "ether"
             )
         )
