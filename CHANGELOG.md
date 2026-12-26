@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.3](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.5.2...v1.5.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* fewer false errors, local dates, and the exchange on each position ([#159](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/159)) ([a4a85e4](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/a4a85e4e145c071582be2819a4d7941e0b5ebaaa))
+
 ## [1.5.2](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.5.1...v1.5.2) (2026-12-23)
 
 
