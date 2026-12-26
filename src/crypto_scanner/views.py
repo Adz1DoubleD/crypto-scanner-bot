@@ -2,6 +2,7 @@
 Trending Token Monitor checked."""
 
 import html
+import json
 from typing import Any
 
 from aiohttp import web
@@ -138,6 +139,8 @@ async def position(request: web.Request) -> web.Response:
     def eth(v: Any) -> str:
         return f"{float(v):.8f} ETH" if v is not None else "–"
 
+    signals = json.loads(p.get("entry_signals") or "{}")
+
     rows = [
         ("Status", p["status"].replace("-", " ").capitalize()),
         ("Network", p["network"] or "Base"),
@@ -167,6 +170,16 @@ async def position(request: web.Request) -> web.Response:
             f"Sell {float(p['sell_tax']) * 100:.4g}%"
             if p["buy_tax"] is not None and p["sell_tax"] is not None
             else "Unknown",
+        ),
+        (
+            "Picked on",
+            f"5m {signals['change_m5']:+.1f}% · 1h {signals['change_h1']:+.1f}% · "
+            f"24h {signals['change_h24']:+.1f}% · "
+            f"1h volume ${signals['volume_h1']:,.0f} · "
+            f"1h buys {signals['buys_h1']} / sells {signals['sells_h1']} · "
+            f"Liquidity ${signals['liq_usd']:,.0f} · FDV ${signals['fdv_usd']:,.0f}"
+            if signals
+            else "Not recorded",
         ),
         ("Opened", " · ".join(format_timestamp(p["tracked_at"]))),
         ("Updated", " · ".join(format_timestamp(p["last_updated"]))),

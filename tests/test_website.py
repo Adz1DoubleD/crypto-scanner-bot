@@ -338,6 +338,23 @@ async def test_position_detail(client, monkeypatch):
     assert "basescan.org/tx/0xBuy" in text
     assert "/scanner/positions/2'>Next<svg" in text
     assert ">Prev</a>" not in text
+    assert "<td>Picked on</td><td>Not recorded</td>" in text
+
+
+async def test_position_detail_shows_what_the_pick_was_made_on(client, monkeypatch):
+    pick = position(5, "paper", 7.5, 0.001)
+    pick["entry_signals"] = (
+        '{"change_m5": 0.5, "change_h1": 5, "change_h24": -12.5, "volume_h1": 120000,'
+        ' "buys_h1": 140, "sells_h1": 90, "liq_usd": 500000, "fdv_usd": 3000000}'
+    )
+    monkeypatch.setattr(views, "tokens_get_by_id", AsyncMock(return_value=pick))
+    headers = await signed_in(client)
+    text = await (await client.get("/scanner/positions/5", headers=headers)).text()
+    assert (
+        "<td>Picked on</td><td>5m +0.5% · 1h +5.0% · 24h -12.5% · "
+        "1h volume $120,000 · 1h buys 140 / sells 90 · "
+        "Liquidity $500,000 · FDV $3,000,000</td>"
+    ) in text
 
 
 async def test_a_missing_position_is_404(client, monkeypatch):

@@ -71,7 +71,7 @@ async def test_position_add_converts_missing_metrics_to_zero(
     params = cur.execute.call_args.args[1]
     assert params[1:3] == ("pair", None)
     assert params[7:13] == (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    assert params[15:] == (True, 0.0, 0.0, None, "monitoring")
+    assert params[15:] == (True, 0.0, 0.0, None, None, "monitoring")
 
 
 @pytest.mark.asyncio
@@ -112,8 +112,23 @@ async def test_position_add_passes_metrics_and_tax(make_cursor, patch_session):
         2.0,
         5.0,
         None,
+        None,
         "monitoring",
     )
+
+
+@pytest.mark.asyncio
+async def test_position_add_saves_what_the_pick_was_made_on(make_cursor, patch_session):
+    cur = make_cursor(lastrowid=7)
+    patch_session(tokens, cur)
+    await tokens.tokens_position_add(
+        {"target_address": "t", "pair_address": "p", "signals": {"change_h1": 5.0}},
+        {},
+        "clear",
+        True,
+    )
+    assert cur.execute.call_args.args[1][-3] == '{"change_h1": 5.0}'
+    assert "ON DUPLICATE KEY" not in cur.execute.call_args.args[0]
 
 
 @pytest.mark.asyncio
@@ -248,10 +263,9 @@ async def test_removing_a_watch_pick_closes_it_as_paper_not_as_a_live_sale(
 
     await tokens.tokens_mark_completed("token")
 
-    assert (
-        "status = IF(status IN ('paper', 'paper-closed'), 'paper-closed', %s)"
-        in cur.execute.call_args.args[0]
-    )
+    query = cur.execute.call_args.args[0]
+    assert "status = IF(status = 'paper', 'paper-closed', %s)" in query
+    assert "AND status IN ('monitoring', 'paper')" in query
 
 
 @pytest.mark.asyncio

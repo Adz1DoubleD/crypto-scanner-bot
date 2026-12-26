@@ -89,8 +89,10 @@ async def test_the_strategy_only_mentions_each_watched_token_once(
     monkeypatch.setattr(trending, "NETWORKS", {"Base": {"chain_id": 8453}})
 
     async def by_status(status, table):
-        if (status, table) == ("watched", "tokens"):
-            return [{"target_address": PAIR["target_address"].upper()}]
+        if table == "positions":
+            return [
+                {"target_address": PAIR["target_address"].upper(), "status": "paper"}
+            ]
         return []
 
     monkeypatch.setattr(trending, "tokens_get_by_status", by_status)
