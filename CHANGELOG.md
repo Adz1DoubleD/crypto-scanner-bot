@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.4](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.5.3...v1.5.4) (2026-12-26)
+
+
+### Dependencies
+
+* **deps-dev:** bump the python group across 1 directory with 2 updates ([#156](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/156)) ([7849f9e](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/7849f9e4ee9d817fe71637a4af23aadf25376070))
+
 ## [1.5.3](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.5.2...v1.5.3) (2026-12-26)
 
 
