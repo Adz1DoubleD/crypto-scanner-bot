@@ -84,7 +84,7 @@ async def execute_buy(
     account = w3.eth.account.from_key(private_key)
     weth = Web3.to_checksum_address(conf["weth"])
     token = Web3.to_checksum_address(token_addr)
-    amount_wei = w3.to_wei(amount_eth, "ether")
+    amount_wei = Web3.to_wei(amount_eth, "ether")
 
     try:
         stable, fee, slip = await pool_kind(w3, conf, pair_addr)
