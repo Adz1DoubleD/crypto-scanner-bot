@@ -125,10 +125,22 @@ async def fetch_candidates(
                 try:
                     liq_usd = float(attr.get("reserve_in_usd") or 0)
                     fdv_usd = float(attr.get("fdv_usd") or 0)
-                    change_h1 = float(
-                        (attr.get("price_change_percentage") or {}).get("h1") or 0
-                    )
-                except (TypeError, ValueError):
+                    changes = attr.get("price_change_percentage") or {}
+                    change_h1 = float(changes.get("h1") or 0)
+                    trades_h1 = (attr.get("transactions") or {}).get("h1") or {}
+                    signals = {
+                        "change_m5": float(changes.get("m5") or 0),
+                        "change_h1": change_h1,
+                        "change_h24": float(changes.get("h24") or 0),
+                        "volume_h1": float(
+                            (attr.get("volume_usd") or {}).get("h1") or 0
+                        ),
+                        "buys_h1": int(trades_h1.get("buys") or 0),
+                        "sells_h1": int(trades_h1.get("sells") or 0),
+                        "liq_usd": liq_usd,
+                        "fdv_usd": fdv_usd,
+                    }
+                except (TypeError, ValueError, AttributeError):
                     continue
                 created_at = attr.get("pool_created_at")
                 try:
@@ -150,6 +162,7 @@ async def fetch_candidates(
                     "created_at": created_at,
                     "v4": is_v4,
                     "dex": dex_id,
+                    "signals": signals,
                 }
 
             if not pools:

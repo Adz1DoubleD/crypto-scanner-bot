@@ -103,6 +103,37 @@ async def test_fetch_candidates_reads_the_tokens_fdv(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_fetch_candidates_keeps_what_each_pick_would_be_made_on(monkeypatch):
+    monkeypatch.setattr(w3_audit, "NETWORKS", {"Base": {"weth": WETH}})
+    pool = gecko_pool("0xp1", "0xaaa", WETH, "AAA / WETH")
+    pool["attributes"].update(
+        price_change_percentage={"m5": "0.5", "h1": "5", "h24": "-12.5"},
+        volume_usd={"h1": "120000.4"},
+        transactions={"h1": {"buys": 140, "sells": "90"}},
+        fdv_usd="3000000",
+    )
+    bare = gecko_pool("0xp2", "0xbbb", WETH, "BBB / WETH")
+    monkeypatch.setattr(
+        w3_audit, "fetch", AsyncMock(return_value={"data": [pool, bare]})
+    )
+
+    out, _ = await w3_audit.fetch_candidates(pages=1)
+
+    assert out[0]["signals"] == {
+        "change_m5": 0.5,
+        "change_h1": 5.0,
+        "change_h24": -12.5,
+        "volume_h1": 120000.4,
+        "buys_h1": 140,
+        "sells_h1": 90,
+        "liq_usd": 500000.0,
+        "fdv_usd": 3000000.0,
+    }
+    assert out[1]["signals"]["buys_h1"] == 0
+    assert out[1]["signals"]["volume_h1"] == 0
+
+
+@pytest.mark.asyncio
 async def test_fetch_candidates_drops_a_creation_date_it_cant_read(monkeypatch):
     monkeypatch.setattr(w3_audit, "NETWORKS", {"Base": {"weth": WETH}})
     dates = ["2024-01-01T00:00:00Z", "not a date", "2024-01-01T00:00:00", None]

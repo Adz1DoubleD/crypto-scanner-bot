@@ -1,5 +1,6 @@
 """Reading and writing pairs and positions, and the dashboard stats."""
 
+import json
 from typing import Any
 
 from ..constants import PAIR_STATUS
@@ -248,19 +249,9 @@ async def tokens_position_add(
              entry_price_eth, entry_liq_eth, entry_mcap_eth,
              current_price_eth, current_liq_eth, current_mcap_eth,
              entry_sec_status, current_sec_status, is_renounced,
-             buy_tax, sell_tax, eth_spent, status)
+             buy_tax, sell_tax, entry_signals, eth_spent, status)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                    %s, %s, %s)
-            AS new
-            ON DUPLICATE KEY UPDATE
-                current_price_eth = new.current_price_eth,
-                current_liq_eth = new.current_liq_eth,
-                current_mcap_eth = new.current_mcap_eth,
-                current_sec_status = new.current_sec_status,
-                is_renounced = new.is_renounced,
-                buy_tax = new.buy_tax,
-                sell_tax = new.sell_tax,
-                last_updated = NOW()
+                    %s, %s, %s, %s)
         """
 
         await cur.execute(
@@ -284,6 +275,7 @@ async def tokens_position_add(
                 is_renounced,
                 buy_tax,
                 sell_tax,
+                json.dumps(entry["signals"]) if entry.get("signals") else None,
                 entry.get("eth_spent"),
                 entry.get("status", "monitoring"),
             ),
@@ -359,13 +351,12 @@ async def tokens_mark_completed(
                 (address,),
             )
         await cur.execute(
-            "UPDATE positions SET status = IF(status IN ('paper', 'paper-closed'), "
-            "'paper-closed', %s), "
+            "UPDATE positions SET status = IF(status = 'paper', 'paper-closed', %s), "
             "pnl_percent = COALESCE(%s, pnl_percent), "
             "sell_tx = COALESCE(%s, sell_tx), "
             "eth_spent = COALESCE(%s, eth_spent), "
             "eth_received = COALESCE(%s, eth_received) "
-            "WHERE target_address = %s",
+            "WHERE target_address = %s AND status IN ('monitoring', 'paper')",
             (status, pnl, sell_tx, eth_spent, eth_received, address),
         )
 

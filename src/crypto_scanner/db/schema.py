@@ -63,7 +63,7 @@ async def init_scanner_db() -> None:
             await cur.execute("""
                 CREATE TABLE positions (
                     id INT AUTO_INCREMENT PRIMARY KEY,
-                    target_address VARCHAR(42) UNIQUE NOT NULL,
+                    target_address VARCHAR(42) NOT NULL,
                     pair_address VARCHAR(66) NOT NULL,
                     pool_key VARCHAR(160) DEFAULT NULL,
                     symbol VARCHAR(20),
@@ -89,13 +89,23 @@ async def init_scanner_db() -> None:
                     is_renounced BOOLEAN DEFAULT FALSE,
                     buy_tax DECIMAL(7, 4) DEFAULT NULL,
                     sell_tax DECIMAL(7, 4) DEFAULT NULL,
+                    entry_signals TEXT DEFAULT NULL,
                     tracked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                         ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX (target_address),
                     INDEX (status),
                     INDEX (pnl_percent)
                 )
             """)
+
+        await cur.execute("SHOW COLUMNS FROM positions LIKE 'entry_signals'")
+        if not await cur.fetchone():
+            await cur.execute(
+                "ALTER TABLE positions DROP INDEX target_address, "
+                "ADD INDEX (target_address), "
+                "ADD COLUMN entry_signals TEXT DEFAULT NULL AFTER sell_tax"
+            )
 
         await cur.execute("SHOW COLUMNS FROM positions LIKE 'pool_key'")
         if not await cur.fetchone():

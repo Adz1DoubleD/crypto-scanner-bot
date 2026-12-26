@@ -44,16 +44,19 @@ async def run_trending_monitor() -> dict[str, Any]:
         if isinstance(p, dict)
     ]
     held = [p for p in positions if p.get("status") == "monitoring"]
-    traded_addrs = {(p.get("target_address") or "").lower() for p in positions}
-    if current_mode("trending") != MODE_LIVE:
-        traded_addrs |= {
-            (p.get("target_address") or "").lower()
-            for p in await tokens_get_by_status(status="watched", table="tokens") or []
-            if isinstance(p, dict)
-        }
+    now = datetime.now(timezone.utc)
+    repick_days = float(s.get("trending_repick_days", 3) or 0)
+    traded_addrs = {
+        (p.get("target_address") or "").lower()
+        for p in positions
+        if p.get("status") in ("monitoring", "paper")
+        or not repick_days
+        or not isinstance(p.get("last_updated"), datetime)
+        or now - p["last_updated"].replace(tzinfo=timezone.utc)
+        < timedelta(days=repick_days)
+    }
 
     candidates, fetch_error = await fetch_candidates()
-    now = datetime.now(timezone.utc)
     TRENDING_RUN.update(at=now, fetched=len(candidates), error=fetch_error)
     min_age = timedelta(hours=float(s.get("trending_min_pool_age_hours", 24) or 0))
 
@@ -200,6 +203,7 @@ async def run_trending_monitor() -> dict[str, Any]:
                         "network": "Base",
                         "eth_spent": buy_amount,
                         "status": "paper",
+                        "signals": c.get("signals"),
                     },
                     pool,
                     sec_status,
@@ -236,6 +240,7 @@ async def run_trending_monitor() -> dict[str, Any]:
                 "eth_spent": ((await trade_result(conf, tx_hash)) or {}).get(
                     "eth_spent"
                 ),
+                "signals": c.get("signals"),
             }
             metrics = await get_token_metrics(entry, conf)
             await tokens_position_add(entry, metrics, sec_status, is_renounced, gp_data)

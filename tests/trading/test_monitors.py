@@ -286,12 +286,48 @@ async def test_strategy_records_successful_buy(strat):
         "network": "Base",
         "buy_tx": "0xbuytx",
         "eth_spent": 0.0001,
+        "signals": None,
     }
     assert strat.metrics.await_args.args == (entry, strat.conf)
     strat.position_add.assert_awaited_once_with(
         entry, strat.metrics.return_value, "clear", True, strat.gp
     )
     strat.strat_add.assert_awaited_once_with("0xa", "0xpair-a", "A", "monitoring")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "status,days_ago,repick_days,picked",
+    [
+        ("completed", 4, 3, True),
+        ("paper-closed", 4, 3, True),
+        ("completed", 2, 3, False),
+        ("completed", 400, 0, False),
+        ("monitoring", 400, 3, False),
+        ("paper", 400, 3, False),
+    ],
+    ids=[
+        "closed-long-ago",
+        "watch-closed-long-ago",
+        "closed-recently",
+        "off",
+        "open",
+        "watch-open",
+    ],
+)
+async def test_strategy_picks_a_token_again_days_after_it_closed(
+    strat, status, days_ago, repick_days, picked
+):
+    strat.settings["trending_repick_days"] = repick_days
+    closed = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days_ago)
+    strat.held.return_value = [
+        {"target_address": "0xA", "status": status, "last_updated": closed}
+    ]
+    strat.candidates.return_value = ([cand("A")], None)
+
+    await trending.run_trending_monitor()
+
+    assert strat.buy.await_count == int(picked)
 
 
 @pytest.mark.parametrize(
