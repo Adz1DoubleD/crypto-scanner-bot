@@ -353,14 +353,14 @@ async def test_tokens_shows_what_trending_checked(client, monkeypatch):
             {
                 "id": 8,
                 "symbol": "<b>X</b>",
-                "status": "spam",
+                "status": "whale",
                 "found_at": WHEN,
             }
         ]
     )
     monkeypatch.setattr(views, "tokens_list", found)
     monkeypatch.setattr(
-        views, "tokens_get_rejection_counts", AsyncMock(return_value={"spam": 4})
+        views, "tokens_get_rejection_counts", AsyncMock(return_value={"whale": 4})
     )
     headers = await signed_in(client)
     text = await (
@@ -368,9 +368,9 @@ async def test_tokens_shows_what_trending_checked(client, monkeypatch):
     ).text()
     assert len(found.await_args.args) == 1
     assert views.tokens_get_rejection_counts.await_args.args == ()
-    assert "spam" in found.await_args.args[0]
+    assert "whale" in found.await_args.args[0]
     assert "&lt;b&gt;X&lt;/b&gt;" in text
-    assert "Why Tokens Were Rejected" in text and "Spam Name: 4" in text
+    assert "Why Tokens Were Rejected" in text and "Big Holder: 4" in text
     assert ">Passed</a>" in text and ">Waiting</a>" not in text
     assert "New &amp; Trending" not in text and "Preview Buy" not in text
 

@@ -210,8 +210,8 @@ async def test_pairs_record_strat_inserts_strat_row(make_cursor, patch_session):
 
     assert "INSERT INTO tokens" in sql
     assert "source" not in sql
-    assert "audit_done" in sql
-    assert params == ("0xABC", "0xDEF", "Base", 18, "TKN", "high-tax")
+    assert "audit_done" not in sql
+    assert params == ("0xABC", "0xDEF", "Base", "TKN", "high-tax")
 
 
 @pytest.mark.asyncio

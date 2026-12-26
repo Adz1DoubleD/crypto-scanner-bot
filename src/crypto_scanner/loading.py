@@ -33,7 +33,6 @@ body.loading .loading-bar { opacity: 1; }
   .pressed::after { animation: none; background: var(--accent); }
   .pull.spin svg.icon { animation: none; }
 }
-@media (pointer: coarse) { button.refresh { display: none; } }
 """
 
 SCRIPT = """
@@ -96,9 +95,7 @@ SCRIPT = """
     pull.style.transform = 'translateY(' + (enough - 48) + 'px)';
     pull.classList.add('spin');
     busy();
-    var again = document.querySelector('form[action$="/refresh"]');
-    if (again) again.submit();
-    else location.reload();
+    location.reload();
   });
 })();
 """

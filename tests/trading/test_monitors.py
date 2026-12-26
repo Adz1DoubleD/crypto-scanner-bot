@@ -55,7 +55,6 @@ def strat(monkeypatch):
     )
     monkeypatch.setattr(trending, "tokens_position_add", m.position_add)
     monkeypatch.setattr(trending, "tokens_trending_add", m.strat_add)
-    monkeypatch.setattr(trending, "dex_name", AsyncMock(return_value=None))
     monkeypatch.setattr(
         trending, "sentry_sdk", SimpleNamespace(capture_exception=m.capture)
     )
@@ -272,33 +271,6 @@ async def test_strategy_keeps_going_past_rejections_to_fill_slots(strat):
 
 
 @pytest.mark.asyncio
-async def test_strategy_returns_a_chart_for_each_buy_only(strat):
-    strat.candidates.return_value = ([cand("A", h1=20), cand("B", h1=10)], None)
-    strat.honeypot.side_effect = [True, False]
-
-    result = await trending.run_trending_monitor()
-
-    assert result["charts"] == [("A", "0xpair-a")]
-
-
-@pytest.mark.asyncio
-async def test_strategy_returns_no_charts_when_nothing_bought(strat):
-    assert (await trending.run_trending_monitor())["charts"] == []
-
-
-@pytest.mark.asyncio
-async def test_strategy_buy_line_shows_the_dex(strat, monkeypatch):
-    dex = AsyncMock(return_value="V3 0.3%")
-    monkeypatch.setattr(trending, "dex_name", dex)
-    strat.candidates.return_value = ([cand("A", liq=500_000, h1=10.0)], None)
-
-    result = await trending.run_trending_monitor()
-
-    dex.assert_awaited_once_with(strat.conf, "0xpair-a", short=True)
-    assert result["buys"] == ["$A · +10.0% 1h · $500k · V3 0.3%"]
-
-
-@pytest.mark.asyncio
 async def test_strategy_records_successful_buy(strat):
     strat.candidates.return_value = ([cand("A", liq=500_000, h1=10.0)], None)
 
@@ -452,6 +424,8 @@ def mon(monkeypatch):
             "trailing_start_percent": 20,
             "dead_token_hours": 1,
             "dead_token_threshold": 2.0,
+            "half_sell_percent": 0,
+            "max_hold_hours": 0,
         },
     )
     monkeypatch.setattr(auto, "NETWORKS", {"Base": BASE_CONF})
@@ -484,7 +458,6 @@ def mon(monkeypatch):
     monkeypatch.setattr(auto, "tokens_position_update", m.update)
     monkeypatch.setattr(auto, "tokens_mark_completed", m.completed)
     monkeypatch.setattr(auto, "trade_result", AsyncMock(return_value=None))
-    monkeypatch.setattr(auto, "dex_name", AsyncMock(return_value=None))
     monkeypatch.setattr(auto, "asyncio", SimpleNamespace(sleep=m.sleep))
     monkeypatch.setattr(
         auto, "sentry_sdk", SimpleNamespace(capture_exception=m.capture)
@@ -523,7 +496,6 @@ async def test_monitor_no_positions_does_nothing(mon):
         "sells": [],
         "losses": [],
         "paper": [],
-        "charts": [],
     }
 
     assert [c.kwargs["status"] for c in mon.positions.await_args_list] == [
@@ -927,32 +899,6 @@ async def test_sell_all_records_real_result_for_open_positions(seller, monkeypat
     await auto.run_sell_all()
 
     seller.completed.assert_awaited_once_with("0xopen", sell_tx="0xsell", **real)
-
-
-@pytest.mark.asyncio
-async def test_monitor_returns_charts_and_positions_left(mon):
-    mon.positions.return_value = [
-        make_position(id=1, symbol="AAA", pair_address="0xpair-a"),
-        make_position(id=2, symbol="BBB", pair_address="0xpair-b"),
-    ]
-    mon.metrics.side_effect = [
-        {"price_eth": 1.5, "liq_eth": 10.0, "success": True},
-        {"price_eth": 1.1, "liq_eth": 10.0, "success": True},
-    ]
-
-    result = await auto.run_sell_monitor()
-
-    assert result["charts"] == [("AAA", "0xpair-a")]
-    assert result["positions"] == (1, 5)
-
-
-@pytest.mark.asyncio
-async def test_monitor_sell_line_shows_the_dex(mon, monkeypatch):
-    monkeypatch.setattr(auto, "dex_name", AsyncMock(return_value="V2"))
-
-    closed = await run_monitor(mon, make_position(pair_address="0xpair"), price=1.5)
-
-    assert closed == ["$TKN · take-profit · +50.00% · V2"]
 
 
 @pytest.mark.asyncio
@@ -1391,7 +1337,6 @@ async def test_a_watch_pick_is_followed_but_never_sold(mon):
     assert args.kwargs["status"] == "paper-closed"
     assert args.kwargs["eth_received"] == pytest.approx(0.002)
     assert result["paper"] == ["$TKN · take-profit · +100.00%"]
-    assert result["positions"][0] == 0
 
 
 @pytest.mark.asyncio
@@ -1411,6 +1356,18 @@ async def test_a_watch_pick_is_checked_every_few_minutes(mon, monkeypatch):
     clock[0] += auto.PAPER_CHECK_SECONDS
     await auto.run_sell_monitor()
     assert mon.metrics.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_closed_positions_are_forgotten(mon):
+    auto._PAPER_CHECKED.update({1: 0.0, 99: 0.0})
+    auto._NO_ENTRY_WARNED.update({1, 98})
+    mon.positions.return_value = [make_position(id=1)]
+
+    await auto.run_sell_monitor()
+
+    assert set(auto._PAPER_CHECKED) <= {1}
+    assert auto._NO_ENTRY_WARNED <= {1}
 
 
 @pytest.mark.asyncio
@@ -1490,6 +1447,9 @@ async def test_a_v4_pool_it_cant_trust_is_rejected(strat, v4, key, status):
 
     v4.buy.assert_not_awaited()
     strat.strat_add.assert_awaited_once_with("0xv", V4_POOL, "V", status)
+    strat.metrics.assert_not_awaited()
+    strat.audit.assert_not_awaited()
+    v4.round_trip.assert_not_awaited()
 
 
 @pytest.mark.asyncio

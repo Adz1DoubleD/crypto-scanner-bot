@@ -5,8 +5,9 @@ import hmac
 import html
 import secrets
 import time
-from datetime import date
+from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from aiohttp import web
 
@@ -86,7 +87,7 @@ async def start(
             and hmac.compare_digest(signed, signature(f"device:{kept}"))
             else ""
         )
-    today = date.today().isoformat()
+    today = datetime.now(ZoneInfo(SETTINGS.timezone)).date().isoformat()
     nonce = secrets.token_urlsafe(9)
     if device:
         rows = [
@@ -136,7 +137,7 @@ async def end(device: str) -> None:
 
 async def seen(device: dict[str, Any]) -> None:
     """Note a device is being used today, at most once a day."""
-    today = date.today().isoformat()
+    today = datetime.now(ZoneInfo(SETTINGS.timezone)).date().isoformat()
     if device.get("used") != today:
         await access_save(
             "devices",
@@ -152,7 +153,7 @@ def used_text(device: dict[str, Any]) -> str:
     if not used:
         return ""
     when = date.fromisoformat(used)
-    gap = (date.today() - when).days
+    gap = (datetime.now(ZoneInfo(SETTINGS.timezone)).date() - when).days
     if gap <= 0:
         return "Used today"
     if gap == 1:

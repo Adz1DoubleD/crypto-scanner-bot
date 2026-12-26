@@ -19,6 +19,7 @@ from .db.tokens import (
 from .helpers import format_timestamp
 from .networks import NETWORKS
 from .pages import heading, icon
+from .w3.tools import dex_name
 
 POSITION_GROUPS = {
     "live": ("Live", "Real positions, bought with your wallet."),
@@ -140,7 +141,12 @@ async def position(request: web.Request) -> web.Response:
     rows = [
         ("Status", p["status"].replace("-", " ").capitalize()),
         ("Network", p["network"] or "Base"),
-        ("Uniswap", "v4" if p["pool_key"] else "v2 / v3"),
+        (
+            "Exchange",
+            "Uniswap V4"
+            if p["pool_key"]
+            else await dex_name(conf, p["pair_address"]) or "Unknown",
+        ),
         (
             "P&L",
             f"{float(p['pnl_percent'] or 0):+.2f}%",
@@ -157,7 +163,8 @@ async def position(request: web.Request) -> web.Response:
         ("Renounced", "Yes" if p["is_renounced"] else "No"),
         (
             "Tax",
-            f"Buy {float(p['buy_tax']):.0%} / Sell {float(p['sell_tax']):.0%}"
+            f"Buy {float(p['buy_tax']) * 100:.4g}% / "
+            f"Sell {float(p['sell_tax']) * 100:.4g}%"
             if p["buy_tax"] is not None and p["sell_tax"] is not None
             else "Unknown",
         ),
@@ -305,8 +312,7 @@ async def pair(request: web.Request) -> web.Response:
     rows = [
         (
             "Status",
-            STATUS_LABELS.get(p["status"], p["status"])
-            + (f" ({p['retry_count']} retries)" if p["retry_count"] else ""),
+            STATUS_LABELS.get(p["status"], p["status"]),
         ),
         ("Network", p["network"] or "Base"),
         ("Found", " · ".join(format_timestamp(p["found_at"]))),

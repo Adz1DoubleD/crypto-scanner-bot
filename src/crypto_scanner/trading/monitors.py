@@ -19,7 +19,7 @@ from ..networks import NETWORKS
 from ..settings import OPTIONS
 from ..w3 import RPC_ERRORS
 from ..w3.audit import check_honeypot, get_security_audit, get_token_metrics
-from ..w3.tools import dex_name, trade_result
+from ..w3.tools import trade_result
 from ..w3.trade import execute_sell
 
 logger = logging.getLogger(__name__)
@@ -40,15 +40,16 @@ async def run_sell_monitor() -> dict[str, Any]:
     sells: list[str] = []
     losses: list[str] = []
     paper: list[str] = []
-    charts: list[tuple[str, str]] = []
-    held = len([p for p in active_positions or [] if isinstance(p, dict)])
-    max_positions = int(s.get("max_positions", 5))
     active_positions = list(active_positions or []) + list(
         await tokens_get_by_status(status="paper", table="positions") or []
     )
+    open_ids = {p["id"] for p in active_positions if isinstance(p, dict)}
+    for pid in set(_PAPER_CHECKED) - open_ids:
+        del _PAPER_CHECKED[pid]
+    _NO_ENTRY_WARNED.intersection_update(open_ids)
 
     if not active_positions:
-        return {"sells": sells, "losses": losses, "paper": paper, "charts": charts}
+        return {"sells": sells, "losses": losses, "paper": paper}
 
     for pos in active_positions:
         if not isinstance(pos, dict):
@@ -112,16 +113,16 @@ async def run_sell_monitor() -> dict[str, Any]:
                     (worth / 1e18 + float(half_eth or 0) - spent) / spent * 100, 2
                 )
 
-            tp_trigger = float(s.get("take_profit_percent", 50))
-            sl_trigger = float(s.get("stop_loss_percent", 20))
+            tp_trigger = float(s.get("take_profit_percent", 100))
+            sl_trigger = float(s.get("stop_loss_percent", 25))
             rug_trigger = float(s.get("rug_liq_threshold", 30))
             trailing_sl = float(s.get("trailing_stop_percent", 20))
             trailing_start = float(s.get("trailing_start_percent", 20))
             peak_pnl = float(pos.get("peak_pnl_percent") or 0)
-            dead_hours = float(s.get("dead_token_hours", 1))
+            dead_hours = float(s.get("dead_token_hours", 6))
             dead_threshold = float(s.get("dead_token_threshold", 2.0))
-            half_at = float(s.get("half_sell_percent", 0) or 0)
-            max_hold = float(s.get("max_hold_hours", 0) or 0)
+            half_at = float(s.get("half_sell_percent", 30) or 0)
+            max_hold = float(s.get("max_hold_hours", 24) or 0)
 
             should_sell = False
             is_rug = False
@@ -151,16 +152,17 @@ async def run_sell_monitor() -> dict[str, Any]:
                 is_safe is False or (gp_data and gp_data.get("is_honeypot"))
             ) and pos.get("entry_sec_status") != "honey-pot"
 
-            if is_honeypot_detected and not is_paper:
+            if not is_paper:
                 await tokens_position_update(
                     new_metrics, pnl, liq_change, sec_status, is_renounced, pid, gp_data
                 )
+
+            if is_honeypot_detected and not is_paper:
                 tx_hash, error = (
                     await execute_sell(network_conf, pos) if has_tx else (None, None)
                 )
                 if error == "PENDING":
                     continue
-                held -= 1
                 if tx_hash:
                     result = await trade_result(
                         network_conf, pos["buy_tx"], tx_hash, earlier_eth=half_eth
@@ -259,74 +261,33 @@ async def run_sell_monitor() -> dict[str, Any]:
                         half_eth=result["eth_received"] if result else 0,
                         eth_spent=result["eth_spent"] if result else None,
                     )
-                    if pos.get("pair_address"):
-                        charts.append((pos.get("symbol") or "???", pos["pair_address"]))
                     sells.append(f"${symbol} · sold half · {pnl:+.2f}%")
                     continue
 
             if should_sell:
                 if not has_tx:
-                    await tokens_position_update(
-                        new_metrics,
-                        pnl,
-                        liq_change,
-                        sec_status,
-                        is_renounced,
-                        pid,
-                        gp_data,
-                    )
                     await tokens_mark_completed(token_addr, pnl=0)
-                    held -= 1
                     sells.append(f"📝 ${symbol} · {reason}, no buy tx · 0%")
                     continue
 
                 tx_hash, error = await execute_sell(network_conf, pos)
 
                 if error and "TRANSFER_FROM_FAILED" in error:
-                    await tokens_position_update(
-                        new_metrics,
-                        pnl,
-                        liq_change,
-                        sec_status,
-                        is_renounced,
-                        pid,
-                        gp_data,
-                    )
                     written_off = await trade_result(
                         network_conf, pos.get("buy_tx"), earlier_eth=half_eth
                     ) or {"pnl": -100.0}
                     await tokens_mark_completed(token_addr, **written_off)
-                    held -= 1
                     losses.append(
                         f"💀 ${symbol} · unsellable · {written_off['pnl']:+g}%"
                     )
                     continue
 
                 if error == "No token balance":
-                    await tokens_position_update(
-                        new_metrics,
-                        pnl,
-                        liq_change,
-                        sec_status,
-                        is_renounced,
-                        pid,
-                        gp_data,
-                    )
                     await tokens_mark_completed(token_addr, pnl=pnl)
-                    held -= 1
                     sells.append(f"📝 ${symbol} · no tokens left, closed · {pnl:+.2f}%")
                     continue
 
                 if tx_hash:
-                    await tokens_position_update(
-                        new_metrics,
-                        pnl,
-                        liq_change,
-                        sec_status,
-                        is_renounced,
-                        pid,
-                        gp_data,
-                    )
                     result = await trade_result(
                         network_conf, pos["buy_tx"], tx_hash, earlier_eth=half_eth
                     )
@@ -334,43 +295,19 @@ async def run_sell_monitor() -> dict[str, Any]:
                         token_addr, sell_tx=tx_hash, **(result or {})
                     )
                     real_pnl = result["pnl"] if result else pnl
-                    held -= 1
-                    if pos.get("pair_address"):
-                        charts.append((pos.get("symbol") or "???", pos["pair_address"]))
-                    dex = (
-                        await dex_name(network_conf, pos["pair_address"], short=True)
-                        if pos.get("pair_address")
-                        else None
-                    )
                     (losses if real_pnl < 0 else sells).append(
                         f"${symbol} · {reason} · {real_pnl:+.2f}%"
-                        + (f" · {dex}" if dex else "")
                     )
                     continue
-                else:
-                    if is_rug and error != "PENDING":
-                        await tokens_position_update(
-                            new_metrics,
-                            pnl,
-                            liq_change,
-                            sec_status,
-                            is_renounced,
-                            pid,
-                            gp_data,
-                        )
-                        written_off = await trade_result(
-                            network_conf, pos.get("buy_tx"), earlier_eth=half_eth
-                        ) or {"pnl": -100.0}
-                        await tokens_mark_completed(token_addr, **written_off)
-                        held -= 1
-                        losses.append(
-                            f"🚨 ${symbol} · rug, sell failed · {written_off['pnl']:+g}%"
-                        )
-                        continue
-
-            await tokens_position_update(
-                new_metrics, pnl, liq_change, sec_status, is_renounced, pid, gp_data
-            )
+                if is_rug and error != "PENDING":
+                    written_off = await trade_result(
+                        network_conf, pos.get("buy_tx"), earlier_eth=half_eth
+                    ) or {"pnl": -100.0}
+                    await tokens_mark_completed(token_addr, **written_off)
+                    losses.append(
+                        f"🚨 ${symbol} · rug, sell failed · {written_off['pnl']:+g}%"
+                    )
+                    continue
 
             await asyncio.sleep(0.5)
 
@@ -381,13 +318,7 @@ async def run_sell_monitor() -> dict[str, Any]:
         except Exception as e:
             sentry_sdk.capture_exception(e)
 
-    return {
-        "sells": sells,
-        "losses": losses,
-        "paper": paper,
-        "charts": charts,
-        "positions": (held, max_positions),
-    }
+    return {"sells": sells, "losses": losses, "paper": paper}
 
 
 async def run_sell_all() -> str:

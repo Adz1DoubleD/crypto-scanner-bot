@@ -155,14 +155,25 @@ async def test_an_open_position_offers_sell_and_remove(client, monkeypatch):  # 
     monkeypatch.setattr(
         views,
         "tokens_get_by_id",
-        AsyncMock(return_value=position(5, "monitoring", 7.5, 0.001)),
+        AsyncMock(
+            return_value={
+                **position(5, "monitoring", 7.5, 0.001),
+                "buy_tax": 0.015,
+                "sell_tax": 0.0,
+            }
+        ),
     )
+    dex = AsyncMock(return_value="Aerodrome (volatile)")
+    monkeypatch.setattr(views, "dex_name", dex)
     headers = await signed_in(client)
 
     text = await (await client.get("/scanner/positions/5", headers=headers)).text()
 
     assert "data-confirm='Sell $T5?' data-yes='Sell'" in text
     assert "data-confirm='Remove $T5?' data-yes='Remove'" in text
+    assert "Aerodrome (volatile)" in text and "Uniswap" not in text
+    assert "Buy 1.5% / Sell 0%" in text
+    dex.assert_awaited_once()
 
 
 async def test_remove_clear_and_export(client, monkeypatch):  # noqa: F811

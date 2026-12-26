@@ -103,6 +103,21 @@ async def test_fetch_candidates_reads_the_tokens_fdv(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_fetch_candidates_drops_a_creation_date_it_cant_read(monkeypatch):
+    monkeypatch.setattr(w3_audit, "NETWORKS", {"Base": {"weth": WETH}})
+    dates = ["2024-01-01T00:00:00Z", "not a date", "2024-01-01T00:00:00", None]
+    pools = []
+    for i, created in enumerate(dates):
+        pools.append(gecko_pool(f"0xp{i}", f"0xa{i}", WETH, f"A{i} / WETH"))
+        pools[-1]["attributes"]["pool_created_at"] = created
+    monkeypatch.setattr(w3_audit, "fetch", AsyncMock(return_value={"data": pools}))
+
+    out, _ = await w3_audit.fetch_candidates(pages=1)
+
+    assert [c["created_at"] for c in out] == [dates[0], None, None, None]
+
+
+@pytest.mark.asyncio
 async def test_fetch_candidates_reads_several_pages_and_dedupes(monkeypatch):
     monkeypatch.setattr(w3_audit, "NETWORKS", {"Base": {"weth": WETH}})
     pages = {

@@ -6,6 +6,7 @@ import html
 import io
 from datetime import datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from aiohttp import web
 
@@ -45,7 +46,6 @@ from .w3.trade import execute_sell
 
 GROUP_ICONS = {
     "trading": "coins",
-    "audit": "check",
     "trending": "trending",
     "selling": "down",
     "schedule": "clock",
@@ -351,7 +351,7 @@ async def export(request: web.Request) -> web.Response:
         writer = csv.DictWriter(buf, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    stamp = datetime.now().strftime("%Y-%m-%d")
+    stamp = datetime.now(ZoneInfo(SETTINGS.timezone)).strftime("%Y-%m-%d")
     return web.Response(
         body=buf.getvalue().encode("utf-8-sig"),
         content_type="text/csv",

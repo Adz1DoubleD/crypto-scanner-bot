@@ -3,6 +3,7 @@ honeypots and pool data."""
 
 import asyncio
 import logging
+from datetime import datetime
 from decimal import Decimal, getcontext
 from typing import Any
 
@@ -129,6 +130,12 @@ async def fetch_candidates(
                     )
                 except (TypeError, ValueError):
                     continue
+                created_at = attr.get("pool_created_at")
+                try:
+                    if datetime.fromisoformat(created_at).tzinfo is None:
+                        created_at = None
+                except (TypeError, ValueError):
+                    created_at = None
 
                 key = token_addr.lower()
                 if key in by_token and by_token[key]["liq_usd"] >= liq_usd:
@@ -140,7 +147,7 @@ async def fetch_candidates(
                     "liq_usd": liq_usd,
                     "fdv_usd": fdv_usd,
                     "change_h1": change_h1,
-                    "created_at": attr.get("pool_created_at"),
+                    "created_at": created_at,
                     "v4": is_v4,
                     "dex": dex_id,
                 }
