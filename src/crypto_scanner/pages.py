@@ -30,14 +30,11 @@ PATHS = {
     "0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 "
     "1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 "
     "1.65 0 0 0-1.51 1z",
-    "new": "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z",
     "trending": "M22 7l-8.5 8.5-5-5L2 17 M16 7h6v6",
     "down": "M22 17l-8.5-8.5-5 5L2 7 M16 17h6v-6",
     "check": "M20 6L9 17l-5-5",
     "x": "M18 6L6 18 M6 6l12 12",
     "alert": "M12 3l10 18H2z M12 9v5 M12 17h.01",
-    "cart": "M3 3h2l2.4 12.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L22 7H6 "
-    "M9 21h.01 M18 21h.01",
     "coins": "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z "
     "M15 8.5c-.5-1-1.6-1.5-3-1.5-2 0-3 1-3 2.2 0 3 6 1.6 6 4.6 0 1.2-1 2.2-3 2.2"
     "-1.4 0-2.5-.5-3-1.5 M12 5v2 M12 17v2",
@@ -47,7 +44,6 @@ PATHS = {
     "clean": "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6",
     "install": "M12 3v12 M7 10l5 5 5-5 M5 21h14",
     "refresh": "M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8 M21 3v5h-5",
-    "package": "M21 8l-9-5-9 5 9 5 9-5z M3 8v8l9 5 9-5V8 M12 13v8",
     "web": "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M2 12h20 "
     "M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20",
     "pause": "M8 5v14 M16 5v14",
@@ -63,30 +59,23 @@ EMOJI_ICONS = {
     "🟢": ("dot", "good"),
     "🟡": ("dot", "warn"),
     "✅": ("check", "good"),
-    "💚": ("check", "good"),
     "❌": ("x", "bad"),
     "⚠️": ("alert", "warn"),
     "⚠": ("alert", "warn"),
     "🚨": ("alert", "bad"),
     "🔥": ("alert", "bad"),
     "💰": ("coins", "good"),
-    "🛒": ("cart", ""),
     "👀": ("watch", ""),
-    "🆕": ("new", ""),
-    "🦄": ("new", ""),
     "📈": ("trending", ""),
-    "📉": ("down", "bad"),
     "🧹": ("clean", ""),
     "⏰": ("clock", "warn"),
     "⏳": ("clock", ""),
     "🗄️": ("database", ""),
     "🗄": ("database", ""),
     "💼": ("positions", ""),
-    "📦": ("package", "warn"),
     "🌐": ("web", ""),
     "⏸️": ("pause", ""),
     "⏸": ("pause", ""),
-    "📊": ("overview", ""),
 }
 NAV = (
     ("", "overview", "Overview"),
@@ -221,9 +210,6 @@ a { color: var(--accent); }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .grid .card { margin: 0; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
-.tag { font-size: 12px; border: 1px solid var(--line); border-radius: 6px;
-  padding: 1px 6px; margin-left: 6px; color: var(--muted); white-space: nowrap;
-  display: inline-block; font-weight: 400; }
 tr.group th {
   text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
   color: var(--muted); padding-top: 14px;
@@ -279,7 +265,6 @@ label input, label select {
 .row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .row:last-child { border-bottom: 0; }
 .row .grow { flex: 1; min-width: 0; }
-.row.stack { flex-direction: column; align-items: stretch; }
 .row .sub { display: block; color: var(--muted); font-size: 0.85rem; }
 .row form, .row .button { flex: none; }
 label.row { margin: 0; color: var(--text); font-size: inherit; }

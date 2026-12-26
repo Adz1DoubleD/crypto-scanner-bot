@@ -32,7 +32,7 @@ from ..networks import (
     V4_ROUTER_ITSELF,
 )
 from ..settings import MODE_LIVE, MODE_OFF, OPTIONS, SETTINGS, current_mode
-from . import RPC_ERRORS, open_w3
+from . import POOL_CACHE_SIZE, RPC_ERRORS, open_w3
 from .trade import NO_KEY, OFF, RECEIPT_TIMEOUT, WATCH_ONLY, nonce_manager
 
 logger = logging.getLogger(__name__)
@@ -52,7 +52,9 @@ MAX_UINT48 = 2**48 - 1
 MOST_LOST_ON_A_ROUND_TRIP = 0.2
 LOG_SEARCH = 20
 LOG_STEP = 10
-POOL_KEYS: dict[str, str | None] = {}
+POOL_KEYS: dict[str, str] = {}
+POOL_KEY_MISSES: dict[str, float] = {}
+POOL_KEY_RETRY = 6 * 3600
 
 Route = tuple[bytes, list[bytes], int]
 
@@ -160,10 +162,13 @@ async def pool_key_for(
 ) -> str | None:
     """A v4 pool's key, read from the PoolManager's Initialize event in the
     blocks around when the pool was created. Kept after the first look; None
-    when it isn't there."""
+    when it isn't there, looked for again after POOL_KEY_RETRY seconds."""
     if pool_id in POOL_KEYS:
         return POOL_KEYS[pool_id]
-    if not created_at:
+    missed = POOL_KEY_MISSES.get(pool_id)
+    if not created_at or (
+        missed is not None and time.monotonic() - missed < POOL_KEY_RETRY
+    ):
         return None
     w3 = await open_w3(conf)
     latest = int(await w3.eth.block_number)
@@ -197,7 +202,14 @@ async def pool_key_for(
                 ]
             )
             break
-    POOL_KEYS[pool_id] = found
+    cache = POOL_KEY_MISSES if found is None else POOL_KEYS
+    if len(cache) >= POOL_CACHE_SIZE:
+        cache.clear()
+    if found is None:
+        POOL_KEY_MISSES[pool_id] = time.monotonic()
+    else:
+        POOL_KEY_MISSES.pop(pool_id, None)
+        POOL_KEYS[pool_id] = found
     return found
 
 

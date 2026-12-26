@@ -124,7 +124,7 @@ async def test_option_set_refuses_unknown_settings(make_cursor, patch_session):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("has_column", [False, True])
-async def test_an_older_tokens_table_is_widened_for_v4_pools(
+async def test_old_unused_tokens_columns_are_dropped_once(
     make_cursor, patch_session, has_column
 ):
     cur = patch_session(
@@ -132,7 +132,7 @@ async def test_an_older_tokens_table_is_widened_for_v4_pools(
         fake_db(
             make_cursor,
             tables={"tokens", "positions", "scanner_settings"},
-            columns={"pool_key"} if has_column else (),
+            columns={"retry_count", "pool_key"} if has_column else {"pool_key"},
         ),
     )
 
@@ -140,12 +140,13 @@ async def test_an_older_tokens_table_is_widened_for_v4_pools(
 
     altered = [c[0] for c in cur.calls if c[0].startswith("ALTER TABLE tokens")]
     assert altered == (
-        []
-        if has_column
-        else [
+        [
             "ALTER TABLE tokens MODIFY pair_address VARCHAR(66), "
-            "ADD COLUMN pool_key VARCHAR(160) DEFAULT NULL AFTER pair_address"
+            "DROP COLUMN pool_key, DROP COLUMN decimals, "
+            "DROP COLUMN audit_done, DROP COLUMN retry_count"
         ]
+        if has_column
+        else []
     )
 
 

@@ -19,7 +19,7 @@ from .db.access import access_save
 from .settings import ACCESS, SETTINGS
 
 logger = logging.getLogger(__name__)
-ALERTS = {"path": "/scanner/alerts"}
+ALERTS = {"path": "/scanner/health#alerts"}
 
 
 @cache

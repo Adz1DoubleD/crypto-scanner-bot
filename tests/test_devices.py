@@ -1,10 +1,11 @@
-from datetime import date
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from crypto_scanner.devices import device_name
 from crypto_scanner.settings import ACCESS, SETTINGS
 from test_website import client, form_token, signed_in, site  # noqa: F401
 
-TODAY = date.today().isoformat()
+TODAY = datetime.now(ZoneInfo(SETTINGS.timezone)).date().isoformat()
 
 
 async def test_logging_in_adds_this_device(client):  # noqa: F811

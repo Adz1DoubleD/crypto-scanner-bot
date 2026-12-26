@@ -381,15 +381,13 @@ async def tokens_trending_add(
         await cur.execute(
             """
             INSERT INTO tokens
-                (target_address, pair_address, network, decimals, symbol,
-                 status, audit_done)
-            VALUES (%s, %s, %s, %s, %s, %s, TRUE) AS new
+                (target_address, pair_address, network, symbol, status)
+            VALUES (%s, %s, %s, %s, %s) AS new
             ON DUPLICATE KEY UPDATE
                 status = new.status,
-                symbol = new.symbol,
-                audit_done = TRUE
+                symbol = new.symbol
             """,
-            (target_address, pair_address, network, 18, symbol, status),
+            (target_address, pair_address, network, symbol, status),
         )
 
 

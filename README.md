@@ -70,6 +70,7 @@ Behind a proxy, the site reads `X-Forwarded-Proto` to tell it's on HTTPS, so its
 | `timezone` | `TIMEZONE` | Default `Europe/London` |
 | | `SENTRY_DSN` (standalone) | Optional error reporting to Sentry when run on its own, tagged with the scanner's version. See [Errors](#errors) |
 | `mode` | `MODE` | `off` or `watch` to cap the monitor at that mode for this run only, without changing the saved modes. A host passes `mode="off"` for local runs |
+| `test_mode` | `TEST_MODE` | `true` (or `1`, `yes`, `on`) keeps the monitor Off for this run, like `MODE=off` |
 | `db_dashboard_url` | `DB_DASHBOARD_URL` | Optional web page for your database, such as its Heroku resources page. Database health alerts link to it. Never put `DB_URL` here: it holds the password |
 
 Trading limits, audit thresholds, sell rules and schedules are changed on the website under **⚙️ Settings** and saved in `scanner_settings`.
@@ -106,7 +107,7 @@ The host can also use:
 
 - `add_web_routes(app, prefix="/scanner")` adds the website to the host's `aiohttp` app; pass `prefix=` to move it.
 - `crypto_tile(prefix="/scanner")` returns a tile for the host's home page that opens the scanner: `{"title": "Crypto", "sub": "Scanner and balances", "href": "/scanner/", "note": "2 alerts"}`. `note` is empty when no alerts are waiting on the Health page, so a host can light the tile while there are.
-- `await crypto_today()` returns a few lines for the host's daily briefing: the wallet's balance always, and while a monitor is on, the monitors' modes, how many positions are open and the last 24 hours (Live, and Watch & Beta). Each line is plain text, or `(text, "warn")` for one that needs a look.
+- `await crypto_today()` returns a few lines for the host's daily briefing: the wallet's balance always, and while the monitor is on, its mode, how many positions are open and the last 24 hours (Live and Watch). Each line is plain text, or `(text, "warn")` for one that needs a look.
 - `scanner_health()` returns the RPC, wallet and monitor status as text, plus its alerts, so a host can show them in its own health check if it wants. It only reads: it never changes settings or cleans the database.
 - `scanner_modes()` returns each monitor's mode for this run, such as `{"trending": "watch"}`, so a host can tell whether the scanner is doing anything.
 

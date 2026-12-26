@@ -193,6 +193,28 @@ def asyncio_value(value):
 
 
 @pytest.mark.asyncio
+async def test_a_pool_key_not_found_is_looked_for_again_later(monkeypatch):
+    v4trade.POOL_KEYS.clear()
+    v4trade.POOL_KEY_MISSES.clear()
+    w3 = MagicMock()
+    w3.eth.block_number = asyncio_value(1_000)
+    w3.eth.get_block = AsyncMock(return_value={"timestamp": 0})
+    w3.eth.get_logs = AsyncMock(return_value=[])
+    monkeypatch.setattr(v4trade, "open_w3", AsyncMock(return_value=w3))
+    conf = {"v4_pool_manager": "0x498581fF718922c3f8e6A244956aF099B2652b2b"}
+    pool_id, born = "0x" + "ef" * 32, "2023-11-14T22:12:20+00:00"
+
+    assert await v4trade.pool_key_for(conf, pool_id, born) is None
+    w3.eth.get_logs.reset_mock()
+    assert await v4trade.pool_key_for(conf, pool_id, born) is None
+    w3.eth.get_logs.assert_not_awaited()
+    v4trade.POOL_KEY_MISSES[pool_id] -= v4trade.POOL_KEY_RETRY + 1
+    assert await v4trade.pool_key_for(conf, pool_id, born) is None
+    w3.eth.get_logs.assert_awaited()
+    assert pool_id not in v4trade.POOL_KEYS
+
+
+@pytest.mark.asyncio
 async def test_a_v4_position_is_sold_through_the_v4_router(monkeypatch):
     import crypto_scanner.w3.trade as trade
     from crypto_scanner.settings import OPTIONS, SETTINGS

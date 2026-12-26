@@ -41,6 +41,7 @@ RPC_LIMIT_WORDS = ("monthly", "daily", "quota", "capacity", "credits")
 pool_fees: dict[str, int | None] = {}
 aero_pools: dict[str, bool | None] = {}
 slip_pools: dict[str, dict[str, Any] | None] = {}
+POOL_CACHE_SIZE = 2000
 
 
 async def get_w3_service(config: dict[str, Any]) -> tuple[list[str], list[str]]:
@@ -179,6 +180,8 @@ async def _slipstream(
         return None
     key = pair_addr.lower()
     if key not in slip_pools:
+        if len(slip_pools) >= POOL_CACHE_SIZE:
+            slip_pools.clear()
         address = Web3.to_checksum_address(pair_addr)
         pool = w3.eth.contract(address=address, abi=SLIP_POOL_ABI)
         try:
@@ -201,6 +204,8 @@ async def _aero_stable(
         return None
     key = pair_addr.lower()
     if key not in aero_pools:
+        if len(aero_pools) >= POOL_CACHE_SIZE:
+            aero_pools.clear()
         pool = w3.eth.contract(
             address=Web3.to_checksum_address(pair_addr), abi=AERO_POOL_ABI
         )
@@ -217,6 +222,8 @@ async def _aero_stable(
 async def _pool_fee(w3: AsyncWeb3, pair_addr: str) -> int | None:
     key = pair_addr.lower()
     if key not in pool_fees:
+        if len(pool_fees) >= POOL_CACHE_SIZE:
+            pool_fees.clear()
         pool = w3.eth.contract(
             address=Web3.to_checksum_address(pair_addr), abi=V3_POOL_ABI
         )

@@ -1,6 +1,7 @@
 """Logging in, the session cookie and the checks on every request. On its own the
 scanner has a password; inside a host it uses the host's login instead."""
 
+import asyncio
 import hashlib
 import hmac
 import html
@@ -159,7 +160,7 @@ async def login(request: web.Request) -> web.Response:
         sent = await request.post()
         if locked():
             problem_text = "Too many wrong tries. Wait 15 minutes."
-        elif password_ok(str(sent.get("password", ""))[:200]):
+        elif await asyncio.to_thread(password_ok, str(sent.get("password", ""))[:200]):
             FAILS.clear()
             response = web.HTTPFound(home)
             await devices.start(request, response)

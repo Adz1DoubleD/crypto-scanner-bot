@@ -37,14 +37,10 @@ async def init_scanner_db() -> None:
                     id INT AUTO_INCREMENT PRIMARY KEY,
                     target_address VARCHAR(42) UNIQUE,
                     pair_address VARCHAR(66),
-                    pool_key VARCHAR(160) DEFAULT NULL,
                     symbol VARCHAR(20),
-                    decimals INT,
                     network VARCHAR(50),
                     status VARCHAR(50) DEFAULT 'pending',
                     found_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    audit_done BOOLEAN DEFAULT FALSE,
-                    retry_count INT DEFAULT 0,
                     INDEX (status)
                 )
             """)
@@ -54,11 +50,12 @@ async def init_scanner_db() -> None:
             await cur.execute("DELETE FROM tokens WHERE source <> 'trending'")
             await cur.execute("ALTER TABLE tokens DROP COLUMN source")
 
-        await cur.execute("SHOW COLUMNS FROM tokens LIKE 'pool_key'")
-        if not await cur.fetchone():
+        await cur.execute("SHOW COLUMNS FROM tokens LIKE 'retry_count'")
+        if await cur.fetchone():
             await cur.execute(
                 "ALTER TABLE tokens MODIFY pair_address VARCHAR(66), "
-                "ADD COLUMN pool_key VARCHAR(160) DEFAULT NULL AFTER pair_address"
+                "DROP COLUMN pool_key, DROP COLUMN decimals, "
+                "DROP COLUMN audit_done, DROP COLUMN retry_count"
             )
 
         await cur.execute("SHOW TABLES LIKE 'positions'")

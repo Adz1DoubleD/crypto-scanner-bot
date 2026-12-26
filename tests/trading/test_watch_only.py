@@ -1,9 +1,8 @@
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
 import crypto_scanner.trading.trending as trending
-import crypto_scanner.w3.audit as audit
 import crypto_scanner.w3.trade as trade
 from crypto_scanner.settings import OPTIONS, SETTINGS
 
@@ -17,7 +16,7 @@ PAIR = {
 
 @pytest.fixture
 def watch_only():
-    OPTIONS.update(new_mode=1, trending_mode=1)
+    OPTIONS.update(trending_mode=1)
 
 
 @pytest.mark.asyncio
@@ -29,41 +28,6 @@ async def test_buys_are_refused_before_touching_the_chain(monkeypatch, watch_onl
 
     assert (tx, error) == (None, trade.WATCH_ONLY)
     opened.assert_not_awaited()
-
-
-@pytest.fixture
-def passing_audit(monkeypatch):
-    contract = MagicMock()
-    contract.functions.balanceOf.return_value.call = AsyncMock(return_value=5 * 10**18)
-    w3 = MagicMock()
-    w3.eth.contract.return_value = contract
-    monkeypatch.setattr(audit, "open_w3", AsyncMock(return_value=w3))
-    monkeypatch.setattr(
-        audit,
-        "get_security_audit",
-        AsyncMock(
-            return_value=(
-                "clear",
-                True,
-                {"lp_locked_pct": 100, "buy_tax": 0, "sell_tax": 0},
-            )
-        ),
-    )
-    monkeypatch.setattr(audit, "check_honeypot", AsyncMock(return_value=True))
-    monkeypatch.setattr(audit, "simulate_sell", AsyncMock(return_value=True))
-    monkeypatch.setattr(
-        audit,
-        "get_token_metrics",
-        AsyncMock(return_value={"success": True, "ratio": 50}),
-    )
-    monkeypatch.setattr(audit, "pool_kind", AsyncMock(return_value=(None, None, None)))
-    marks = AsyncMock()
-    monkeypatch.setattr(audit, "tokens_mark_audit_complete", marks)
-    monkeypatch.setattr(audit, "tokens_mark_for_retry", AsyncMock())
-    buy = AsyncMock()
-    monkeypatch.setattr(audit, "execute_buy", buy)
-    monkeypatch.setattr(audit, "tokens_position_add", AsyncMock())
-    return marks, buy
 
 
 @pytest.mark.asyncio
@@ -115,7 +79,7 @@ async def test_the_strategy_watches_instead_of_buying(monkeypatch, watch_only):
     added.assert_awaited_once_with(
         PAIR["target_address"], PAIR["pair_address"], "TKN", "watched"
     )
-    assert result["buys"] == [] and len(result["watched"]) == 1
+    assert "would buy" in result["text"] and not result["failed"]
 
 
 @pytest.mark.asyncio
@@ -228,28 +192,18 @@ async def test_selling_runs_unless_the_monitor_is_off(monkeypatch, trending, ref
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "monitor,error", [("new", None), ("trending", "Watch mode: no buys")]
-)
-async def test_each_monitor_buys_only_in_its_own_live_mode(monkeypatch, monitor, error):
-    OPTIONS.update(new_mode=2, trending_mode=1)
+@pytest.mark.parametrize("mode,error", [(2, None), (1, "Watch mode: no buys")])
+async def test_the_monitor_buys_only_when_live(monkeypatch, mode, error):
+    OPTIONS.update(trending_mode=mode)
     monkeypatch.setattr(SETTINGS, "private_key", "0x" + "11" * 32)
     opened = AsyncMock(side_effect=RuntimeError("reached the chain"))
     monkeypatch.setattr(trade, "open_w3", opened)
 
     if error is None:
         with pytest.raises(RuntimeError, match="reached the chain"):
-            await trade.execute_buy(
-                {"chain_id": 8453}, PAIR["target_address"], 1, monitor=monitor
-            )
+            await trade.execute_buy({"chain_id": 8453}, PAIR["target_address"], 1)
     else:
         assert await trade.execute_buy(
-            {"chain_id": 8453}, PAIR["target_address"], 1, monitor=monitor
+            {"chain_id": 8453}, PAIR["target_address"], 1
         ) == (None, error)
         opened.assert_not_awaited()
-
-
-def test_an_unchecked_sale_is_always_retried():
-    from crypto_scanner.constants import PAIR_RETRY_ALWAYS
-
-    assert "sell-unchecked" in PAIR_RETRY_ALWAYS
