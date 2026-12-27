@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.2](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.6.1...v1.6.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* clearer Overview, Positions and Tokens pages ([#166](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/166)) ([386dd1a](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/386dd1af7c642ff38a80a5f67ace6345e887d8e6))
+
 ## [1.6.1](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.6.0...v1.6.1) (2026-12-27)
 
 
