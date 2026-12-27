@@ -83,7 +83,7 @@ async def test_a_buy_allows_for_the_tokens_buy_tax_on_top_of_slippage(
 ):
     from crypto_scanner.settings import OPTIONS
 
-    OPTIONS["trending_mode"] = 2
+    OPTIONS["mode"] = 2
     w3 = fake_w3()
     monkeypatch.setattr(trade, "open_w3", AsyncMock(return_value=w3))
 
@@ -171,7 +171,7 @@ async def test_a_buy_that_fails_reports_all_but_an_rpc_outage(
 ):
     from crypto_scanner.settings import OPTIONS
 
-    OPTIONS["trending_mode"] = 2
+    OPTIONS["mode"] = 2
     w3 = fake_w3()
     swap = w3.eth.contract.return_value.functions
     swap = swap.swapExactETHForTokensSupportingFeeOnTransferTokens.return_value

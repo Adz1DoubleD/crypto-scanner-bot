@@ -218,7 +218,7 @@ async def test_pairs_record_strat_inserts_strat_row(make_cursor, patch_session):
     cur = make_cursor()
     patch_session(tokens, cur)
 
-    await tokens.tokens_trending_add("0xABC", "0xDEF", "TKN", "high-tax")
+    await tokens.tokens_checked_add("0xABC", "0xDEF", "TKN", "high-tax")
 
     sql = cur.execute.call_args.args[0]
     params = cur.execute.call_args.args[1]
@@ -234,7 +234,7 @@ async def test_pairs_record_strat_upserts_on_conflict(make_cursor, patch_session
     cur = make_cursor()
     patch_session(tokens, cur)
 
-    await tokens.tokens_trending_add("0xABC", "0xDEF", "TKN", "monitoring")
+    await tokens.tokens_checked_add("0xABC", "0xDEF", "TKN", "monitoring")
 
     sql = cur.execute.call_args.args[0]
     assert "ON DUPLICATE KEY UPDATE" in sql
@@ -309,7 +309,7 @@ async def test_pairs_list_filters(make_cursor, patch_session):
 
 
 @pytest.mark.asyncio
-async def test_stats_are_one_set_for_trending(make_cursor, patch_session):
+async def test_stats_are_one_flat_set(make_cursor, patch_session):
     cur = patch_session(
         tokens,
         make_cursor(
@@ -335,12 +335,11 @@ async def test_stats_are_one_set_for_trending(make_cursor, patch_session):
 
     stats, *_ = await tokens.tokens_get_stats(days=7)
 
-    trending = stats["trending"]
-    assert (trending["found"], trending["watched"], trending["avg_pnl"]) == (
+    assert (stats["found"], stats["watched"], stats["avg_pnl"]) == (
         2,
         1,
         -30.0,
     )
-    assert trending["would_avg"] == 0.0 and "monitors" not in stats
+    assert stats["would_avg"] == 0.0 and "monitors" not in stats
     sql = " ".join(c.args[0] for c in cur.execute.call_args_list)
     assert "source" not in sql and "GROUP BY monitor" not in sql

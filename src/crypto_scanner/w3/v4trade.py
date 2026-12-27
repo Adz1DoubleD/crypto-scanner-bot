@@ -283,14 +283,13 @@ async def execute_v4_buy(
     pool_key: str,
     token: str,
     amount_eth: float,
-    monitor: str = "trending",
     buy_tax: float | None = None,
 ) -> tuple[str | None, str | None]:
     """Buy the token with ETH in its v4 pool when the monitor is on Live. The
     least accepted is the quote less slippage and the buy tax."""
-    if current_mode(monitor) == MODE_OFF:
+    if current_mode() == MODE_OFF:
         return None, OFF
-    if current_mode(monitor) != MODE_LIVE or not SETTINGS.private_key:
+    if current_mode() != MODE_LIVE or not SETTINGS.private_key:
         return None, WATCH_ONLY
     try:
         w3 = await open_w3(conf)

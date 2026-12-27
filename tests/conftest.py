@@ -151,7 +151,7 @@ def scanner_settings(monkeypatch):
     }.items():
         monkeypatch.setattr(SETTINGS, name, value)
     OPTIONS.clear()
-    OPTIONS.update(OPTION_DEFAULTS, trending_mode=2)
+    OPTIONS.update(OPTION_DEFAULTS, mode=2)
     ACCESS.update(devices=[], passkeys=[])
     jobs.REPORTED.clear()
     jobs.LAST_HEALTH.clear()

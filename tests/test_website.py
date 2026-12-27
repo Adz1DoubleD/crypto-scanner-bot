@@ -81,7 +81,7 @@ def site(monkeypatch):
         monkeypatch.setattr(module, "access_save", access_save)
     stats = {
         "active_positions": 1,
-        "trending": dict(MONITOR),
+        **MONITOR,
     }
     monkeypatch.setattr(
         overview,
@@ -253,22 +253,18 @@ async def test_every_page_shows_loading_and_pull_to_refresh(client):
 async def test_overview_switches_the_monitor_with_popups(client):
     from crypto_scanner.settings import OPTIONS
 
-    OPTIONS.update(trending_mode=1)
+    OPTIONS.update(mode=1)
     headers = await signed_in(client)
     text = await (await client.get("/scanner/", headers=headers)).text()
     assert "<h2 id='monitors'>" in text and "Monitor</h2>" in text
-    assert (
-        "data-confirm='Turn Trending Token Monitor to Live?' data-yes='Go Live'" in text
-    )
-    assert "data-confirm='Turn Trending Token Monitor Off?' data-yes='Turn Off'" in text
+    assert "data-confirm='Turn Token Monitor to Live?' data-yes='Go Live'" in text
+    assert "data-confirm='Turn Token Monitor Off?' data-yes='Turn Off'" in text
     assert "Your 1 open position stop selling" in text
     assert text.count("class='small on' aria-pressed='true'") == 1
     assert "New Token Monitor" not in text and "Uniswap v4 Monitor" not in text
 
-    after = await client.get("/scanner/?saved=trending_mode", headers=headers)
-    assert "Trending Token Monitor: Watch. It finds and checks tokens" in (
-        await after.text()
-    )
+    after = await client.get("/scanner/?saved=mode", headers=headers)
+    assert "Token Monitor: Watch. It finds and checks tokens" in (await after.text())
 
 
 async def test_overview_shows_stats_and_charts(client):
@@ -364,7 +360,7 @@ async def test_a_missing_position_is_404(client, monkeypatch):
     assert r.status == 404
 
 
-async def test_tokens_shows_what_trending_checked(client, monkeypatch):
+async def test_tokens_shows_what_the_monitor_checked(client, monkeypatch):
     found = AsyncMock(
         return_value=[
             {

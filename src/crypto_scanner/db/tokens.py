@@ -121,20 +121,18 @@ async def tokens_get_stats(
 ]:
     stats_dict: dict[str, Any] = {
         "active_positions": 0,
-        "trending": {
-            "found": 0,
-            "rejected": 0,
-            "watched": 0,
-            "bought": 0,
-            "closed": 0,
-            "avg_pnl": 0.0,
-            "wins": 0,
-            "eth_pnl": 0.0,
-            "eth_counted": 0,
-            "would_closed": 0,
-            "would_avg": 0.0,
-            "would_wins": 0,
-        },
+        "found": 0,
+        "rejected": 0,
+        "watched": 0,
+        "bought": 0,
+        "closed": 0,
+        "avg_pnl": 0.0,
+        "wins": 0,
+        "eth_pnl": 0.0,
+        "eth_counted": 0,
+        "would_closed": 0,
+        "would_avg": 0.0,
+        "would_wins": 0,
     }
 
     window = "{col} >= NOW() - INTERVAL %s DAY" if days else "1=1"
@@ -154,7 +152,7 @@ async def tokens_get_stats(
             (*PAIR_STATUS, *window_args),
         )
         for row in await cur.fetchall() or []:
-            stats_dict["trending"].update(
+            stats_dict.update(
                 found=int(row["found"] or 0),
                 rejected=int(row["rejected"] or 0),
                 watched=int(row["watched"] or 0),
@@ -183,7 +181,7 @@ async def tokens_get_stats(
             window_args * 9,
         )
         for row in await cur.fetchall() or []:
-            stats_dict["trending"].update(
+            stats_dict.update(
                 bought=int(row["bought"] or 0),
                 closed=int(row["closed"] or 0),
                 avg_pnl=float(row["avg_pnl"] or 0),
@@ -361,7 +359,7 @@ async def tokens_mark_completed(
         )
 
 
-async def tokens_trending_add(
+async def tokens_checked_add(
     target_address: str,
     pair_address: str,
     symbol: str,

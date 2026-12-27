@@ -9,15 +9,15 @@ def test_package_has_a_version():
 
 @pytest.mark.parametrize(
     "mode,expected",
-    [(2, {"trending": "live"}), (1, {"trending": "watch"}), (0, {"trending": "off"})],
+    [(2, "live"), (1, "watch"), (0, "off")],
 )
-def test_scanner_modes_says_what_the_monitor_is_doing(mode, expected):
-    from crypto_scanner import scanner_modes
+def test_scanner_mode_says_what_the_monitor_is_doing(mode, expected):
+    from crypto_scanner import scanner_mode
     from crypto_scanner.settings import OPTIONS
 
-    OPTIONS.update(trending_mode=mode)
+    OPTIONS.update(mode=mode)
 
-    assert scanner_modes() == expected
+    assert scanner_mode() == expected
 
 
 def test_public_functions_are_documented_and_typed():
@@ -61,7 +61,7 @@ async def test_crypto_today_is_just_the_balance_with_the_monitors_off(monkeypatc
     from crypto_scanner import crypto_today, overview
     from crypto_scanner.settings import OPTIONS
 
-    OPTIONS.update(trending_mode=0)
+    OPTIONS.update(mode=0)
     monkeypatch.setattr(overview, "wallet_balances", AsyncMock(return_value=WALLET))
     stats = AsyncMock()
     monkeypatch.setattr(overview, "tokens_get_stats", stats)
@@ -80,20 +80,18 @@ async def test_crypto_today_adds_the_monitors_and_last_24_hours(monkeypatch):
     from crypto_scanner import crypto_today, overview
     from crypto_scanner.settings import OPTIONS
 
-    OPTIONS.update(trending_mode=2)
+    OPTIONS.update(mode=2)
     monkeypatch.setattr(overview, "wallet_balances", AsyncMock(return_value=WALLET))
     stats = {
         "active_positions": 2,
-        "trending": monitor(
-            bought=3, closed=1, eth_pnl=0.0004, would_closed=4, would_avg=-12.5
-        ),
+        **monitor(bought=3, closed=1, eth_pnl=0.0004, would_closed=4, would_avg=-12.5),
     }
     monkeypatch.setattr(
         overview, "tokens_get_stats", AsyncMock(return_value=(stats, None, None, None))
     )
 
     assert (await crypto_today())[2:] == [
-        "Trending Token Monitor: Live · 2 open",
+        "Token Monitor: Live · 2 open",
         "Live, last 24 hours: 3 bought, 1 sold, P&L +0.000400 ETH",
         "Watch, last 24 hours: 4 closed, avg return -12.5%",
     ]

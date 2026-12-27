@@ -13,13 +13,12 @@ from .settings import (
     MODE_LIVE,
     MODE_NAMES,
     MODE_OFF,
-    MONITORS,
     OPTIONS,
     SETTINGS,
     current_mode,
     forced_mode,
 )
-from .trading.trending import TRENDING_RUN
+from .trading.token_monitor import MONITOR_RUN
 from .w3 import RPC_ERRORS, get_w3_service
 from .w3.tools import fetch_network_bal
 
@@ -32,7 +31,7 @@ async def scanner_health() -> dict:
     Returns "text" for a Health screen, "alerts" (empty when all is well),
     "low_eth", "eth", "db_problem" and "open_positions".
     """
-    trading_on = any(current_mode(m) == MODE_LIVE for m in MONITORS)
+    trading_on = current_mode() == MODE_LIVE
     alerts = []
 
     try:
@@ -120,18 +119,20 @@ async def scanner_health() -> dict:
             f"(minimum {minimum:g})"
         )
 
-    if current_mode("trending") != MODE_OFF:
-        every = timedelta(minutes=float(OPTIONS.get("trending_monitor_interval") or 60))
-        if TRENDING_RUN.get("error"):
-            alerts.append(f"📈 *Trending*: pool list failed ({TRENDING_RUN['error']})")
-        elif TRENDING_RUN and not TRENDING_RUN.get("fetched"):
-            alerts.append("📈 *Trending*: the pool list came back empty")
-        elif (
-            datetime.now(timezone.utc) - TRENDING_RUN.get("at", STARTED_AT) >= 2 * every
-        ):
-            last = TRENDING_RUN.get("at")
+    if current_mode() != MODE_OFF:
+        every = timedelta(minutes=float(OPTIONS.get("token_monitor_interval") or 60))
+        if MONITOR_RUN.get("error"):
             alerts.append(
-                "📈 *Trending*: hasn't run "
+                f"📈 *Token Monitor*: pool list failed ({MONITOR_RUN['error']})"
+            )
+        elif MONITOR_RUN and not MONITOR_RUN.get("fetched"):
+            alerts.append("📈 *Token Monitor*: the pool list came back empty")
+        elif (
+            datetime.now(timezone.utc) - MONITOR_RUN.get("at", STARTED_AT) >= 2 * every
+        ):
+            last = MONITOR_RUN.get("at")
+            alerts.append(
+                "📈 *Token Monitor*: hasn't run "
                 + (
                     f"since {last.astimezone(ZoneInfo(SETTINGS.timezone)):%H:%M}"
                     if last
@@ -143,11 +144,11 @@ async def scanner_health() -> dict:
     forced = forced_mode()
     monitors = (
         [
-            f"📈 Trending: {MODE_NAMES[current_mode('trending')]}"
+            f"📈 Token Monitor: {MODE_NAMES[current_mode()]}"
             + (
-                f" · last run {TRENDING_RUN['at'].astimezone(ZoneInfo(SETTINGS.timezone)):%H:%M}, "
-                f"{TRENDING_RUN['fetched']} pools"
-                if TRENDING_RUN
+                f" · last run {MONITOR_RUN['at'].astimezone(ZoneInfo(SETTINGS.timezone)):%H:%M}, "
+                f"{MONITOR_RUN['fetched']} pools"
+                if MONITOR_RUN
                 else ""
             ),
         ]

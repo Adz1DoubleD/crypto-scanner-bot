@@ -33,7 +33,6 @@ from .settings import (
     MODE_NAMES,
     MODE_OFF,
     MODE_WATCH,
-    MONITORS,
     OPTIONS,
     SELLING_NOTE,
     SETTINGS,
@@ -46,7 +45,7 @@ from .w3.trade import execute_sell
 
 GROUP_ICONS = {
     "trading": "coins",
-    "trending": "trending",
+    "buying": "trending",
     "selling": "down",
     "schedule": "clock",
 }
@@ -81,15 +80,16 @@ def result(
 
 
 async def monitors(request: web.Request) -> str:
-    """The Overview's Monitor section: the Trending Token Monitor's mode, changed
+    """The Overview's Monitor section: the Token Monitor's mode, changed
     with Off, Watch and Live buttons that ask first in a popup."""
     saved = request.query.get("saved", "")
     held = len(await tokens_get_by_status("monitoring", "positions") or [])
     positions = f"{held} open position{'s' * (held != 1)}"
     note = ""
-    if saved.endswith("_mode") and saved.removesuffix("_mode") in MONITORS:
-        mode = current_mode(saved.removesuffix("_mode"))
-        note = f"{LABELS[saved][0]}: {MODE_NAMES[mode]}. It {MODE_HELP[mode]}"
+    label = LABELS["mode"][0]
+    mode = current_mode()
+    if saved == "mode":
+        note = f"{label}: {MODE_NAMES[mode]}. It {MODE_HELP[mode]}"
         if held:
             note += (
                 f" You hold {positions}. Their stop-losses and take-profits stop "
@@ -98,57 +98,51 @@ async def monitors(request: web.Request) -> str:
                 else f" You hold {positions}. They keep selling on your stop-loss "
                 "and take-profit."
             )
-    cards = ""
-    for monitor in MONITORS:
-        name = f"{monitor}_mode"
-        label = LABELS[name][0]
-        mode = current_mode(monitor)
-        asks = {
-            MODE_OFF: (
-                f"Turn {label} Off?",
-                "Turn Off",
-                "It stops looking for tokens."
-                + (
-                    f" Your {positions} stop selling on your stop-loss and "
-                    "take-profit until you switch it back on."
-                    if held
-                    else ""
-                ),
+    asks = {
+        MODE_OFF: (
+            f"Turn {label} Off?",
+            "Turn Off",
+            "It stops looking for tokens."
+            + (
+                f" Your {positions} stop selling on your stop-loss and "
+                "take-profit until you switch it back on."
+                if held
+                else ""
             ),
-            MODE_WATCH: (
-                f"Turn {label} to Watch?",
-                "Watch",
-                "It finds and checks tokens and says what it would buy, but never "
-                "buys.",
-            ),
-            MODE_LIVE: (
-                f"Turn {label} to Live?",
-                "Go Live",
-                f"It buys up to {OPTIONS['buy_amount_eth']:g} ETH of each token, on "
-                f"up to {OPTIONS['max_positions']} tokens at a time, from your "
-                "wallet. Small tokens are very risky: many drop fast and some are "
-                "scams. Only use money you can afford to lose.",
-            ),
-        }
-        buttons = "".join(
-            f"<button type='button' class='small on' aria-pressed='true'>"
-            f"{icon(MODE_ICONS[target])}{MODE_NAMES[target]}</button>"
-            if target == mode
-            else ask_button(
-                request,
-                "settings",
-                icon(MODE_ICONS[target]) + MODE_NAMES[target],
-                *asks[target],
-                fields=f"<input type='hidden' name='name' value='{name}'>"
-                f"<input type='hidden' name='value' value='{target}'>",
-            )
-            for target in sorted(MODE_NAMES)
+        ),
+        MODE_WATCH: (
+            f"Turn {label} to Watch?",
+            "Watch",
+            "It finds and checks tokens and says what it would buy, but never buys.",
+        ),
+        MODE_LIVE: (
+            f"Turn {label} to Live?",
+            "Go Live",
+            f"It buys up to {OPTIONS['buy_amount_eth']:g} ETH of each token, on "
+            f"up to {OPTIONS['max_positions']} tokens at a time, from your "
+            "wallet. Small tokens are very risky: many drop fast and some are "
+            "scams. Only use money you can afford to lose.",
+        ),
+    }
+    buttons = "".join(
+        f"<button type='button' class='small on' aria-pressed='true'>"
+        f"{icon(MODE_ICONS[target])}{MODE_NAMES[target]}</button>"
+        if target == mode
+        else ask_button(
+            request,
+            "settings",
+            icon(MODE_ICONS[target]) + MODE_NAMES[target],
+            *asks[target],
+            fields="<input type='hidden' name='name' value='mode'>"
+            f"<input type='hidden' name='value' value='{target}'>",
         )
-        cards += (
-            f"<div class='card' id='{name}'><h3>{icon(monitor)}{label}</h3>"
-            f"<p class='muted'>{MODE_NAMES[mode]}: it {MODE_HELP[mode]}</p>"
-            f"<div class='modes'>{buttons}</div></div>"
-        )
+        for target in sorted(MODE_NAMES)
+    )
+    cards = (
+        f"<div class='card' id='mode'><h3>{icon('trending')}{label}</h3>"
+        f"<p class='muted'>{MODE_NAMES[mode]}: it {MODE_HELP[mode]}</p>"
+        f"<div class='modes'>{buttons}</div></div>"
+    )
     return (
         heading("pause", "Monitor", 2).replace("<h2", "<h2 id='monitors'", 1)
         + (f"<div class='card note'>{html.escape(note)}</div>" if note else "")
@@ -170,8 +164,7 @@ async def settings(request: web.Request) -> web.Response:
         sent = await request.post()
         name = str(sent.get("name", ""))
         value = str(sent.get("value", "")).replace(",", "").strip()
-        monitor = name.removesuffix("_mode")
-        if name.endswith("_mode") and monitor in MONITORS:
+        if name == "mode":
             target = int(value) if value in ("0", "1", "2") else None
             if target is None:
                 raise web.HTTPBadRequest(text="That isn't a mode.")

@@ -1,5 +1,5 @@
 """The website's pages: positions (Live and Watch) and the tokens the
-Trending Token Monitor checked."""
+Token Monitor checked."""
 
 import html
 import json
@@ -258,7 +258,7 @@ async def position(request: web.Request) -> web.Response:
 
 
 async def tokens(request: web.Request) -> web.Response:
-    """The tokens the Trending Token Monitor checked, newest first, filtered by
+    """The tokens the Token Monitor checked, newest first, filtered by
     whether they passed, and why tokens get rejected."""
     home = request.app[HOME]
     status = request.query.get("status", "")
