@@ -16,7 +16,6 @@ from .settings import (
     MODE_NAMES,
     MODE_OFF,
     MODE_WATCH,
-    MONITORS,
     SETTINGS,
     current_mode,
     forced_mode,
@@ -36,19 +35,17 @@ __all__ = [
     "crypto_tile",
     "crypto_today",
     "scanner_health",
-    "scanner_modes",
+    "scanner_mode",
     "start_scanner",
     "stop_scanner",
 ]
 
 
-def scanner_modes() -> dict[str, str]:
-    """Each monitor's mode for this run, as {"trending": "watch"}.
-
-    Values are "off", "watch" or "live", after any cap set at start-up.
-    """
+def scanner_mode() -> str:
+    """The Token Monitor's mode for this run: "off", "watch" or "live",
+    after any cap set at start-up."""
     names = {MODE_OFF: "off", MODE_WATCH: "watch", MODE_LIVE: "live"}
-    return {monitor: names[current_mode(monitor)] for monitor in MONITORS}
+    return names[current_mode()]
 
 
 def crypto_tile(prefix: str = "/scanner") -> dict[str, str]:
@@ -90,7 +87,7 @@ async def start_scanner(env_prefix: str | None = None, **options: Any) -> None:
     jobs.start_jobs()
     print(
         f"🚀 Crypto scanner running "
-        f"(Trending {MODE_NAMES[current_mode('trending')]}"
+        f"(Token Monitor {MODE_NAMES[current_mode()]}"
         + (", for this run" if forced_mode() is not None else "")
         + ")"
     )

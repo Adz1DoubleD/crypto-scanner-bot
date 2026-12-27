@@ -219,7 +219,7 @@ async def test_a_v4_position_is_sold_through_the_v4_router(monkeypatch):
     import crypto_scanner.w3.trade as trade
     from crypto_scanner.settings import OPTIONS, SETTINGS
 
-    OPTIONS["trending_mode"] = 2
+    OPTIONS["mode"] = 2
     monkeypatch.setattr(SETTINGS, "private_key", "0x" + "11" * 32)
     sold = AsyncMock(return_value=("0xsold", None))
     monkeypatch.setattr(v4trade, "execute_v4_sell", sold)

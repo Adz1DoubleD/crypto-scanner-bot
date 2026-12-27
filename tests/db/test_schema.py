@@ -67,7 +67,7 @@ async def test_a_new_database_gets_its_tables_and_safe_defaults(
     make_cursor, patch_session, capsys
 ):
     cur = patch_session(db.schema, fake_db(make_cursor))
-    OPTIONS["trending_mode"] = 2
+    OPTIONS["mode"] = 2
 
     await db.init_scanner_db()
 
@@ -77,7 +77,7 @@ async def test_a_new_database_gets_its_tables_and_safe_defaults(
         f"{len(OPTION_DEFAULTS)} settings"
     ]
     assert OPTIONS == OPTION_DEFAULTS
-    assert OPTIONS["trending_mode"] == 0
+    assert OPTIONS["mode"] == 0
 
 
 @pytest.mark.asyncio
@@ -178,8 +178,9 @@ async def test_old_monitors_tokens_and_the_source_column_go(make_cursor, patch_s
     )
     assert not any(s.startswith("CREATE TABLE tokens") for s in sql)
     renamed = next(s for s in sql if s.startswith("UPDATE IGNORE scanner_settings"))
-    assert "WHEN 'strategy_mode' THEN 'trending_mode'" in renamed
-    assert "REPLACE(name, 'strat_', 'trending_')" in renamed
+    assert "WHEN name IN ('strategy_mode', 'trending_mode') THEN 'mode'" in renamed
+    assert "SUBSTRING(name, LOCATE('_', name) + 1)" in renamed
+    assert "'trending_repick_days'" in renamed
 
 
 @pytest.mark.asyncio

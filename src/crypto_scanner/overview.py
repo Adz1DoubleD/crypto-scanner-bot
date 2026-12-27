@@ -34,30 +34,29 @@ async def crypto_today() -> list[str | tuple[str, str]]:
         for name, eth in wallet["networks"]
         if eth is None
     ]
-    mode = current_mode("trending")
+    mode = current_mode()
     if mode == MODE_OFF:
         return lines
     stats, *_ = await tokens_get_stats(days=1)
-    trending = stats["trending"]
     lines.append(
-        f"Trending Token Monitor: {MODE_NAMES[mode]} · {stats['active_positions']} open"
+        f"Token Monitor: {MODE_NAMES[mode]} · {stats['active_positions']} open"
     )
-    if trending["bought"] or trending["closed"]:
+    if stats["bought"] or stats["closed"]:
         lines.append(
-            f"Live, last 24 hours: {trending['bought']} bought, "
-            f"{trending['closed']} sold"
-            + (f", P&L {trending['eth_pnl']:+.6f} ETH" if trending["closed"] else "")
+            f"Live, last 24 hours: {stats['bought']} bought, "
+            f"{stats['closed']} sold"
+            + (f", P&L {stats['eth_pnl']:+.6f} ETH" if stats["closed"] else "")
         )
-    if trending["would_closed"]:
+    if stats["would_closed"]:
         lines.append(
-            f"Watch, last 24 hours: {trending['would_closed']} closed, avg return "
-            f"{trending['would_avg']:+.1f}%"
+            f"Watch, last 24 hours: {stats['would_closed']} closed, avg return "
+            f"{stats['would_avg']:+.1f}%"
         )
     return lines
 
 
 async def overview(request: web.Request) -> web.Response:
-    """The wallet's balances, stats per monitor for a period, the P&L charts and
+    """The wallet's balances, stats for a period, the P&L charts and
     what runs next."""
     wallet = asyncio.create_task(balances())
     home = request.app[HOME]
@@ -68,39 +67,38 @@ async def overview(request: web.Request) -> web.Response:
         await positions_list(("completed", "paper-closed"), days=days),
         key=lambda p: p["last_updated"],
     )
-    m = stats["trending"]
-    eth_usd = await fetch_eth_usd_price() if m["eth_counted"] else 0
+    eth_usd = await fetch_eth_usd_price() if stats["eth_counted"] else 0
 
     rows: list[tuple[str, Any]] = [
-        ("Found", m["found"]),
-        ("Rejected", m["rejected"]),
+        ("Found", stats["found"]),
+        ("Rejected", stats["rejected"]),
         ("Live", None),
-        ("Bought", m["bought"]),
-        ("Sold", m["closed"]),
-        ("Avg return", f"{m['avg_pnl']:+.2f}%" if m["closed"] else "–"),
+        ("Bought", stats["bought"]),
+        ("Sold", stats["closed"]),
+        ("Avg return", f"{stats['avg_pnl']:+.2f}%" if stats["closed"] else "–"),
         (
             "Win rate",
-            f"{m['wins'] / m['closed'] * 100:.0f}% ({m['wins']}/{m['closed']})"
-            if m["closed"]
+            f"{stats['wins'] / stats['closed'] * 100:.0f}% ({stats['wins']}/{stats['closed']})"
+            if stats["closed"]
             else "–",
         ),
         (
             "P&L",
-            f"{m['eth_pnl']:+.6f} ETH"
+            f"{stats['eth_pnl']:+.6f} ETH"
             + (
-                f" ({'-' if m['eth_pnl'] < 0 else '+'}${abs(m['eth_pnl'] * eth_usd):.2f})"
+                f" ({'-' if stats['eth_pnl'] < 0 else '+'}${abs(stats['eth_pnl'] * eth_usd):.2f})"
                 if eth_usd
                 else ""
             )
-            if m["eth_counted"]
+            if stats["eth_counted"]
             else "–",
         ),
         ("Watch", None),
-        ("Picks", m["watched"]),
+        ("Picks", stats["watched"]),
         (
             "Avg return",
-            f"{m['would_avg']:+.2f}% ({m['would_wins']}/{m['would_closed']} up)"
-            if m["would_closed"]
+            f"{stats['would_avg']:+.2f}% ({stats['would_wins']}/{stats['would_closed']} up)"
+            if stats["would_closed"]
             else "–",
         ),
     ]
@@ -205,7 +203,7 @@ async def overview(request: web.Request) -> web.Response:
         ),
     ] + [
         (name, f"Next at {when}, in {wait}" if wait else when)
-        for name in ("Trending Token Monitor", "Sell Monitor")
+        for name in ("Token Monitor", "Sell Monitor")
         for when, wait in [jobs.job_status(name)]
         if when != "Off" and (name != "Sell Monitor" or stats.get("active_positions"))
     ]
@@ -216,12 +214,11 @@ async def overview(request: web.Request) -> web.Response:
     modes = await controls.monitors(request)
     ever = stats if days == 0 else (await tokens_get_stats(days=0))[0]
     results = ""
-    trending = ever["trending"]
     for title, count, avg in (
         ("Live", "closed", "avg_pnl"),
         ("Watch", "would_closed", "would_avg"),
     ):
-        done, made = trending[count], trending[avg]
+        done, made = ever[count], ever[avg]
         results += (
             f"<div class='card'><h3>{title}</h3>"
             + (

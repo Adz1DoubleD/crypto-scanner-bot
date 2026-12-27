@@ -1,4 +1,4 @@
-"""Running the Trending Token Monitor, the sell monitor and the health check on
+"""Running the Token Monitor, the sell monitor and the health check on
 timers, and sending their alerts."""
 
 import asyncio
@@ -20,13 +20,12 @@ from .settings import (
     MODE_LIVE,
     MODE_OFF,
     MODE_WATCH,
-    MONITORS,
     OPTIONS,
     SETTINGS,
     current_mode,
 )
 from .trading.monitors import run_sell_monitor
-from .trading.trending import run_trending_monitor
+from .trading.token_monitor import run_token_monitor
 
 DEFAULT_INTERVAL_MINUTES = 60
 LIVE_FIRST_RUN_SECONDS = 60
@@ -63,9 +62,9 @@ def _branches(lines: list[str]) -> str:
 
 
 async def _send_buys(name: str) -> None:
-    """Run the Trending Token Monitor. Buys and picks show on Positions; only a
+    """Run the Token Monitor. Buys and picks show on Positions; only a
     failed buy is an alert."""
-    failed = ((await run_trending_monitor()) or {}).get("failed", [])
+    failed = ((await run_token_monitor()) or {}).get("failed", [])
     if failed:
         await send_alert(f"⚠️ *Buy Failed* ({name})\n{_branches(failed)}")
 
@@ -94,13 +93,13 @@ async def _send_health(name: str) -> None:
 
     events = []
     if report["low_eth"]:
-        switched = [m for m in MONITORS if current_mode(m) == MODE_LIVE]
-        for monitor in switched:
+        switched = current_mode() == MODE_LIVE
+        if switched:
             try:
-                await option_set(f"{monitor}_mode", MODE_WATCH)
+                await option_set("mode", MODE_WATCH)
             except Exception as e:
                 sentry_sdk.capture_exception(e)
-                OPTIONS[f"{monitor}_mode"] = MODE_WATCH
+                OPTIONS["mode"] = MODE_WATCH
         apply_modes()
         if switched:
             events.append(
@@ -154,37 +153,31 @@ async def _send_health(name: str) -> None:
 
 
 JOBS: dict[str, dict[str, Any]] = {
-    "Trending Token Monitor": {
+    "Token Monitor": {
         "callback": _send_buys,
-        "monitor": MONITORS,
-        "interval": "trending_monitor_interval",
+        "interval": "token_monitor_interval",
         "first": 240,
     },
     "Sell Monitor": {
         "callback": _send_sells,
-        "monitor": MONITORS,
         "interval": "sell_monitor_interval",
         "first": 360,
     },
     "Scanner Health": {
         "callback": _send_health,
-        "monitor": MONITORS,
         "interval": "health_check_interval",
         "first": 600,
     },
 }
 
 
-def _wanted(name: str) -> bool:
-    """A job runs while any of its monitors is on."""
-    return any(current_mode(m) != MODE_OFF for m in JOBS[name]["monitor"])
-
-
 def apply_modes() -> None:
-    """Start or stop each job to match the monitors' modes."""
+    """Start or stop each job to match the Token Monitor's mode: they all run
+    while it's on."""
+    wanted = current_mode() != MODE_OFF
     for name in JOBS:
-        if _wanted(name) != (name in TASKS):
-            _set_job(name, enabled=_wanted(name), first=LIVE_FIRST_RUN_SECONDS)
+        if wanted != (name in TASKS):
+            _set_job(name, enabled=wanted, first=LIVE_FIRST_RUN_SECONDS)
 
 
 def apply_interval(interval_setting: str, minutes: float) -> tuple[str, bool] | None:
@@ -217,8 +210,7 @@ def job_status(job_name: str) -> tuple[str, str]:
     ("Off", "")."""
     next_run = NEXT_RUN.get(job_name)
     if job_name not in TASKS or next_run is None:
-        watched = JOBS.get(job_name, {}).get("monitor", ())
-        if watched and all(current_mode(m) == MODE_OFF for m in watched):
+        if job_name in JOBS and current_mode() == MODE_OFF:
             return "Off", ""
         return "Not Scheduled", ""
 
@@ -244,7 +236,7 @@ def _set_job(
         old.cancel()
 
     if enabled is None:
-        enabled = _wanted(name)
+        enabled = current_mode() != MODE_OFF
     if not enabled:
         return False
 

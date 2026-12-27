@@ -55,26 +55,26 @@ async def test_a_mode_change_restarts_the_jobs_and_says_what_it_means(
     client,  # noqa: F811
     saved,
 ):
-    OPTIONS.update(trending_mode=2)
+    OPTIONS.update(mode=2)
     headers = await signed_in(client)
     token = await form_token(client, headers)
 
     r = await client.post(
         "/scanner/settings",
-        data={"csrf": token, "name": "trending_mode", "value": "0"},
+        data={"csrf": token, "name": "mode", "value": "0"},
         headers=headers,
         allow_redirects=False,
     )
 
-    assert saved == [("trending_mode", 0)]
+    assert saved == [("mode", 0)]
     controls.jobs.apply_modes.assert_called_once()
-    assert r.headers["Location"] == "/scanner/?saved=trending_mode#monitors"
+    assert r.headers["Location"] == "/scanner/?saved=mode#monitors"
 
 
 async def test_live_needs_the_private_key(client, saved, monkeypatch):  # noqa: F811
     monkeypatch.setattr(SETTINGS, "private_key", None)
 
-    r = await post(client, "settings", {"name": "trending_mode", "value": "2"})
+    r = await post(client, "settings", {"name": "mode", "value": "2"})
 
     assert r.status == 400 and saved == []
     assert "Live needs the wallet&#x27;s private key" in await r.text()
@@ -99,16 +99,14 @@ async def test_a_number_is_checked_against_its_limits(client, saved):  # noqa: F
 
     bad = await post(client, "settings", section("trading", max_positions="80"))
     good = await post(
-        client, "settings", section("schedule", trending_monitor_interval="7")
+        client, "settings", section("schedule", token_monitor_interval="7")
     )
 
     bad_text = await bad.text()
     assert "Max Positions must be between 1 and 50." in bad_text
     assert "<label class='row bad' id='max_positions'>" in bad_text
-    assert saved == [("trending_monitor_interval", 7.0)]
-    controls.jobs.apply_interval.assert_called_once_with(
-        "trending_monitor_interval", 7.0
-    )
+    assert saved == [("token_monitor_interval", 7.0)]
+    controls.jobs.apply_interval.assert_called_once_with("token_monitor_interval", 7.0)
     good_text = await good.text()
     assert "Schedule &amp; Upkeep saved." in good_text
     assert good_text.count(">Save</button>") == 4

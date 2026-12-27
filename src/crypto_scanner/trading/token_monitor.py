@@ -1,4 +1,4 @@
-"""The Trending Token Monitor: buys established pools with strong momentum, on
+"""The Token Monitor: buys established pools with strong momentum, on
 Uniswap v2, v3 and v4 and Aerodrome."""
 
 import logging
@@ -8,7 +8,7 @@ from typing import Any
 import sentry_sdk
 
 from ..constants import PAIR_LABELS
-from ..db.tokens import tokens_get_by_status, tokens_position_add, tokens_trending_add
+from ..db.tokens import tokens_checked_add, tokens_get_by_status, tokens_position_add
 from ..helpers import escape_markdown
 from ..networks import NETWORKS, V4_HOOKS
 from ..settings import MODE_LIVE, OPTIONS, current_mode
@@ -24,16 +24,16 @@ from ..w3.trade import execute_buy, simulate_sell
 from ..w3.v4trade import execute_v4_buy, pool_key_for, simulate_v4
 
 logger = logging.getLogger(__name__)
-TRENDING_RUN: dict[str, Any] = {}
+MONITOR_RUN: dict[str, Any] = {}
 
 
-async def run_trending_monitor() -> dict[str, Any]:
+async def run_token_monitor() -> dict[str, Any]:
     s = OPTIONS
     conf = NETWORKS["Base"]
 
-    min_liq_usd = float(s.get("trending_min_liq_usd", 250_000))
-    min_momentum = float(s.get("trending_min_momentum_h1", 3.0))
-    max_fdv = float(s.get("trending_max_fdv_usd", 25_000_000) or 0)
+    min_liq_usd = float(s.get("min_liq_usd", 250_000))
+    min_momentum = float(s.get("min_momentum_h1", 3.0))
+    max_fdv = float(s.get("max_fdv_usd", 25_000_000) or 0)
     max_positions = int(s.get("max_positions", 3))
     buy_amount = float(s.get("buy_amount_eth", 0.001))
     max_holder = float(s.get("max_top_holder_pct", 10))
@@ -45,7 +45,7 @@ async def run_trending_monitor() -> dict[str, Any]:
     ]
     held = [p for p in positions if p.get("status") == "monitoring"]
     now = datetime.now(timezone.utc)
-    repick_days = float(s.get("trending_repick_days", 3) or 0)
+    repick_days = float(s.get("repick_days", 3) or 0)
     traded_addrs = {
         (p.get("target_address") or "").lower()
         for p in positions
@@ -57,8 +57,8 @@ async def run_trending_monitor() -> dict[str, Any]:
     }
 
     candidates, fetch_error = await fetch_candidates()
-    TRENDING_RUN.update(at=now, fetched=len(candidates), error=fetch_error)
-    min_age = timedelta(hours=float(s.get("trending_min_pool_age_hours", 24) or 0))
+    MONITOR_RUN.update(at=now, fetched=len(candidates), error=fetch_error)
+    min_age = timedelta(hours=float(s.get("min_pool_age_hours", 24) or 0))
 
     picks = sorted(
         (
@@ -81,7 +81,7 @@ async def run_trending_monitor() -> dict[str, Any]:
     )
 
     scan = [
-        "📈 *Trending Token Monitor*\n",
+        "📈 *Token Monitor*\n",
         f"🔎 Fetched: `{len(candidates)}` pools",
         f"🎯 Found: `{len(picks)}`",
     ]
@@ -181,7 +181,7 @@ async def run_trending_monitor() -> dict[str, Any]:
                     detail = f"{gp_data['top_holder_pct']:.0f}% in one wallet"
 
             if status:
-                await tokens_trending_add(
+                await tokens_checked_add(
                     token_addr, c["pair_addr"], c["symbol"], status
                 )
                 label = PAIR_LABELS.get(status, status)
@@ -190,8 +190,8 @@ async def run_trending_monitor() -> dict[str, Any]:
                 continue
 
             passed += 1
-            if current_mode("trending") != MODE_LIVE:
-                await tokens_trending_add(
+            if current_mode() != MODE_LIVE:
+                await tokens_checked_add(
                     token_addr, c["pair_addr"], c["symbol"], "watched"
                 )
                 await tokens_position_add(
@@ -244,7 +244,7 @@ async def run_trending_monitor() -> dict[str, Any]:
             }
             metrics = await get_token_metrics(entry, conf)
             await tokens_position_add(entry, metrics, sec_status, is_renounced, gp_data)
-            await tokens_trending_add(
+            await tokens_checked_add(
                 token_addr, c["pair_addr"], c["symbol"], "monitoring"
             )
             bought += 1
@@ -255,7 +255,7 @@ async def run_trending_monitor() -> dict[str, Any]:
         except Exception as e:
             if isinstance(e, RPC_ERRORS):
                 logger.warning(
-                    "[RPC] Trending buy of %s failed (%s)", token_addr, type(e).__name__
+                    "[RPC] Buy of %s failed (%s)", token_addr, type(e).__name__
                 )
             else:
                 sentry_sdk.capture_exception(e)

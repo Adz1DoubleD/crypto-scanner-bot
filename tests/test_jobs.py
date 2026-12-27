@@ -29,12 +29,12 @@ async def test_a_host_gets_each_alert_too(monkeypatch, alerts):
     told = []
     monkeypatch.setattr(SETTINGS, "notify", AsyncMock(side_effect=told.append))
     monkeypatch.setattr(
-        jobs, "run_trending_monitor", AsyncMock(return_value={"failed": ["❌ A — gas"]})
+        jobs, "run_token_monitor", AsyncMock(return_value={"failed": ["❌ A — gas"]})
     )
 
-    await jobs._send_buys("Trending Token Monitor")
+    await jobs._send_buys("Token Monitor")
 
-    assert told == ["Buy Failed (Trending Token Monitor)\n- A — gas"]
+    assert told == ["Buy Failed (Token Monitor)\n- A — gas"]
 
 
 @pytest.mark.asyncio
@@ -68,7 +68,7 @@ async def test_sells_send_nothing(monkeypatch, alerts):
 
 @pytest.mark.asyncio
 async def test_low_eth_switches_live_monitors_to_watch_and_alerts(monkeypatch, alerts):
-    OPTIONS.update(trending_mode=2)
+    OPTIONS.update(mode=2)
     monkeypatch.setattr(
         jobs,
         "scanner_health",
@@ -85,8 +85,8 @@ async def test_low_eth_switches_live_monitors_to_watch_and_alerts(monkeypatch, a
 
     await jobs._send_health("Scanner Health")
 
-    assert saved == [("trending_mode", 1)]
-    assert "Trending Token Monitor" in jobs.TASKS
+    assert saved == [("mode", 1)]
+    assert "Token Monitor" in jobs.TASKS
     text = last(alerts)[0]
     assert "Low ETH Balance" in text and "Switched to Watch" in text
 
@@ -167,30 +167,30 @@ async def test_healthy_runs_send_nothing(monkeypatch, alerts):
 
 @pytest.mark.asyncio
 async def test_start_schedules_only_what_is_switched_on():
-    OPTIONS.update(trending_mode=1, trending_monitor_interval=30)
+    OPTIONS.update(mode=1, token_monitor_interval=30)
 
     jobs.start_jobs()
 
     assert sorted(jobs.TASKS) == [
         "Scanner Health",
         "Sell Monitor",
-        "Trending Token Monitor",
+        "Token Monitor",
     ]
-    assert jobs.job_status("Trending Token Monitor")[1] == "4m"
+    assert jobs.job_status("Token Monitor")[1] == "4m"
 
 
 @pytest.mark.asyncio
 async def test_changing_an_interval_reschedules_its_job():
     jobs.start_jobs()
-    old = jobs.TASKS["Trending Token Monitor"]
+    old = jobs.TASKS["Token Monitor"]
 
-    assert jobs.apply_interval("trending_monitor_interval", 10) == (
-        "Trending Token Monitor",
+    assert jobs.apply_interval("token_monitor_interval", 10) == (
+        "Token Monitor",
         True,
     )
     await asyncio_tick()
-    assert old.cancelled() and jobs.TASKS["Trending Token Monitor"] is not old
-    assert jobs.job_status("Trending Token Monitor")[1] == "1m"
+    assert old.cancelled() and jobs.TASKS["Token Monitor"] is not old
+    assert jobs.job_status("Token Monitor")[1] == "1m"
 
 
 async def asyncio_tick():
@@ -200,9 +200,9 @@ async def asyncio_tick():
 
 
 def test_job_status_when_switched_off():
-    OPTIONS["trending_mode"] = 0
+    OPTIONS["mode"] = 0
 
-    assert jobs.job_status("Trending Token Monitor") == ("Off", "")
+    assert jobs.job_status("Token Monitor") == ("Off", "")
     assert jobs.job_status("No Such Job") == ("Not Scheduled", "")
 
 
@@ -269,7 +269,7 @@ async def test_a_long_problem_gets_one_reminder(monkeypatch, alerts):
 
 @pytest.mark.asyncio
 async def test_off_schedules_nothing():
-    OPTIONS.update(trending_mode=0)
+    OPTIONS.update(mode=0)
 
     jobs.start_jobs()
 
@@ -278,23 +278,23 @@ async def test_off_schedules_nothing():
 
 @pytest.mark.asyncio
 async def test_changing_a_mode_only_touches_the_jobs_it_affects():
-    OPTIONS.update(trending_mode=1)
+    OPTIONS.update(mode=1)
     jobs.start_jobs()
-    sell, trending = jobs.TASKS["Sell Monitor"], jobs.TASKS["Trending Token Monitor"]
+    sell, buying = jobs.TASKS["Sell Monitor"], jobs.TASKS["Token Monitor"]
 
-    OPTIONS["trending_mode"] = 2
+    OPTIONS["mode"] = 2
     jobs.apply_modes()
     assert jobs.TASKS["Sell Monitor"] is sell
-    assert jobs.TASKS["Trending Token Monitor"] is trending
+    assert jobs.TASKS["Token Monitor"] is buying
 
-    OPTIONS["trending_mode"] = 0
+    OPTIONS["mode"] = 0
     jobs.apply_modes()
     assert jobs.TASKS == {}
 
 
 @pytest.mark.asyncio
 async def test_low_eth_with_nothing_on_live_switches_nothing(monkeypatch, alerts):
-    OPTIONS.update(trending_mode=1)
+    OPTIONS.update(mode=1)
     low = "⚠️ *Low ETH Balance*: 0.001 ETH"
     monkeypatch.setattr(
         jobs,

@@ -157,12 +157,16 @@ async def init_scanner_db() -> None:
             await cur.execute("DROP TABLE scanner_alerts")
 
         await cur.execute(
-            "UPDATE IGNORE scanner_settings SET name = CASE name "
-            "WHEN 'strategy_mode' THEN 'trending_mode' "
-            "WHEN 'strategy_monitor_interval' THEN 'trending_monitor_interval' "
-            "ELSE REPLACE(name, 'strat_', 'trending_') END "
+            "UPDATE IGNORE scanner_settings SET name = CASE "
+            "WHEN name IN ('strategy_mode', 'trending_mode') THEN 'mode' "
+            "WHEN name IN ('strategy_monitor_interval', 'trending_monitor_interval') "
+            "THEN 'token_monitor_interval' "
+            "ELSE SUBSTRING(name, LOCATE('_', name) + 1) END "
             "WHERE name IN ('strategy_mode', 'strategy_monitor_interval', "
-            "'strat_min_liq_usd', 'strat_min_momentum_h1', 'strat_min_pool_age_hours')"
+            "'strat_min_liq_usd', 'strat_min_momentum_h1', 'strat_min_pool_age_hours', "
+            "'trending_mode', 'trending_monitor_interval', 'trending_min_liq_usd', "
+            "'trending_min_momentum_h1', 'trending_max_fdv_usd', "
+            "'trending_min_pool_age_hours', 'trending_repick_days')"
         )
         await cur.execute(
             f"DELETE FROM scanner_settings WHERE name IN "

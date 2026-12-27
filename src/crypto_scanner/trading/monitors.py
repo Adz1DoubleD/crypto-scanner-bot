@@ -32,7 +32,7 @@ _PAPER_CHECKED: dict[int, float] = {}
 
 async def run_sell_monitor() -> dict[str, Any]:
     """Follow every open position, real or a Watch pick, and sell on your
-    rules. It runs while the Trending Token Monitor is on."""
+    rules. It runs while the Token Monitor is on."""
     active_positions = await tokens_get_by_status(
         status="monitoring", table="positions"
     )

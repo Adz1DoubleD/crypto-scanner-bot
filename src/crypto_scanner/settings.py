@@ -1,4 +1,4 @@
-"""Start-up settings, saved options and each monitor's mode."""
+"""Start-up settings, saved options and the Token Monitor's mode."""
 
 import os
 from types import SimpleNamespace
@@ -62,21 +62,19 @@ MODE_OFF, MODE_WATCH, MODE_LIVE = 0, 1, 2
 MODE_NAMES = {MODE_OFF: "Off", MODE_WATCH: "Watch", MODE_LIVE: "Live"}
 MODE_ICONS = {MODE_OFF: "pause", MODE_WATCH: "watch", MODE_LIVE: "coins"}
 
-MONITORS = ("trending",)
-
 OPTION_DEFAULTS = {
-    "trending_mode": MODE_OFF,
+    "mode": MODE_OFF,
     "buy_amount_eth": 0.001,
     "max_positions": 3,
     "slippage": 5.0,
     "min_eth_balance": 0.01,
     "max_top_holder_pct": 10.0,
-    "trending_monitor_interval": 60,
-    "trending_min_liq_usd": 250000.0,
-    "trending_min_momentum_h1": 3.0,
-    "trending_max_fdv_usd": 25000000.0,
-    "trending_min_pool_age_hours": 24.0,
-    "trending_repick_days": 3.0,
+    "token_monitor_interval": 60,
+    "min_liq_usd": 250000.0,
+    "min_momentum_h1": 3.0,
+    "max_fdv_usd": 25000000.0,
+    "min_pool_age_hours": 24.0,
+    "repick_days": 3.0,
     "sell_monitor_interval": 1,
     "take_profit_percent": 100,
     "half_sell_percent": 30.0,
@@ -131,8 +129,8 @@ def forced_mode() -> int | None:
     return names.get(str(SETTINGS.mode or "").strip().lower())
 
 
-def current_mode(monitor: str) -> int:
-    saved = int(OPTIONS.get(f"{monitor}_mode", MODE_OFF) or 0)
+def current_mode() -> int:
+    saved = int(OPTIONS.get("mode", MODE_OFF) or 0)
     forced = forced_mode()
     return saved if forced is None else min(saved, forced)
 
@@ -142,14 +140,14 @@ GROUPS = {
         "Trading",
         ["buy_amount_eth", "max_positions", "slippage", "min_eth_balance"],
     ),
-    "trending": (
+    "buying": (
         "What to Buy",
         [
-            "trending_min_liq_usd",
-            "trending_min_momentum_h1",
-            "trending_max_fdv_usd",
-            "trending_min_pool_age_hours",
-            "trending_repick_days",
+            "min_liq_usd",
+            "min_momentum_h1",
+            "max_fdv_usd",
+            "min_pool_age_hours",
+            "repick_days",
             "max_top_holder_pct",
         ],
     ),
@@ -171,7 +169,7 @@ GROUPS = {
         "Schedule & Upkeep",
         [
             "sell_monitor_interval",
-            "trending_monitor_interval",
+            "token_monitor_interval",
             "health_check_interval",
             "keep_days",
             "db_cleanup_mb",
@@ -180,17 +178,17 @@ GROUPS = {
 }
 
 LABELS = {
-    "trending_mode": ("Trending Token Monitor", ""),
+    "mode": ("Token Monitor", ""),
     "buy_amount_eth": ("Buy Amount", "ETH"),
     "max_positions": ("Max Positions", ""),
     "slippage": ("Slippage", "%"),
     "min_eth_balance": ("Minimum Balance", "ETH"),
     "max_top_holder_pct": ("Max Top Holder", "%"),
-    "trending_min_liq_usd": ("Min Liquidity", "USD"),
-    "trending_min_momentum_h1": ("Min 1h Momentum", "%"),
-    "trending_max_fdv_usd": ("Max FDV", "USD"),
-    "trending_min_pool_age_hours": ("Min Pool Age", "h"),
-    "trending_repick_days": ("Pick Again After", "days"),
+    "min_liq_usd": ("Min Liquidity", "USD"),
+    "min_momentum_h1": ("Min 1h Momentum", "%"),
+    "max_fdv_usd": ("Max FDV", "USD"),
+    "min_pool_age_hours": ("Min Pool Age", "h"),
+    "repick_days": ("Pick Again After", "days"),
     "take_profit_percent": ("Take Profit", "%"),
     "half_sell_percent": ("Sell Half At", "%"),
     "stop_loss_percent": ("Stop Loss", "%"),
@@ -201,7 +199,7 @@ LABELS = {
     "dead_token_hours": ("Dead Token After", "h"),
     "max_hold_hours": ("Max Hold", "h"),
     "sell_monitor_interval": ("Sell Monitor", "min"),
-    "trending_monitor_interval": ("Trending Token Monitor", "min"),
+    "token_monitor_interval": ("Token Monitor", "min"),
     "health_check_interval": ("Health Check", "min"),
     "keep_days": ("Keep History For", "days"),
     "db_cleanup_mb": ("Auto-clean Database At", "MB"),
@@ -213,11 +211,11 @@ LIMITS = {
     "slippage": (0, 50),
     "min_eth_balance": (0, 10),
     "max_top_holder_pct": (1, 100),
-    "trending_min_liq_usd": (0, None),
-    "trending_min_momentum_h1": (0, 100),
-    "trending_max_fdv_usd": (0, None),
-    "trending_min_pool_age_hours": (0, 8760),
-    "trending_repick_days": (0, 365),
+    "min_liq_usd": (0, None),
+    "min_momentum_h1": (0, 100),
+    "max_fdv_usd": (0, None),
+    "min_pool_age_hours": (0, 8760),
+    "repick_days": (0, 365),
     "take_profit_percent": (1, 1000),
     "half_sell_percent": (0, 1000),
     "stop_loss_percent": (1, 100),
@@ -228,7 +226,7 @@ LIMITS = {
     "dead_token_hours": (1, 168),
     "max_hold_hours": (0, 720),
     "sell_monitor_interval": (1, 10080),
-    "trending_monitor_interval": (1, 10080),
+    "token_monitor_interval": (1, 10080),
     "health_check_interval": (1, 10080),
     "keep_days": (0, 3650),
     "db_cleanup_mb": (0.5, 1000),

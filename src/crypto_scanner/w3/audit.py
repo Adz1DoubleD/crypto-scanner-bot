@@ -1,4 +1,4 @@
-"""Finding Trending candidates and checking them before a buy: security,
+"""Finding candidates and checking them before a buy: security,
 honeypots and pool data."""
 
 import asyncio

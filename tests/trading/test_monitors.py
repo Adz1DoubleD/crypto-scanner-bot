@@ -7,22 +7,22 @@ from zoneinfo import ZoneInfo
 import pytest
 
 import crypto_scanner.trading.monitors as auto
-import crypto_scanner.trading.trending as trending
 from conftest import freeze_datetime, utc
+from crypto_scanner.trading import token_monitor
 
 
 @pytest.fixture
 def strat(monkeypatch):
     conf = {"chain_id": 8453}
     settings = {
-        "trending_min_liq_usd": 250_000,
-        "trending_min_momentum_h1": 3.0,
+        "min_liq_usd": 250_000,
+        "min_momentum_h1": 3.0,
         "max_positions": 5,
         "buy_amount_eth": 0.0001,
         "trading_enabled": 1,
     }
-    monkeypatch.setattr(trending, "OPTIONS", settings)
-    monkeypatch.setattr(trending, "NETWORKS", {"Base": conf})
+    monkeypatch.setattr(token_monitor, "OPTIONS", settings)
+    monkeypatch.setattr(token_monitor, "NETWORKS", {"Base": conf})
 
     gp = {"sell_tax": 0.0}
     m = SimpleNamespace(
@@ -42,21 +42,23 @@ def strat(monkeypatch):
         strat_add=AsyncMock(),
         capture=MagicMock(),
     )
-    monkeypatch.setattr(trending, "tokens_get_by_status", m.held)
-    monkeypatch.setattr(trending, "fetch_candidates", m.candidates)
-    monkeypatch.setattr(trending, "get_security_audit", m.audit)
-    monkeypatch.setattr(trending, "check_honeypot", m.honeypot)
-    monkeypatch.setattr(trending, "simulate_sell", m.simulate)
-    monkeypatch.setattr(trending, "execute_buy", m.buy)
-    monkeypatch.setattr(trending, "get_token_metrics", m.metrics)
-    monkeypatch.setattr(trending, "fetch_eth_usd_price", AsyncMock(return_value=3000.0))
+    monkeypatch.setattr(token_monitor, "tokens_get_by_status", m.held)
+    monkeypatch.setattr(token_monitor, "fetch_candidates", m.candidates)
+    monkeypatch.setattr(token_monitor, "get_security_audit", m.audit)
+    monkeypatch.setattr(token_monitor, "check_honeypot", m.honeypot)
+    monkeypatch.setattr(token_monitor, "simulate_sell", m.simulate)
+    monkeypatch.setattr(token_monitor, "execute_buy", m.buy)
+    monkeypatch.setattr(token_monitor, "get_token_metrics", m.metrics)
     monkeypatch.setattr(
-        trending, "trade_result", AsyncMock(return_value={"eth_spent": 0.0001})
+        token_monitor, "fetch_eth_usd_price", AsyncMock(return_value=3000.0)
     )
-    monkeypatch.setattr(trending, "tokens_position_add", m.position_add)
-    monkeypatch.setattr(trending, "tokens_trending_add", m.strat_add)
     monkeypatch.setattr(
-        trending, "sentry_sdk", SimpleNamespace(capture_exception=m.capture)
+        token_monitor, "trade_result", AsyncMock(return_value={"eth_spent": 0.0001})
+    )
+    monkeypatch.setattr(token_monitor, "tokens_position_add", m.position_add)
+    monkeypatch.setattr(token_monitor, "tokens_checked_add", m.strat_add)
+    monkeypatch.setattr(
+        token_monitor, "sentry_sdk", SimpleNamespace(capture_exception=m.capture)
     )
     return m
 
@@ -82,7 +84,7 @@ def cand(symbol, liq=500_000, h1=10.0, created_at="2024-01-01T00:00:00Z", fdv=0.
 async def test_strategy_skips_tokens_worth_more_than_the_max_fdv(
     strat, max_fdv, bought
 ):
-    strat.settings["trending_max_fdv_usd"] = max_fdv
+    strat.settings["max_fdv_usd"] = max_fdv
     strat.candidates.return_value = (
         [
             cand("BIG", fdv=2_000_000_000, h1=12.0),
@@ -92,7 +94,7 @@ async def test_strategy_skips_tokens_worth_more_than_the_max_fdv(
         None,
     )
 
-    await trending.run_trending_monitor()
+    await token_monitor.run_token_monitor()
 
     assert [c.args[1] for c in strat.buy.await_args_list] == bought
 
@@ -101,10 +103,12 @@ async def test_strategy_skips_tokens_worth_more_than_the_max_fdv(
 async def test_a_run_without_the_eth_price_checks_and_rejects_nothing(
     strat, monkeypatch
 ):
-    monkeypatch.setattr(trending, "fetch_eth_usd_price", AsyncMock(return_value=0.0))
+    monkeypatch.setattr(
+        token_monitor, "fetch_eth_usd_price", AsyncMock(return_value=0.0)
+    )
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert "Couldn't read the ETH price" in summary
     strat.strat_add.assert_not_awaited()
@@ -118,16 +122,16 @@ async def test_a_run_without_the_eth_price_checks_and_rejects_nothing(
 async def test_slipstream_pools_are_only_bought_from_known_factories(
     strat, monkeypatch, slip, bought
 ):
-    monkeypatch.setattr(trending, "open_w3", AsyncMock())
+    monkeypatch.setattr(token_monitor, "open_w3", AsyncMock())
     monkeypatch.setattr(
-        trending, "pool_kind", AsyncMock(return_value=(None, None, slip))
+        token_monitor, "pool_kind", AsyncMock(return_value=(None, None, slip))
     )
     strat.candidates.return_value = (
         [{**cand("A"), "dex": "aerodrome-slipstream"}],
         None,
     )
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert strat.buy.await_count == int(bought)
     if not bought:
@@ -148,7 +152,7 @@ async def test_strategy_filters_by_liquidity_and_momentum(strat):
         None,
     )
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert "Fetched: `3` pools" in summary
     assert "Found: `1`" in summary
@@ -160,8 +164,8 @@ async def test_strategy_filters_by_liquidity_and_momentum(strat):
 @pytest.mark.asyncio
 async def test_strategy_uses_configured_thresholds_and_buy_amount(strat):
     strat.settings.update(
-        trending_min_liq_usd=1_000_000,
-        trending_min_momentum_h1=20.0,
+        min_liq_usd=1_000_000,
+        min_momentum_h1=20.0,
         buy_amount_eth=0.5,
     )
     strat.candidates.return_value = (
@@ -169,7 +173,7 @@ async def test_strategy_uses_configured_thresholds_and_buy_amount(strat):
         None,
     )
 
-    await trending.run_trending_monitor()
+    await token_monitor.run_token_monitor()
 
     strat.buy.assert_awaited_once_with(strat.conf, "0xb", 0.5, "0xpair-b", buy_tax=None)
 
@@ -180,7 +184,7 @@ async def test_strategy_never_rebuys_a_traded_token(strat, status):
     strat.held.return_value = [{"target_address": "0xA", "status": status}]
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert "🚫 Nothing to buy" in summary
     assert "Found: `0`" in summary
@@ -189,7 +193,7 @@ async def test_strategy_never_rebuys_a_traded_token(strat, status):
 
 @pytest.mark.asyncio
 async def test_strategy_looks_up_monitoring_positions(strat):
-    await trending.run_trending_monitor()
+    await token_monitor.run_token_monitor()
 
     strat.held.assert_awaited_once_with(status=None, table="positions")
 
@@ -199,7 +203,7 @@ async def test_strategy_handles_no_held_result(strat):
     strat.held.return_value = None
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert "🛒 Bought: `1` (1/5 positions)" in summary
 
@@ -213,7 +217,7 @@ async def test_strategy_stops_at_max_positions(strat):
     ]
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert "⏸️ At max positions (2/2)" in summary
     strat.buy.assert_not_awaited()
@@ -223,9 +227,9 @@ async def test_strategy_stops_at_max_positions(strat):
 async def test_strategy_nothing_to_buy(strat):
     strat.candidates.return_value = ([], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
-    assert summary.startswith("📈 *Trending Token Monitor*")
+    assert summary.startswith("📈 *Token Monitor*")
     assert "Fetched: `0` pools" in summary
     assert "🚫 Nothing to buy" in summary
 
@@ -234,7 +238,7 @@ async def test_strategy_nothing_to_buy(strat):
 async def test_strategy_shows_fetch_error(strat):
     strat.candidates.return_value = ([], "rate limited")
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert "⚠️ Error: `rate limited`" in summary
 
@@ -248,7 +252,7 @@ async def test_strategy_buys_best_momentum_first_up_to_free_slots(strat):
         None,
     )
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert [c.args[1] for c in strat.buy.await_args_list] == ["0xb", "0xc"]
     assert "Found: `3`" in summary
@@ -261,7 +265,7 @@ async def test_strategy_keeps_going_past_rejections_to_fill_slots(strat):
     strat.candidates.return_value = ([cand("A", h1=20), cand("B", h1=10)], None)
     strat.honeypot.side_effect = [False, True]
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     strat.buy.assert_awaited_once_with(
         strat.conf, "0xb", 0.0001, "0xpair-b", buy_tax=None
@@ -274,7 +278,7 @@ async def test_strategy_keeps_going_past_rejections_to_fill_slots(strat):
 async def test_strategy_records_successful_buy(strat):
     strat.candidates.return_value = ([cand("A", liq=500_000, h1=10.0)], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert "🛒 Bought: `1` (1/5 positions)" in summary
     assert "✅ $A (+10.0% / $500,000)" in summary
@@ -318,14 +322,14 @@ async def test_strategy_records_successful_buy(strat):
 async def test_strategy_picks_a_token_again_days_after_it_closed(
     strat, status, days_ago, repick_days, picked
 ):
-    strat.settings["trending_repick_days"] = repick_days
+    strat.settings["repick_days"] = repick_days
     closed = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days_ago)
     strat.held.return_value = [
         {"target_address": "0xA", "status": status, "last_updated": closed}
     ]
     strat.candidates.return_value = ([cand("A")], None)
 
-    await trending.run_trending_monitor()
+    await token_monitor.run_token_monitor()
 
     assert strat.buy.await_count == int(picked)
 
@@ -381,7 +385,7 @@ async def test_strategy_rejects_unsafe_tokens(strat, text, status, setup):
     setup(strat)
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     strat.buy.assert_not_awaited()
     strat.position_add.assert_not_awaited()
@@ -396,7 +400,7 @@ async def test_strategy_trusts_its_own_sale_test_when_honeypot_is_has_no_answer(
     strat.honeypot.return_value = None
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert "🛒 Bought: `1`" in summary
     strat.strat_add.assert_awaited_once_with("0xa", "0xpair-a", "A", "monitoring")
@@ -408,7 +412,7 @@ async def test_strategy_no_answer_and_no_sale_test_is_unchecked(strat):
     strat.simulate.return_value = None
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     strat.buy.assert_not_awaited()
     assert "🚫 A — Couldn't Check (couldn't check the sale)" in summary
@@ -419,7 +423,7 @@ async def test_strategy_failed_buy_is_reported_and_not_recorded(strat):
     strat.buy.return_value = (None, "insufficient funds")
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert "❌ A — insufficient funds" in summary
     assert "🛡️ Passed: `1`" in summary
@@ -433,7 +437,7 @@ async def test_strategy_one_failing_candidate_does_not_stop_the_rest(strat):
     strat.candidates.return_value = ([cand("A", h1=20), cand("B", h1=10)], None)
     strat.audit.side_effect = [RuntimeError("boom"), ("clear", True, strat.gp)]
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert "⚠️ A — boom" in summary
     assert "✅ $B" in summary
@@ -1013,7 +1017,7 @@ async def test_monitor_reports_several_closes_in_one_run(mon):
 async def test_strategy_escapes_symbol_in_buy_line(strat):
     strat.candidates.return_value = ([cand("MY_TOKEN", liq=500_000, h1=10.0)], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert r"✅ $MY\_TOKEN (+10.0% / $500,000)" in summary
     strat.strat_add.assert_awaited_once_with(
@@ -1026,7 +1030,7 @@ async def test_strategy_escapes_failed_buy_error(strat):
     strat.buy.return_value = (None, "execution reverted: TRANSFER_FROM_FAILED")
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert r"❌ A — execution reverted: TRANSFER\_FROM\_FAILED" in summary
 
@@ -1036,7 +1040,7 @@ async def test_strategy_escapes_rejection_reason(strat):
     strat.audit.return_value = ("is_proxy", True, {"sell_tax": 0.0})
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert r"🚫 A — is\_proxy" in summary
 
@@ -1276,10 +1280,10 @@ async def test_strategy_skips_pools_younger_than_the_minimum_age(
 ):
     if created_at == "young":
         created_at = (datetime.now(timezone.utc) - timedelta(minutes=35)).isoformat()
-    strat.settings["trending_min_pool_age_hours"] = min_age
+    strat.settings["min_pool_age_hours"] = min_age
     strat.candidates.return_value = ([cand("A", created_at=created_at)], None)
 
-    await trending.run_trending_monitor()
+    await token_monitor.run_token_monitor()
 
     assert strat.buy.await_count == int(bought)
 
@@ -1298,7 +1302,7 @@ async def test_strategy_checks_the_pool_on_chain_before_buying(
     strat.metrics.return_value = pool
     strat.candidates.return_value = ([cand("A")], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     strat.buy.assert_not_awaited()
     strat.strat_add.assert_awaited_once_with("0xa", "0xpair-a", "A", status)
@@ -1312,10 +1316,10 @@ async def test_strategy_records_each_run_for_the_health_check(strat):
         "fetch failed (status 429)",
     )
 
-    await trending.run_trending_monitor()
+    await token_monitor.run_token_monitor()
 
-    assert trending.TRENDING_RUN["fetched"] == 2
-    assert trending.TRENDING_RUN["error"] == "fetch failed (status 429)"
+    assert token_monitor.MONITOR_RUN["fetched"] == 2
+    assert token_monitor.MONITOR_RUN["error"] == "fetch failed (status 429)"
 
 
 def quoting(mon, worth_eth):
@@ -1425,7 +1429,7 @@ async def test_strategy_buys_established_tokens_with_owner_controls(strat):
     strat.audit.return_value = ("owner-controls", True, strat.gp)
     strat.candidates.return_value = ([cand("A", liq=500_000, h1=10.0)], None)
 
-    summary = (await trending.run_trending_monitor())["text"]
+    summary = (await token_monitor.run_token_monitor())["text"]
 
     assert "🛒 Bought: `1` (1/5 positions)" in summary
     strat.strat_add.assert_awaited_once_with("0xa", "0xpair-a", "A", "monitoring")
@@ -1446,9 +1450,9 @@ def v4(monkeypatch, strat):
         round_trip=AsyncMock(return_value=True),
         buy=AsyncMock(return_value=("0xv4buy", None)),
     )
-    monkeypatch.setattr(trending, "pool_key_for", m.key)
-    monkeypatch.setattr(trending, "simulate_v4", m.round_trip)
-    monkeypatch.setattr(trending, "execute_v4_buy", m.buy)
+    monkeypatch.setattr(token_monitor, "pool_key_for", m.key)
+    monkeypatch.setattr(token_monitor, "simulate_v4", m.round_trip)
+    monkeypatch.setattr(token_monitor, "execute_v4_buy", m.buy)
     strat.candidates.return_value = (
         [{**cand("V"), "pair_addr": V4_POOL, "v4": True}],
         None,
@@ -1458,7 +1462,7 @@ def v4(monkeypatch, strat):
 
 @pytest.mark.asyncio
 async def test_a_v4_pool_is_checked_by_round_trip_and_bought_through_v4(strat, v4):
-    await trending.run_trending_monitor()
+    await token_monitor.run_token_monitor()
 
     v4.key.assert_awaited_once_with(strat.conf, V4_POOL, "2024-01-01T00:00:00Z")
     v4.round_trip.assert_awaited_once_with(strat.conf, v4_key(CLANKER), "0xv", 0.0001)
@@ -1479,7 +1483,7 @@ async def test_a_v4_pool_is_checked_by_round_trip_and_bought_through_v4(strat, v
 async def test_a_v4_pool_it_cant_trust_is_rejected(strat, v4, key, status):
     v4.key.return_value = key
 
-    await trending.run_trending_monitor()
+    await token_monitor.run_token_monitor()
 
     v4.buy.assert_not_awaited()
     strat.strat_add.assert_awaited_once_with("0xv", V4_POOL, "V", status)
@@ -1492,7 +1496,7 @@ async def test_a_v4_pool_it_cant_trust_is_rejected(strat, v4, key, status):
 async def test_a_failed_v4_round_trip_is_a_honeypot(strat, v4):
     v4.round_trip.return_value = False
 
-    await trending.run_trending_monitor()
+    await token_monitor.run_token_monitor()
 
     v4.buy.assert_not_awaited()
     strat.strat_add.assert_awaited_once_with("0xv", V4_POOL, "V", "honey-pot")
@@ -1522,13 +1526,11 @@ async def test_a_position_that_cant_be_checked_reports_only_bugs(
     [(ConnectionError("All RPC endpoints failed"), False), (KeyError("x"), True)],
     ids=["rpc-down", "our-bug"],
 )
-async def test_a_trending_buy_that_fails_reports_only_bugs(
-    strat, caplog, error, sentry
-):
+async def test_a_buy_that_fails_reports_only_bugs(strat, caplog, error, sentry):
     strat.candidates.return_value = ([cand("EDGE")], None)
     strat.buy.side_effect = error
 
-    result = await trending.run_trending_monitor()
+    result = await token_monitor.run_token_monitor()
 
     assert len(result["failed"]) == 1
     assert strat.capture.called is sentry

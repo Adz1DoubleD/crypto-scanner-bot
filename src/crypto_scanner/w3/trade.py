@@ -26,7 +26,7 @@ from ..networks import (
     V3_ROUTER_ABI,
     V3_ROUTER_SELF,
 )
-from ..settings import MODE_LIVE, MODE_OFF, MONITORS, OPTIONS, SETTINGS, current_mode
+from ..settings import MODE_LIVE, MODE_OFF, OPTIONS, SETTINGS, current_mode
 from . import RPC_ERRORS, open_w3, pool_kind
 from .slipstream import slip_quote, slip_swap
 
@@ -68,14 +68,13 @@ async def execute_buy(
     token_addr: str,
     amount_eth: float,
     pair_addr: str | None = None,
-    monitor: str = "trending",
     buy_tax: float | None = None,
 ) -> tuple[str | None, str | None]:
     """Buy the token with ETH. The least accepted is the quote less slippage and
     the token's buy tax (a fraction, 0.05 for 5%)."""
-    if current_mode(monitor) == MODE_OFF:
+    if current_mode() == MODE_OFF:
         return None, OFF
-    if current_mode(monitor) != MODE_LIVE or not SETTINGS.private_key:
+    if current_mode() != MODE_LIVE or not SETTINGS.private_key:
         return None, WATCH_ONLY
     private_key = SETTINGS.private_key
     buffer = float(OPTIONS.get("slippage", 5.0)) + float(buy_tax or 0) * 100
@@ -193,7 +192,7 @@ async def execute_sell(
     quote: bool = False,
     amount: int | None = None,
 ) -> tuple[Any, str | None]:
-    if not quote and all(current_mode(m) == MODE_OFF for m in MONITORS):
+    if not quote and current_mode() == MODE_OFF:
         return None, OFF
     if not quote and not SETTINGS.private_key:
         return None, NO_KEY
