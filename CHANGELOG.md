@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.6.0...v1.6.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* call it the Token Monitor everywhere ([#164](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/164)) ([4f723f9](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/4f723f9ed4142604125304365a2ec91243b1a704))
+
 ## [1.6.0](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.5.3...v1.6.0) (2026-12-26)
 
 
