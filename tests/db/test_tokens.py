@@ -154,6 +154,7 @@ async def test_mark_completed_updates_pair_and_position_with_pnl(
     assert cur.execute.await_count == 2
     assert cur.execute.call_args.args[1] == (
         "completed",
+        "completed",
         12.5,
         None,
         None,
@@ -169,6 +170,7 @@ async def test_mark_completed_without_pnl(make_cursor, patch_session):
     await tokens.tokens_mark_completed("token")
     assert cur.execute.await_count == 2
     assert cur.execute.call_args.args[1] == (
+        "completed",
         "completed",
         None,
         None,
@@ -192,6 +194,7 @@ async def test_mark_completed_saves_sell_tx_and_real_amounts(
         eth_received=0.0000081,
     )
     assert cur.execute.call_args.args[1] == (
+        "completed",
         "completed",
         -25.0,
         "0xsell",
@@ -255,7 +258,7 @@ async def test_a_paper_position_closes_without_touching_the_pair(
 
 
 @pytest.mark.asyncio
-async def test_removing_a_watch_pick_closes_it_as_paper_not_as_a_live_sale(
+async def test_closing_keeps_watch_picks_apart_and_stamps_the_time(
     make_cursor, patch_session
 ):
     cur = make_cursor()
@@ -264,8 +267,33 @@ async def test_removing_a_watch_pick_closes_it_as_paper_not_as_a_live_sale(
     await tokens.tokens_mark_completed("token")
 
     query = cur.execute.call_args.args[0]
-    assert "status = IF(status = 'paper', 'paper-closed', %s)" in query
+    assert (
+        "status = IF(status = 'paper', "
+        "IF(%s = 'removed', 'paper-removed', 'paper-closed'), %s)" in query
+    )
+    assert "last_updated = NOW()" in query
     assert "AND status IN ('monitoring', 'paper')" in query
+
+
+@pytest.mark.asyncio
+async def test_removing_leaves_the_token_alone(make_cursor, patch_session):
+    cur = make_cursor()
+    patch_session(tokens, cur)
+
+    await tokens.tokens_mark_completed("token", status="removed")
+
+    assert cur.execute.await_count == 1
+    assert cur.execute.call_args.args[1][:2] == ("removed", "removed")
+
+
+@pytest.mark.asyncio
+async def test_a_token_checked_again_moves_to_now(make_cursor, patch_session):
+    cur = make_cursor()
+    patch_session(tokens, cur)
+
+    await tokens.tokens_checked_add("0xa", "0xp", "A", "whale")
+
+    assert "found_at = NOW()" in cur.execute.call_args.args[0]
 
 
 @pytest.mark.asyncio
@@ -314,7 +342,7 @@ async def test_stats_are_one_flat_set(make_cursor, patch_session):
         tokens,
         make_cursor(
             fetchall=[
-                [{"found": 2, "rejected": 2, "watched": 1}],
+                [{"checked": 2, "rejected": 2}],
                 [
                     {
                         "bought": 2,
@@ -326,20 +354,19 @@ async def test_stats_are_one_flat_set(make_cursor, patch_session):
                         "would_closed": 0,
                         "would_avg": None,
                         "would_wins": None,
+                        "picks": 1,
+                        "active": 1,
+                        "watch_open": 3,
                     }
                 ],
             ],
-            fetchone=[{"active": 0}],
         ),
     )
 
     stats, *_ = await tokens.tokens_get_stats(days=7)
 
-    assert (stats["found"], stats["watched"], stats["avg_pnl"]) == (
-        2,
-        1,
-        -30.0,
-    )
+    assert (stats["checked"], stats["picks"], stats["avg_pnl"]) == (2, 1, -30.0)
+    assert (stats["active_positions"], stats["watch_open"]) == (1, 3)
     assert stats["would_avg"] == 0.0 and "monitors" not in stats
     sql = " ".join(c.args[0] for c in cur.execute.call_args_list)
     assert "source" not in sql and "GROUP BY monitor" not in sql

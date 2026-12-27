@@ -322,12 +322,12 @@ async def run_sell_monitor() -> dict[str, Any]:
 
 
 async def run_sell_all() -> str:
-    rows = await tokens_get_by_status(status=None, table="positions") or []
+    rows = await tokens_get_by_status(status="monitoring", table="positions") or []
     seen = set()
     sold, skipped, failed = [], [], []
 
     for pos in rows:
-        if not isinstance(pos, dict) or str(pos.get("status")).startswith("paper"):
+        if not isinstance(pos, dict):
             continue
         addr = (pos.get("target_address") or "").lower()
         conf = NETWORKS.get(pos.get("network") or "Base")
@@ -347,13 +347,12 @@ async def run_sell_all() -> str:
             continue
 
         if tx_hash:
-            if pos.get("status") == "monitoring":
-                result = await trade_result(
-                    conf, pos.get("buy_tx"), tx_hash, earlier_eth=pos.get("half_eth")
-                )
-                await tokens_mark_completed(
-                    pos["target_address"], sell_tx=tx_hash, **(result or {})
-                )
+            result = await trade_result(
+                conf, pos.get("buy_tx"), tx_hash, earlier_eth=pos.get("half_eth")
+            )
+            await tokens_mark_completed(
+                pos["target_address"], sell_tx=tx_hash, **(result or {})
+            )
             sold.append(f"✅ ${symbol} sold")
         elif error == "dust":
             skipped.append(f"🧹 ${symbol} — worth less than the gas")

@@ -61,20 +61,22 @@ async def close_db() -> None:
 
 
 async def get_neighbours(
-    curr_id: int, table: str, order_by: str = "id"
+    curr_id: int, table: str, order_by: str = "id", statuses: tuple[str, ...] = ()
 ) -> tuple[int | None, int | None]:
+    """The rows before and after this one, only among these statuses if any."""
+    only = f"AND status IN ({', '.join(['%s'] * len(statuses))})" if statuses else ""
     async with db_session() as cur:
         await cur.execute(
             f"""
             SELECT
-                (SELECT id FROM `{table}` WHERE `{order_by}` < c.`{order_by}`
+                (SELECT id FROM `{table}` WHERE `{order_by}` < c.`{order_by}` {only}
                  ORDER BY `{order_by}` DESC LIMIT 1) AS prev_id,
-                (SELECT id FROM `{table}` WHERE `{order_by}` > c.`{order_by}`
+                (SELECT id FROM `{table}` WHERE `{order_by}` > c.`{order_by}` {only}
                  ORDER BY `{order_by}` ASC LIMIT 1) AS next_id
             FROM `{table}` c
             WHERE c.id = %s
         """,
-            (curr_id,),
+            (*statuses, *statuses, curr_id),
         )
         row = await cur.fetchone()
         return (row["prev_id"], row["next_id"]) if row else (None, None)

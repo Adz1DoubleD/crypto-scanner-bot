@@ -40,6 +40,7 @@ WALLET = {
     "total": 0.25,
     "eth_usd": 3000.0,
     "delta": 1.5,
+    "since": "Sat 09:05",
 }
 
 
@@ -50,6 +51,8 @@ def monitor(**figures):
         "eth_pnl": 0.0,
         "would_closed": 0,
         "would_avg": 0.0,
+        "eth_counted": 1,
+        "watch_open": 0,
         **figures,
     }
 
@@ -67,7 +70,7 @@ async def test_crypto_today_is_just_the_balance_with_the_monitors_off(monkeypatc
     monkeypatch.setattr(overview, "tokens_get_stats", stats)
 
     assert await crypto_today() == [
-        "Wallet 0.2500 ETH ($750.00), +1.50% in the last 24 hours",
+        "Wallet 0.2500 ETH ($750.00), +1.50% since Sat 09:05",
         ("Couldn't read the wallet on Ethereum", "warn"),
     ]
     stats.assert_not_awaited()
@@ -87,11 +90,11 @@ async def test_crypto_today_adds_the_monitors_and_last_24_hours(monkeypatch):
         **monitor(bought=3, closed=1, eth_pnl=0.0004, would_closed=4, would_avg=-12.5),
     }
     monkeypatch.setattr(
-        overview, "tokens_get_stats", AsyncMock(return_value=(stats, None, None, None))
+        overview, "tokens_get_stats", AsyncMock(return_value=(stats, None, None))
     )
 
     assert (await crypto_today())[2:] == [
         "Token Monitor: Live · 2 open",
-        "Live, last 24 hours: 3 bought, 1 sold, P&L +0.000400 ETH",
+        "Live, last 24 hours: 3 bought, 1 sold, P&L +0.00040000 ETH (+$1.20)",
         "Watch, last 24 hours: 4 closed, avg return -12.5%",
     ]

@@ -126,8 +126,8 @@ async def balances() -> str:
         f"{rows}<tr><td><b>Total</b></td><td class='num'><b>{total:.4f} ETH</b></td>"
         f"<td class='num'><b>${total * eth_usd:.2f}</b></td><td></td></tr></table>"
         + (
-            f"<p class='muted'>{delta:+.2f}% in the last 24 hours</p>"
-            if delta is not None
+            f"<p class='muted'>{delta:+.2f}% since {wallet['since']}</p>"
+            if delta is not None and wallet["since"]
             else ""
         )
         + "</div>"

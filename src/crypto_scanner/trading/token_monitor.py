@@ -43,7 +43,10 @@ async def run_token_monitor() -> dict[str, Any]:
         for p in (await tokens_get_by_status(status=None, table="positions")) or []
         if isinstance(p, dict)
     ]
-    held = [p for p in positions if p.get("status") == "monitoring"]
+    live = current_mode() == MODE_LIVE
+    held = [
+        p for p in positions if p.get("status") == ("monitoring" if live else "paper")
+    ]
     now = datetime.now(timezone.utc)
     repick_days = float(s.get("repick_days", 3) or 0)
     traded_addrs = {
@@ -190,7 +193,7 @@ async def run_token_monitor() -> dict[str, Any]:
                 continue
 
             passed += 1
-            if current_mode() != MODE_LIVE:
+            if not live:
                 await tokens_checked_add(
                     token_addr, c["pair_addr"], c["symbol"], "watched"
                 )
@@ -210,6 +213,7 @@ async def run_token_monitor() -> dict[str, Any]:
                     is_renounced,
                     gp_data,
                 )
+                bought += 1
                 results.append(
                     f"👀 ${symbol} · {c['change_h1']:+.1f}% 1h · "
                     f"${c['liq_usd']:,.0f} · would buy"
@@ -259,8 +263,9 @@ async def run_token_monitor() -> dict[str, Any]:
                 )
             else:
                 sentry_sdk.capture_exception(e)
-            failed.append(f"⚠️ {symbol} — {escape_markdown(e)}")
-            results.append(failed[-1])
+            results.append(f"⚠️ {symbol} — {escape_markdown(e)}")
+            if live:
+                failed.append(results[-1])
 
     scan += [
         f"🛡️ Passed: `{passed}`",

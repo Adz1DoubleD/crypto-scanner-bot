@@ -53,9 +53,10 @@ def position(row_id, status, pnl, spent=None, back=None):
 
 
 MONITOR = {
-    "found": 10,
+    "checked": 10,
     "rejected": 6,
-    "watched": 1,
+    "picks": 1,
+    "watch_open": 0,
     "bought": 2,
     "closed": 2,
     "avg_pnl": 5.0,
@@ -86,7 +87,7 @@ def site(monkeypatch):
     monkeypatch.setattr(
         overview,
         "tokens_get_stats",
-        AsyncMock(return_value=(stats, {"found_at": WHEN}, None, {"found_at": WHEN})),
+        AsyncMock(return_value=(stats, {"found_at": WHEN}, None)),
     )
     listed = AsyncMock(
         return_value=[
@@ -113,6 +114,7 @@ def site(monkeypatch):
                 "total": 0.25,
                 "eth_usd": 3000.0,
                 "delta": 1.5,
+                "since": "Sat 09:05",
             }
         ),
     )
@@ -285,12 +287,15 @@ async def test_overview_shows_stats_and_charts(client):
     assert "<h3>v4 Beta</h3>" not in text
     assert "<td>Open positions</td>" in text and "Monitoring" not in text
     assert "0.2500 ETH" in text and "$750.00" in text and "Connection error" in text
-    assert "+1.50% in the last 24 hours" in text
+    assert "+1.50% since Sat 09:05" in text
     assert "v4 Beta" not in text and "Trending-only" not in text
     assert "<tr class='group'><th colspan='2'>Live</th></tr>" in text
     assert "<tr class='group'><th colspan='2'>Watch</th></tr>" in text
     assert "<tr><td>Picks</td><td class='num'>" in text
-    assert "+0.001000 ETH (+$3.00)" in text
+    assert "+0.00100000 ETH (+$3.00)" in text
+    assert "leaving out gas and fees" in text
+    assert "Closed positions are kept for 30 days" in text
+    assert "<td>Checked</td>" in text and "<td>Found</td>" not in text
     assert "Live: Running P&amp;L (ETH)" in text
     assert "Watch: Return per Pick (%)" in text
     assert "href='/scanner/positions?group=watch&show=closed'" in text
@@ -313,7 +318,7 @@ async def test_positions_has_live_and_watch(client):
     text = await (
         await client.get("/scanner/positions?group=watch&show=closed", headers=headers)
     ).text()
-    views.positions_list.assert_awaited_with(("paper-closed",))
+    views.positions_list.assert_awaited_with(("paper-closed", "paper-removed"))
     assert "Not real money" in text and "ETH in / out" not in text
     assert "href='/scanner/positions/3'" in text and "Found by" not in text
     assert "<th>Closed</th>" in text and ">Peak</th>" not in text
@@ -335,6 +340,10 @@ async def test_position_detail(client, monkeypatch):
     assert "/scanner/positions/2'>Next<svg" in text
     assert ">Prev</a>" not in text
     assert "<td>Picked on</td><td>Not recorded</td>" in text
+    assert "<td>Status</td><td>Open</td>" in text
+    views.get_neighbours.assert_awaited_with(
+        5, "positions", statuses=("monitoring", "completed", "removed")
+    )
 
 
 async def test_position_detail_shows_what_the_pick_was_made_on(client, monkeypatch):

@@ -202,3 +202,25 @@ async def test_remove_clear_and_export(client, monkeypatch):  # noqa: F811
     assert "Archive cleared." in await cleared.text()
     assert csv.headers["Content-Type"].startswith("text/csv")
     assert (await csv.read()).decode("utf-8-sig") == "id,symbol\r\n1,A\r\n"
+
+
+@pytest.mark.parametrize("status,group", [("monitoring", "live"), ("paper", "watch")])
+async def test_removing_a_position_leaves_it_out_of_the_results(
+    client,  # noqa: F811
+    monkeypatch,
+    status,
+    group,
+):
+    monkeypatch.setattr(
+        controls,
+        "tokens_get_by_id",
+        AsyncMock(return_value={"target_address": "0xGone", "status": status}),
+    )
+    done = AsyncMock()
+    monkeypatch.setattr(controls, "tokens_mark_completed", done)
+
+    removed = await post(client, "positions/7/remove", {})
+
+    done.assert_awaited_once_with("0xGone", status="removed")
+    assert removed.url.path == "/scanner/positions"
+    assert removed.url.query["group"] == group
