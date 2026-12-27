@@ -35,12 +35,22 @@ async def scanner_health() -> dict:
     alerts = []
 
     try:
-        open_positions = len(
-            await tokens_get_by_status(status="monitoring", table="positions") or []
-        )
+        following = [
+            p
+            for p in await tokens_get_by_status(status=None, table="positions") or []
+            if p.get("status") in ("monitoring", "paper")
+        ]
     except Exception as e:
         sentry_sdk.capture_exception(e)
-        open_positions = 0
+        following = []
+    open_positions = sum(p["status"] == "monitoring" for p in following)
+    watch_open = len(following) - open_positions
+    alerts += [
+        f"⚠️ *Not Followed*: ${p.get('symbol') or '?'} has no entry price, so its "
+        "stop-loss and take-profit don't run. Sell or remove it."
+        for p in following
+        if not float(p.get("entry_price_eth") or 0)
+    ]
 
     db_problem = True
     try:
@@ -158,7 +168,8 @@ async def scanner_health() -> dict:
             else []
         )
         + [
-            f"Open positions: {open_positions}",
+            f"Open positions: {open_positions}"
+            + (f" · Watch picks open: {watch_open}" if watch_open else ""),
         ]
     )
     wallet = [

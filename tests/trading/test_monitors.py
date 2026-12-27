@@ -1081,10 +1081,10 @@ def held(symbol, addr, status="completed"):
 
 
 @pytest.mark.asyncio
-async def test_sell_all_looks_at_every_position(seller):
+async def test_sell_all_looks_only_at_open_positions(seller):
     await auto.run_sell_all()
 
-    seller.positions.assert_awaited_once_with(status=None, table="positions")
+    seller.positions.assert_awaited_once_with(status="monitoring", table="positions")
 
 
 @pytest.mark.asyncio
@@ -1119,11 +1119,8 @@ async def test_sell_all_sells_each_token_once_and_skips_dust(seller):
 
 
 @pytest.mark.asyncio
-async def test_sell_all_only_completes_open_positions(seller):
-    seller.positions.return_value = [
-        held("OPEN", "0xopen", "monitoring"),
-        held("DONE", "0xdone"),
-    ]
+async def test_sell_all_completes_each_position_it_sells(seller):
+    seller.positions.return_value = [held("OPEN", "0xopen", "monitoring")]
 
     await auto.run_sell_all()
 

@@ -27,8 +27,16 @@ POSITION_GROUPS = {
     "watch": (
         "Watch",
         "Not real money: what the monitor would have bought on Watch, followed as "
-        "if it had.",
+        "if it had. Returns leave out gas and fees.",
     ),
+}
+POSITION_STATUSES = {
+    "monitoring": "Open",
+    "completed": "Sold",
+    "removed": "Removed",
+    "paper": "Watch pick, open",
+    "paper-closed": "Watch pick, closed",
+    "paper-removed": "Watch pick, removed",
 }
 PAIR_FILTERS = {
     "": ("All", ()),
@@ -47,11 +55,13 @@ async def positions(request: web.Request) -> web.Response:
     watch = group != "live"
     statuses = {
         (False, "open"): ("monitoring",),
-        (False, "closed"): ("completed",),
+        (False, "closed"): ("completed", "removed"),
         (True, "open"): ("paper",),
-        (True, "closed"): ("paper-closed",),
+        (True, "closed"): ("paper-closed", "paper-removed"),
     }[(watch, show)]
     found = await positions_list(statuses)
+    if show == "closed":
+        found.sort(key=lambda p: p["last_updated"], reverse=True)
     groups = "".join(
         f"<a href='{home}positions?group={g}&show={show}'"
         f"{' class=on' if g == group else ''}>{label}</a>"
@@ -96,6 +106,8 @@ async def positions(request: web.Request) -> web.Response:
                 + "</tr>"
             )
         body += "</table></div>"
+        if len(found) == 500:
+            body += "<p class='muted'>Showing the newest 500.</p>"
     if found and not watch and show == "open":
         body += (
             "<div class='card'><div class='row'><span class='grow'>Sell Everything"
@@ -132,9 +144,15 @@ async def position(request: web.Request) -> web.Response:
         )
     conf = NETWORKS.get(p["network"] or "Base", NETWORKS["Base"])
     explorer = conf["scan"].replace("/tx/", "/address/")
-    prev_id, next_id = await get_neighbours(row_id, "positions")
     paper = p["status"].startswith("paper")
     back = "watch" if paper else "live"
+    prev_id, next_id = await get_neighbours(
+        row_id,
+        "positions",
+        statuses=("paper", "paper-closed", "paper-removed")
+        if paper
+        else ("monitoring", "completed", "removed"),
+    )
 
     def eth(v: Any) -> str:
         return f"{float(v):.8f} ETH" if v is not None else "–"
@@ -142,7 +160,7 @@ async def position(request: web.Request) -> web.Response:
     signals = json.loads(p.get("entry_signals") or "{}")
 
     rows = [
-        ("Status", p["status"].replace("-", " ").capitalize()),
+        ("Status", POSITION_STATUSES.get(p["status"], p["status"])),
         ("Network", p["network"] or "Base"),
         (
             "Exchange",
@@ -158,6 +176,11 @@ async def position(request: web.Request) -> web.Response:
         ("Liquidity drift", f"{float(p['liq_drift_percent'] or 0):+.2f}%"),
         ("Spent", eth(p["eth_spent"])),
         ("Returned", eth(p["eth_received"])),
+        *(
+            [("Half sold for", eth(p["half_eth"]))]
+            if p.get("half_eth") is not None and p["status"] in ("monitoring", "paper")
+            else []
+        ),
         ("Entry price", eth(p["entry_price_eth"])),
         ("Current price", eth(p["current_price_eth"])),
         ("Entry liquidity", eth(p["entry_liq_eth"])),
@@ -245,8 +268,10 @@ async def position(request: web.Request) -> web.Response:
                 "Remove",
                 f"Remove ${p['symbol'] or '?'}?",
                 "Remove",
-                "It's marked as completed and stops being watched. Tokens in the "
-                "wallet are not sold.",
+                "It stops being followed and is left out of the Watch results."
+                if paper
+                else "It stops being followed and is left out of the Live results. "
+                "Tokens in the wallet are not sold.",
                 danger=True,
                 small=False,
             )
@@ -286,7 +311,7 @@ async def tokens(request: web.Request) -> web.Response:
     else:
         table = (
             "<div class='card wide'><table><tr><th>Token</th>"
-            "<th>Status</th><th>Found</th></tr>"
+            "<th>Status</th><th>Checked</th></tr>"
             + "".join(
                 f"<tr><td><a href='{home}tokens/{p['id']}'>"
                 f"${html.escape(p['symbol'] or '?')}</a></td>"
@@ -328,8 +353,19 @@ async def pair(request: web.Request) -> web.Response:
             STATUS_LABELS.get(p["status"], p["status"]),
         ),
         ("Network", p["network"] or "Base"),
-        ("Found", " · ".join(format_timestamp(p["found_at"]))),
+        ("Last checked", " · ".join(format_timestamp(p["found_at"]))),
     ]
+    picks = await positions_list(
+        (
+            "monitoring",
+            "completed",
+            "removed",
+            "paper",
+            "paper-closed",
+            "paper-removed",
+        ),
+        address=p["target_address"],
+    )
     nav = "".join(
         f"<a class='button quiet' href='{home}tokens/{i}'>{label}</a>"
         for i, label in (
@@ -353,7 +389,20 @@ async def pair(request: web.Request) -> web.Response:
         + f"<tr><td>Token</td><td><code>{html.escape(p['target_address'])}</code></td></tr>"
         f"<tr><td>Pool</td><td><code>{html.escape(p['pair_address'] or '')}</code></td></tr>"
         "</table>"
-        f"<a class='button quiet' href='{html.escape(explorer + p['target_address'])}' "
+        + (
+            "<h3>Positions</h3><table>"
+            + "".join(
+                f"<tr><td><a href='{home}positions/{x['id']}'>#{x['id']}</a></td>"
+                f"<td>{POSITION_STATUSES.get(x['status'], x['status'])}</td>"
+                f"<td class='num {'up' if float(x['pnl_percent'] or 0) >= 0 else 'down'}'>"
+                f"{float(x['pnl_percent'] or 0):+.1f}%</td></tr>"
+                for x in picks
+            )
+            + "</table>"
+            if picks
+            else ""
+        )
+        + f"<a class='button quiet' href='{html.escape(explorer + p['target_address'])}' "
         f"rel='noopener noreferrer' target='_blank'>{icon('link')}Token Explorer</a>"
         f"<a class='button quiet' href='{html.escape(conf['dex'] + (p['pair_address'] or ''))}' "
         f"rel='noopener noreferrer' target='_blank'>{icon('chart')}Chart</a>"

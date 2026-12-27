@@ -213,3 +213,74 @@ async def test_the_monitor_buys_only_when_live(monkeypatch, mode, error):
             {"chain_id": 8453}, PAIR["target_address"], 1
         ) == (None, error)
         opened.assert_not_awaited()
+
+
+@pytest.fixture
+def one_candidate(monkeypatch, watch_only):
+    monkeypatch.setattr(token_monitor, "NETWORKS", {"Base": {"chain_id": 8453}})
+    monkeypatch.setattr(
+        token_monitor,
+        "fetch_candidates",
+        AsyncMock(
+            return_value=(
+                [
+                    {
+                        "token_addr": PAIR["target_address"],
+                        "pair_addr": PAIR["pair_address"],
+                        "symbol": "TKN",
+                        "liq_usd": 500_000.0,
+                        "change_h1": 9.0,
+                        "created_at": "2024-01-01T00:00:00Z",
+                    }
+                ],
+                None,
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        token_monitor, "fetch_eth_usd_price", AsyncMock(return_value=3000.0)
+    )
+    monkeypatch.setattr(token_monitor, "tokens_checked_add", AsyncMock())
+    paper = AsyncMock()
+    monkeypatch.setattr(token_monitor, "tokens_position_add", paper)
+    return paper
+
+
+@pytest.mark.asyncio
+async def test_watch_stops_at_max_positions_like_live(monkeypatch, one_candidate):
+    OPTIONS.update(max_positions=2)
+    monkeypatch.setattr(
+        token_monitor,
+        "tokens_get_by_status",
+        AsyncMock(
+            return_value=[
+                {"status": "paper", "target_address": "0x1"},
+                {"status": "paper", "target_address": "0x2"},
+                {"status": "monitoring", "target_address": "0x3"},
+            ]
+        ),
+    )
+
+    result = await token_monitor.run_token_monitor()
+
+    one_candidate.assert_not_awaited()
+    assert "At max positions (2/2)" in result["text"]
+
+
+@pytest.mark.asyncio
+async def test_a_check_error_in_watch_is_not_a_failed_buy(monkeypatch, one_candidate):
+    monkeypatch.setattr(
+        token_monitor, "tokens_get_by_status", AsyncMock(return_value=[])
+    )
+    monkeypatch.setattr(
+        token_monitor,
+        "get_token_metrics",
+        AsyncMock(side_effect=ValueError("bad pool")),
+    )
+    monkeypatch.setattr(
+        token_monitor, "sentry_sdk", type("S", (), {"capture_exception": print})
+    )
+
+    result = await token_monitor.run_token_monitor()
+
+    assert result["failed"] == [] and "bad pool" in result["text"]

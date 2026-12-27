@@ -314,13 +314,18 @@ async def sell_all(request: web.Request) -> web.Response:
 
 
 async def remove(request: web.Request) -> web.Response:
-    """Mark a token or position as completed, so it stops being watched."""
+    """Stop following a position or Watch pick, leaving it out of the results,
+    or mark a token as completed."""
     table = request.match_info["table"]
     record = await tokens_get_by_id(int(request.match_info["id"]), table)
     if record is None:
         raise web.HTTPNotFound()
-    await tokens_mark_completed(record["target_address"])
-    raise web.HTTPFound(request.app[HOME] + table)
+    if table == "tokens":
+        await tokens_mark_completed(record["target_address"])
+        raise web.HTTPFound(request.app[HOME] + table)
+    await tokens_mark_completed(record["target_address"], status="removed")
+    group = "watch" if record["status"] == "paper" else "live"
+    raise web.HTTPFound(f"{request.app[HOME]}positions?group={group}&show=closed")
 
 
 async def clear(request: web.Request) -> web.Response:

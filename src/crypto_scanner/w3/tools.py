@@ -3,8 +3,10 @@
 import asyncio
 import logging
 import time
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import sentry_sdk
 from eth_typing import HexStr
@@ -110,7 +112,9 @@ async def wallet_balances() -> dict[str, Any]:
     """The wallet's ETH on each network, for the website's Balances.
 
     Returns "networks" as [(name, eth or None when it couldn't be read)], plus
-    "total", "eth_usd" and "delta", the % change over the last day or None.
+    "total", "eth_usd", "delta", the % change since a snapshot taken once a day
+    (None when there isn't one yet or a network couldn't be read), and "since",
+    when that snapshot was taken, as "Sat 09:05".
     """
     eth_usd, networks = await asyncio.gather(
         fetch_eth_usd_price(),
@@ -122,11 +126,16 @@ async def wallet_balances() -> dict[str, Any]:
         ),
     )
     total = sum(eth for _, eth in networks if eth is not None)
+    taken = float(OPTIONS.get("eth_bal_snapshot_ts") or 0)
+    complete = all(eth is not None for _, eth in networks)
     return {
         "networks": list(networks),
         "total": total,
         "eth_usd": eth_usd,
-        "delta": await eth_balance_delta(total),
+        "delta": await eth_balance_delta(total) if complete else None,
+        "since": f"{datetime.fromtimestamp(taken, ZoneInfo(SETTINGS.timezone)):%a %H:%M}"
+        if taken
+        else "",
     }
 
 

@@ -220,3 +220,27 @@ async def test_a_balance_that_cant_be_read_reports_only_bugs(
 
     assert report["eth"] is None
     assert reported.called is sentry
+
+
+@pytest.mark.asyncio
+async def test_a_position_without_an_entry_price_is_flagged(chain, monkeypatch):
+    monkeypatch.setattr(
+        health,
+        "tokens_get_by_status",
+        AsyncMock(
+            return_value=[
+                {"status": "monitoring", "symbol": "NOPE", "entry_price_eth": None},
+                {"status": "paper", "symbol": "FINE", "entry_price_eth": 0.001},
+                {"status": "completed", "symbol": "OLD", "entry_price_eth": None},
+            ]
+        ),
+    )
+    chain()
+
+    report = await health.scanner_health()
+
+    assert [a for a in report["alerts"] if "Not Followed" in a] == [
+        "⚠️ *Not Followed*: $NOPE has no entry price, so its stop-loss and "
+        "take-profit don't run. Sell or remove it."
+    ]
+    assert "Open positions: 1 · Watch picks open: 1" in report["text"]

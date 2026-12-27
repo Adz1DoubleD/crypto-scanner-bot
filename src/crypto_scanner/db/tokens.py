@@ -31,7 +31,7 @@ async def clear_archive() -> int:
         await cur.execute(
             """
             DELETE FROM positions
-            WHERE status IN ('completed', 'paper-closed')
+            WHERE status IN ('completed', 'paper-closed', 'removed', 'paper-removed')
               AND last_updated < NOW() - INTERVAL 7 DAY
             """
         )
@@ -47,7 +47,7 @@ async def clear_older_than(days: int) -> int:
         await cur.execute(
             """
             DELETE FROM positions
-            WHERE status IN ('completed', 'paper-closed')
+            WHERE status IN ('completed', 'paper-closed', 'removed', 'paper-removed')
               AND last_updated < NOW() - INTERVAL %s DAY
             """,
             (days,),
@@ -113,17 +113,13 @@ async def tokens_get_by_status(
 
 async def tokens_get_stats(
     days: int = 1,
-) -> tuple[
-    dict[str, Any],
-    dict[str, Any] | None,
-    dict[str, Any] | None,
-    dict[str, Any] | None,
-]:
+) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any] | None]:
     stats_dict: dict[str, Any] = {
         "active_positions": 0,
-        "found": 0,
+        "watch_open": 0,
+        "checked": 0,
         "rejected": 0,
-        "watched": 0,
+        "picks": 0,
         "bought": 0,
         "closed": 0,
         "avg_pnl": 0.0,
@@ -143,9 +139,8 @@ async def tokens_get_stats(
         await cur.execute(
             f"""
             SELECT
-                COUNT(*) AS found,
-                SUM(status IN ({rejection_placeholders})) AS rejected,
-                SUM(status = 'watched') AS watched
+                COUNT(*) AS checked,
+                SUM(status IN ({rejection_placeholders})) AS rejected
             FROM tokens
             WHERE {window.format(col="found_at")}
             """,
@@ -153,9 +148,8 @@ async def tokens_get_stats(
         )
         for row in await cur.fetchall() or []:
             stats_dict.update(
-                found=int(row["found"] or 0),
+                checked=int(row["checked"] or 0),
                 rejected=int(row["rejected"] or 0),
-                watched=int(row["watched"] or 0),
             )
 
         sold = f"x.status = 'completed' AND {window.format(col='x.last_updated')}"
@@ -164,9 +158,13 @@ async def tokens_get_stats(
             f"""
             SELECT
                 SUM(
-                    x.status IN ('monitoring', 'completed')
+                    x.status IN ('monitoring', 'completed', 'removed')
                     AND {window.format(col="x.tracked_at")}
                 ) AS bought,
+                SUM(
+                    x.status IN ('paper', 'paper-closed', 'paper-removed')
+                    AND {window.format(col="x.tracked_at")}
+                ) AS picks,
                 SUM({sold}) AS closed,
                 AVG(CASE WHEN {sold} THEN x.pnl_percent END) AS avg_pnl,
                 SUM({sold} AND x.pnl_percent > 0) AS wins,
@@ -175,14 +173,17 @@ async def tokens_get_stats(
                     AS eth_counted,
                 SUM({paper}) AS would_closed,
                 AVG(CASE WHEN {paper} THEN x.pnl_percent END) AS would_avg,
-                SUM({paper} AND x.pnl_percent > 0) AS would_wins
+                SUM({paper} AND x.pnl_percent > 0) AS would_wins,
+                SUM(x.status = 'monitoring') AS active,
+                SUM(x.status = 'paper') AS watch_open
             FROM positions x
             """,
-            window_args * 9,
+            window_args * 10,
         )
         for row in await cur.fetchall() or []:
             stats_dict.update(
                 bought=int(row["bought"] or 0),
+                picks=int(row["picks"] or 0),
                 closed=int(row["closed"] or 0),
                 avg_pnl=float(row["avg_pnl"] or 0),
                 wins=int(row["wins"] or 0),
@@ -191,18 +192,14 @@ async def tokens_get_stats(
                 would_closed=int(row["would_closed"] or 0),
                 would_avg=float(row["would_avg"] or 0),
                 would_wins=int(row["would_wins"] or 0),
+                active_positions=int(row["active"] or 0),
+                watch_open=int(row["watch_open"] or 0),
             )
-
-        await cur.execute(
-            "SELECT COUNT(*) as active FROM positions WHERE status = 'monitoring'"
-        )
-        pos_res = await cur.fetchone()
-        stats_dict["active_positions"] = int(pos_res["active"] or 0) if pos_res else 0
 
         await cur.execute("""
             SELECT id, target_address, symbol, pnl_percent, tracked_at as found_at, status
             FROM positions
-            WHERE status IN ('monitoring', 'completed')
+            WHERE status IN ('monitoring', 'completed', 'removed')
             ORDER BY tracked_at DESC LIMIT 1
         """)
         last_buy = await cur.fetchone()
@@ -215,13 +212,7 @@ async def tokens_get_stats(
         """)
         last_sell = await cur.fetchone()
 
-        await cur.execute("""
-            SELECT id, target_address, symbol, found_at, status
-            FROM tokens ORDER BY found_at DESC LIMIT 1
-        """)
-        last_scan = await cur.fetchone()
-
-        return stats_dict, last_buy, last_sell, last_scan
+        return stats_dict, last_buy, last_sell
 
 
 async def tokens_position_add(
@@ -349,13 +340,15 @@ async def tokens_mark_completed(
                 (address,),
             )
         await cur.execute(
-            "UPDATE positions SET status = IF(status = 'paper', 'paper-closed', %s), "
+            "UPDATE positions SET status = IF(status = 'paper', "
+            "IF(%s = 'removed', 'paper-removed', 'paper-closed'), %s), "
+            "last_updated = NOW(), "
             "pnl_percent = COALESCE(%s, pnl_percent), "
             "sell_tx = COALESCE(%s, sell_tx), "
             "eth_spent = COALESCE(%s, eth_spent), "
             "eth_received = COALESCE(%s, eth_received) "
             "WHERE target_address = %s AND status IN ('monitoring', 'paper')",
-            (status, pnl, sell_tx, eth_spent, eth_received, address),
+            (status, status, pnl, sell_tx, eth_spent, eth_received, address),
         )
 
 
@@ -374,20 +367,27 @@ async def tokens_checked_add(
             VALUES (%s, %s, %s, %s, %s) AS new
             ON DUPLICATE KEY UPDATE
                 status = new.status,
-                symbol = new.symbol
+                symbol = new.symbol,
+                found_at = NOW()
             """,
             (target_address, pair_address, network, symbol, status),
         )
 
 
 async def positions_list(
-    statuses: tuple[str, ...], days: int = 0, limit: int = 500
+    statuses: tuple[str, ...],
+    days: int = 0,
+    limit: int = 500,
+    address: str | None = None,
 ) -> list[dict[str, Any]]:
     """Positions with these statuses, newest first.
 
     days limits them to ones updated in the last few days; 0 means all.
+    address limits them to one token's.
     """
     window = "AND x.last_updated >= NOW() - INTERVAL %s DAY" if days else ""
+    if address:
+        window += " AND x.target_address = %s"
     async with db_session() as cur:
         await cur.execute(
             f"""
@@ -397,7 +397,12 @@ async def positions_list(
             ORDER BY x.id DESC
             LIMIT %s
             """,
-            (*statuses, *((days,) if days else ()), limit),
+            (
+                *statuses,
+                *((days,) if days else ()),
+                *((address,) if address else ()),
+                limit,
+            ),
         )
         return list(await cur.fetchall() or [])
 
@@ -415,7 +420,7 @@ async def tokens_list(
         await cur.execute(
             "SELECT * FROM tokens"
             + (" WHERE " + " AND ".join(where) if where else "")
-            + " ORDER BY id DESC LIMIT %s",
+            + " ORDER BY found_at DESC, id DESC LIMIT %s",
             (*args, limit),
         )
         return list(await cur.fetchall() or [])
