@@ -270,6 +270,9 @@ async def test_overview_switches_the_monitor_with_popups(client):
 
 
 async def test_overview_shows_stats_and_charts(client):
+    from crypto_scanner.settings import OPTIONS
+
+    OPTIONS.update(mode=0)
     headers = await signed_in(client)
     r = await client.get("/scanner/?days=7", headers=headers)
     text = await r.text()
@@ -302,8 +305,9 @@ async def test_overview_shows_stats_and_charts(client):
     assert "Would have made" not in text.lower() and "Pretend" not in text
     assert text.count("<svg class='chart'") == 3
     assert "href='/scanner/?days=7#stats' class=on>7 Days" in text
+    assert "<div class='grid two'>" in text
     assert "<h2 id='stats'>" in text
-    assert "<td>Sell Monitor</td>" in text and "Next Sell" not in text
+    assert "Next Sell" not in text
     assert "⏸" not in text and "(--)" not in text
 
 
@@ -547,3 +551,25 @@ def test_line_chart_labels_its_last_value():
 def test_bars_are_longest_first():
     svg = bars([("Low", 1), ("High", 9)])
     assert svg.index("High") < svg.index("Low")
+
+
+@pytest.mark.parametrize(
+    "mode,shown,hidden",
+    [
+        (2, "Live", "Watch"),
+        (1, "Watch", "Live"),
+    ],
+)
+async def test_overview_shows_only_the_mode_in_use(client, mode, shown, hidden):
+    from crypto_scanner.settings import OPTIONS
+
+    OPTIONS.update(mode=mode)
+    headers = await signed_in(client)
+    text = await (await client.get("/scanner/?days=7", headers=headers)).text()
+
+    assert f"<h3>{shown}</h3>" in text and f"<h3>{hidden}</h3>" not in text
+    assert f"<tr class='group'><th colspan='2'>{shown}</th></tr>" in text
+    assert f"<tr class='group'><th colspan='2'>{hidden}</th></tr>" not in text
+    assert f"{hidden}: Return per" not in text and f"{shown}: " in text
+    assert "<div class='grid one'>" in text
+    assert "<td>Sell Monitor</td>" in text
