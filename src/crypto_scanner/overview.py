@@ -14,7 +14,7 @@ from .core import HOME, respond
 from .db.tokens import positions_list, tokens_get_stats
 from .helpers import format_timestamp
 from .pages import heading
-from .settings import MODE_NAMES, MODE_OFF, OPTIONS, current_mode
+from .settings import MODE_LIVE, MODE_NAMES, MODE_OFF, MODE_WATCH, OPTIONS, current_mode
 from .status import balances
 from .trading.token_monitor import MONITOR_RUN
 from .w3.tools import fetch_eth_usd_price, wallet_balances
@@ -47,7 +47,7 @@ async def crypto_today() -> list[str | tuple[str, str]]:
         f"Token Monitor: {MODE_NAMES[mode]} · {stats['active_positions']} open"
         + (f", {stats['watch_open']} Watch picks open" if stats["watch_open"] else "")
     )
-    if stats["bought"] or stats["closed"]:
+    if mode == MODE_LIVE and (stats["bought"] or stats["closed"]):
         pnl = stats["eth_pnl"]
         lines.append(
             f"Live, last 24 hours: {stats['bought']} bought, "
@@ -63,7 +63,7 @@ async def crypto_today() -> list[str | tuple[str, str]]:
                 else ""
             )
         )
-    if stats["would_closed"]:
+    if mode == MODE_WATCH and stats["would_closed"]:
         lines.append(
             f"Watch, last 24 hours: {stats['would_closed']} closed, avg return "
             f"{stats['would_avg']:+.1f}%"
@@ -84,10 +84,10 @@ async def overview(request: web.Request) -> web.Response:
         key=lambda p: p["last_updated"],
     )
     eth_usd = await fetch_eth_usd_price() if stats["eth_counted"] else 0
+    mode = current_mode()
+    show_live, show_watch = mode != MODE_WATCH, mode != MODE_LIVE
 
-    rows: list[tuple[str, Any]] = [
-        ("Checked", stats["checked"]),
-        ("Rejected", stats["rejected"]),
+    live_rows: list[tuple[str, Any]] = [
         ("Live", None),
         ("Bought", stats["bought"]),
         ("Sold", stats["closed"]),
@@ -114,6 +114,8 @@ async def overview(request: web.Request) -> web.Response:
             if stats["eth_counted"]
             else "–",
         ),
+    ]
+    watch_rows: list[tuple[str, Any]] = [
         ("Watch", None),
         ("Picks", stats["picks"]),
         (
@@ -122,6 +124,12 @@ async def overview(request: web.Request) -> web.Response:
             if stats["would_closed"]
             else "–",
         ),
+    ]
+    rows: list[tuple[str, Any]] = [
+        ("Checked", stats["checked"]),
+        ("Rejected", stats["rejected"]),
+        *(live_rows if show_live else []),
+        *(watch_rows if show_watch else []),
     ]
     table = (
         "<div class='card wide'><table>"
@@ -132,15 +140,20 @@ async def overview(request: web.Request) -> web.Response:
             for label, value in rows
         )
         + "</table></div>"
-        + "<p class='muted'>Live is real money. Watch is what Watch mode would have "
-        "done, leaving out gas and fees.</p>"
+        + "<p class='muted'>"
+        + " ".join(
+            ["Live is real money."] * show_live
+            + ["Watch is what Watch mode would have done, leaving out gas and fees."]
+            * show_watch
+        )
+        + "</p>"
     )
 
-    sold = [p for p in closed if p["status"] == "completed"]
+    sold = [p for p in closed if show_live and p["status"] == "completed"]
     counted = [
         p for p in sold if p["eth_spent"] is not None and p["eth_received"] is not None
     ]
-    paper = [p for p in closed if p["status"] == "paper-closed"]
+    paper = [p for p in closed if show_watch and p["status"] == "paper-closed"]
     charts = ""
     running = 0.0
     points = []
@@ -242,10 +255,15 @@ async def overview(request: web.Request) -> web.Response:
     modes = await controls.monitors(request)
     ever = stats if days == 0 else (await tokens_get_stats(days=0))[0]
     results = ""
-    for title, count, avg in (
-        ("Live", "closed", "avg_pnl"),
-        ("Watch", "would_closed", "would_avg"),
-    ):
+    cards = [
+        card
+        for card, shown in (
+            (("Live", "closed", "avg_pnl"), show_live),
+            (("Watch", "would_closed", "would_avg"), show_watch),
+        )
+        if shown
+    ]
+    for title, count, avg in cards:
         done, made = ever[count], ever[avg]
         results += (
             f"<div class='card'><h3>{title}</h3>"
@@ -263,7 +281,7 @@ async def overview(request: web.Request) -> web.Response:
         heading("overview", "Overview")
         + await wallet
         + heading("chart", "Results So Far", 2)
-        + f"<div class='grid two'>{results}</div>"
+        + f"<div class='grid {'two' if len(cards) == 2 else 'one'}'>{results}</div>"
         + (
             f"<p class='muted'>Closed positions are kept for {keep} days, so results "
             f"cover the last {keep} days.</p>"

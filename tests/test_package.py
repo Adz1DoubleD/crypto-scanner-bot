@@ -96,5 +96,10 @@ async def test_crypto_today_adds_the_monitors_and_last_24_hours(monkeypatch):
     assert (await crypto_today())[2:] == [
         "Token Monitor: Live · 2 open",
         "Live, last 24 hours: 3 bought, 1 sold, P&L +0.00040000 ETH (+$1.20)",
+    ]
+
+    OPTIONS.update(mode=1)
+    assert (await crypto_today())[2:] == [
+        "Token Monitor: Watch · 2 open",
         "Watch, last 24 hours: 4 closed, avg return -12.5%",
     ]

@@ -233,8 +233,9 @@ a.button.quiet { background: transparent; color: var(--text); border: 1px solid 
 .muted { color: var(--muted); }
 .text { white-space: pre-wrap; }
 .grid.two { grid-template-columns: repeat(2, 1fr); }
-.grid.two .card { padding: 12px; }
-.grid.two p { margin: 2px 0 0; font-size: 0.85rem; }
+.grid.one { grid-template-columns: 1fr; }
+.grid.two .card, .grid.one .card { padding: 12px; }
+.grid.two p, .grid.one p { margin: 2px 0 0; font-size: 0.85rem; }
 .result { font-size: 22px; font-weight: 700; }
 .up { color: var(--good); }
 .down { color: var(--bad); }
