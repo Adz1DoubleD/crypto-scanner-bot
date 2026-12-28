@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.3](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.6.2...v1.6.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* Overview shows only the mode in use ([#168](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/168)) ([8f0c408](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/8f0c408ccbf746abf16de93d1484f63b366854dc))
+
 ## [1.6.2](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.6.1...v1.6.2) (2026-12-27)
 
 
