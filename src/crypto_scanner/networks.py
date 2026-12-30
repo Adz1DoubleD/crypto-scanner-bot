@@ -78,7 +78,8 @@ def _build_networks() -> dict[str, dict[str, Any]]:
             "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
             "weth": "0x4200000000000000000000000000000000000006",
             "gas_multiplier": 1.1,
-            "gas_limit_token": 300000,
+            "gas_limit_token": 1_000_000,
+            "gas_limit_v4": 1_000_000,
         },
     }
 

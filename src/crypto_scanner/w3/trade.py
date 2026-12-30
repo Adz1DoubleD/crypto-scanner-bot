@@ -151,6 +151,9 @@ async def execute_buy(
         }
 
         estimated_gas = await swap.estimate_gas(cast(TxParams, base_tx))
+        if estimated_gas * gas_mult > gas_limit_token:
+            await nonce_manager.reset(account.address)
+            return None, f"GAS_TOO_HIGH ({estimated_gas:,} gas)"
         tx = await swap.build_transaction(
             cast(
                 TxParams,
