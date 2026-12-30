@@ -208,3 +208,30 @@ async def test_a_sale_whose_gas_cant_be_estimated_reports_only_bugs(
 
     assert tx_hash is None
     assert chain.called is sentry
+
+
+@pytest.mark.asyncio
+async def test_a_buy_needing_more_gas_than_the_limit_is_not_sent(chain, monkeypatch):
+    from crypto_scanner.settings import OPTIONS
+
+    OPTIONS["mode"] = 2
+    w3 = fake_w3()
+    swap = w3.eth.contract.return_value.functions
+    swap.swapExactETHForTokensSupportingFeeOnTransferTokens.return_value.estimate_gas = AsyncMock(
+        return_value=490_000
+    )
+    monkeypatch.setattr(trade, "open_w3", AsyncMock(return_value=w3))
+
+    tx_hash, status = await trade.execute_buy(
+        {**CONF, "gas_limit_token": 300_000}, TOKEN, 0.001
+    )
+
+    assert (tx_hash, status) == (None, "GAS_TOO_HIGH (490,000 gas)")
+    w3.eth.send_raw_transaction.assert_not_awaited()
+
+
+def test_base_allows_enough_gas_for_slipstream_and_v4_swaps():
+    from crypto_scanner.networks import NETWORKS
+
+    assert NETWORKS["Base"]["gas_limit_token"] >= 600_000
+    assert NETWORKS["Base"]["gas_limit_v4"] >= 600_000
