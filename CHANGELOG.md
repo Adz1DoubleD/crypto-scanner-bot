@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.4](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.6.3...v1.6.4) (2026-12-30)
+
+
+### Bug Fixes
+
+* buys on Aerodrome Slipstream pools no longer run out of gas ([#171](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/171)) ([9131a24](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/9131a245207f516ba2a5b9fb1d76c9dab2169a1a))
+
 ## [1.6.3](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.6.2...v1.6.3) (2026-12-28)
 
 
