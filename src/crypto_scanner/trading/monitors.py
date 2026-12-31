@@ -123,6 +123,8 @@ async def run_sell_monitor() -> dict[str, Any]:
             dead_threshold = float(s.get("dead_token_threshold", 2.0))
             half_at = float(s.get("half_sell_percent", 30) or 0)
             max_hold = float(s.get("max_hold_hours", 24) or 0)
+            never_up = float(s.get("never_up_hours", 6) or 0)
+            floor = float(s.get("profit_floor_percent", 1) or 0)
 
             should_sell = False
             is_rug = False
@@ -210,6 +212,10 @@ async def run_sell_monitor() -> dict[str, Any]:
                 reason = "break-even"
             elif peak_pnl >= trailing_start and (peak_pnl - pnl) >= trailing_sl:
                 reason = "trailing-stop"
+            elif floor > 0 and peak_pnl >= trailing_start and pnl <= floor:
+                reason = "kept profit"
+            elif 0 < never_up <= age_hours and max(peak_pnl, pnl) < dead_threshold:
+                reason = "never rose"
             elif 0 < max_hold <= age_hours:
                 reason = "max hold"
             should_sell = reason is not None

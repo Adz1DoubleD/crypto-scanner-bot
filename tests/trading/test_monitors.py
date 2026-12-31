@@ -651,6 +651,60 @@ async def test_monitor_sells_positions_held_too_long(
     assert any("max hold" in line for line in lines) is sold
 
 
+@pytest.mark.parametrize(
+    "hours, peak, price, setting, sold",
+    [
+        (7, 0, 0.95, 6, True),
+        (7, 1.5, 1.01, 6, True),
+        (5, 0, 0.95, 6, False),
+        (7, 3, 0.95, 6, False),
+        (7, 0, 1.03, 6, False),
+        (500, 0, 0.95, 0, False),
+    ],
+    ids=["never-up", "barely-up", "too-soon", "was-up", "up-now", "off"],
+)
+@pytest.mark.asyncio
+async def test_monitor_sells_a_token_that_never_went_up(
+    mon, monkeypatch, hours, peak, price, setting, sold
+):
+    monkeypatch.setitem(auto.OPTIONS, "never_up_hours", setting)
+    monkeypatch.setitem(auto.OPTIONS, "dead_token_hours", 1000)
+    pos = make_position(
+        tracked_at=utc(2026, 10, 18, 9) - timedelta(hours=hours),
+        peak_pnl_percent=peak,
+    )
+
+    lines = await run_monitor(mon, pos, price=price)
+
+    assert mon.sell.await_count == int(sold)
+    assert any("never rose" in line for line in lines) is sold
+
+
+@pytest.mark.parametrize(
+    "peak, price, setting, sold",
+    [
+        (25, 1.01, 1, True),
+        (25, 0.97, 1, True),
+        (25, 1.02, 1, False),
+        (15, 0.97, 1, False),
+        (25, 0.97, 0, False),
+    ],
+    ids=["at-floor", "below-floor", "above-floor", "trailing-not-started", "off"],
+)
+@pytest.mark.asyncio
+async def test_monitor_keeps_some_profit_once_trailing_has_started(
+    mon, monkeypatch, peak, price, setting, sold
+):
+    monkeypatch.setitem(auto.OPTIONS, "profit_floor_percent", setting)
+    monkeypatch.setitem(auto.OPTIONS, "trailing_stop_percent", 50)
+    pos = make_position(peak_pnl_percent=peak)
+
+    lines = await run_monitor(mon, pos, price=price)
+
+    assert mon.sell.await_count == int(sold)
+    assert any("kept profit" in line for line in lines) is sold
+
+
 @pytest.mark.asyncio
 async def test_monitor_hold_updates_position_with_fresh_values(mon):
     await run_monitor(mon, make_position(), price=1.1, liq=9.0)
