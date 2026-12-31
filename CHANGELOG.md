@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.5](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.6.4...v1.6.5) (2026-12-31)
+
+
+### Bug Fixes
+
+* sell tokens that never go up, and keep some profit once the trailing stop starts ([#173](https://github.com/Adz1DoubleD/crypto-scanner-bot/issues/173)) ([3d1e375](https://github.com/Adz1DoubleD/crypto-scanner-bot/commit/3d1e3758111ce3e74f6ad1aa96290bc1f3a95ac5))
+
 ## [1.6.4](https://github.com/Adz1DoubleD/crypto-scanner-bot/compare/v1.6.3...v1.6.4) (2026-12-30)
 
 
